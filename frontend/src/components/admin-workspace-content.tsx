@@ -27,6 +27,7 @@ import {
   TableShell,
   TableSummary,
   TableToolbar,
+  PAGE_SIZE,
   usePaged,
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
@@ -228,9 +229,6 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
               <AdminProducts
                 products={products}
                 prices={prices}
-                priceStates={priceStates}
-                priceDistricts={priceDistricts}
-                priceAgencies={priceAgencies}
                 addProduct={addProduct}
                 updateProduct={updateProduct}
                 deleteProduct={deleteProduct}
@@ -314,7 +312,7 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
                       <TableEmpty icon={Settings2} title={prices.length ? "No prices match" : "No prices yet"} hint={prices.length ? "Try different filters." : 'Tap "Add price" to set the first one.'} />
                     )}
                   </TableScroll>
-                  <TablePager page={safePricePage} pageCount={pricePageCount} onPage={setPricePage} />
+                  <TablePager page={safePricePage} pageCount={pricePageCount} onPage={setPricePage} total={filteredPrices.length} pageSize={PRICE_PAGE_SIZE} />
                 </TableShell>
                 <p className="mt-4 rounded-md border border-warning/20 bg-warning/5 p-3 text-xs leading-5 text-muted-foreground">
                   Sample prices are illustrative and GST defaults to 0%. Confirm the client&apos;s approved price lists and tax treatment before live use.
@@ -371,7 +369,7 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
                       </button>
                     ))}
                   </TableScroll>
-                  <TablePager page={offerPaging.page} pageCount={offerPaging.pageCount} onPage={offerPaging.setPage} />
+                  <TablePager page={offerPaging.page} pageCount={offerPaging.pageCount} onPage={offerPaging.setPage} total={coupons.length} pageSize={PAGE_SIZE} />
                 </TableShell>
                 <CouponEditor
                   coupon={editingCoupon}

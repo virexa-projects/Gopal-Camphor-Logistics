@@ -2,6 +2,13 @@ import * as React from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Eye, EyeOff, KeyRound, Smartphone, Trash2, UserPlus, Save, ShieldAlert, Camera, Upload, Loader2 } from "lucide-react";
 import type { StaffItem, CreateStaffPayload, UpdateStaffPayload } from "@/lib/staff-api";
 import { useUploadStaffPhotoMutation } from "@/hooks/useStaff";
@@ -234,28 +241,30 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-muted-foreground mb-1">Role</label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as any)}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none"
-              >
-                <option value="marketing">Marketing</option>
-                <option value="shop">Shop</option>
-                <option value="agency">Agency</option>
-                <option value="account">Account</option>
-                <option value="admin">Admin</option>
-              </select>
+              <Select value={role} onValueChange={(val: any) => setRole(val)}>
+                <SelectTrigger className="h-9 w-full bg-background border-input text-sm">
+                  <SelectValue placeholder="Select role" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="marketing">Marketing</SelectItem>
+                  <SelectItem value="shop">Shop</SelectItem>
+                  <SelectItem value="agency">Agency</SelectItem>
+                  <SelectItem value="account">Account</SelectItem>
+                  <SelectItem value="admin">Admin</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <label className="block text-xs font-semibold text-muted-foreground mb-1">Status</label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as any)}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none"
-              >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-              </select>
+              <Select value={status} onValueChange={(val: any) => setStatus(val)}>
+                <SelectTrigger className="h-9 w-full bg-background border-input text-sm">
+                  <SelectValue placeholder="Select status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
 

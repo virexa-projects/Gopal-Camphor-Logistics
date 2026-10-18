@@ -3,6 +3,9 @@ import { Schema, model, Document } from "mongoose";
 export const STORE_STATUSES = ["active", "inactive"] as const;
 export type StoreStatus = (typeof STORE_STATUSES)[number];
 
+export const STORE_TYPES = ["retail", "store"] as const;
+export type StoreType = (typeof STORE_TYPES)[number];
+
 export interface IStore extends Document {
   name: string;
   code?: string;
@@ -12,6 +15,7 @@ export interface IStore extends Document {
   district?: string;
   address?: string;
   contactPhone?: string;
+  type: StoreType;
   status: StoreStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -65,6 +69,15 @@ const storeSchema = new Schema<IStore>(
       trim: true,
       default: "",
     },
+    type: {
+      type: String,
+      enum: {
+        values: STORE_TYPES,
+        message: "{VALUE} is not a valid store type",
+      },
+      default: "retail",
+      index: true,
+    },
     status: {
       type: String,
       enum: {
@@ -89,7 +102,7 @@ const storeSchema = new Schema<IStore>(
 );
 
 // High-speed compound indexes for 1M+ scale queries (Rule 10)
-storeSchema.index({ status: 1, city: 1, state: 1, createdAt: -1 });
+storeSchema.index({ status: 1, type: 1, city: 1, state: 1, createdAt: -1 });
 storeSchema.index({ name: "text", area: "text", city: "text", code: "text" });
 
 export const Store = model<IStore>("Store", storeSchema);

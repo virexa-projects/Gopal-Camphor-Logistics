@@ -385,6 +385,8 @@ export function AdminStaff() {
           page={page - 1}
           pageCount={pagination.totalPages}
           onPage={(p) => setPage(p + 1)}
+          total={pagination.total}
+          pageSize={pagination.limit}
         />
       </TableShell>
 

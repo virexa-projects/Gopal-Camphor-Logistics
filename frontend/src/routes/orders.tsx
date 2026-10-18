@@ -4,6 +4,13 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowLeft, ChevronRight, ClipboardList, Minus, Pencil, Plus, Search, Send, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { useRequireStaff } from "@/components/field-session";
@@ -66,8 +73,38 @@ function OrdersPage() {
 
   const selects = (
     <>
-      <label className="text-xs text-muted-foreground lg:w-48">Store<select aria-label="Store" value={store} onChange={(e) => setStore(e.target.value)} className={`${selectClass} mt-1`}><option value="All">All stores</option>{stores.map((s) => <option key={s}>{s}</option>)}</select></label>
-      <label className="text-xs text-muted-foreground lg:w-40">City<select aria-label="City" value={city} onChange={(e) => setCity(e.target.value)} className={`${selectClass} mt-1`}><option value="All">All cities</option>{cities.map((c) => <option key={c}>{c}</option>)}</select></label>
+      <div className="lg:w-48">
+        <label className="block text-xs text-muted-foreground mb-1">Store</label>
+        <Select value={store} onValueChange={(val) => setStore(val)}>
+          <SelectTrigger aria-label="Store" className="h-10 w-full bg-background">
+            <SelectValue placeholder="All stores" />
+          </SelectTrigger>
+          <SelectContent className="max-h-60">
+            <SelectItem value="All">All stores</SelectItem>
+            {stores.map((s) => (
+              <SelectItem key={s} value={s}>
+                {s}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="lg:w-40">
+        <label className="block text-xs text-muted-foreground mb-1">City</label>
+        <Select value={city} onValueChange={(val) => setCity(val)}>
+          <SelectTrigger aria-label="City" className="h-10 w-full bg-background">
+            <SelectValue placeholder="All cities" />
+          </SelectTrigger>
+          <SelectContent className="max-h-60">
+            <SelectItem value="All">All cities</SelectItem>
+            {cities.map((c) => (
+              <SelectItem key={c} value={c}>
+                {c}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
     </>
   );
   const dateFields = (

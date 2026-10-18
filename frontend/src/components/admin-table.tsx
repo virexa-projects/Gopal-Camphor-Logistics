@@ -1,7 +1,23 @@
+import * as React from "react";
 import { useState, type ReactNode } from "react";
-import { Search, X, type LucideIcon } from "lucide-react";
+import {
+  Search,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  type LucideIcon,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 
 /** Shared table building blocks so every admin list looks and behaves the same. */
@@ -52,16 +68,68 @@ export function TableSearch({ value, onChange, placeholder, label }: { value: st
   );
 }
 
-export function TableFilter({ label, value, onChange, children, className }: { label: string; value: string; onChange: (v: string) => void; children: ReactNode; className?: string }) {
+export function TableFilter({
+  label,
+  value,
+  onChange,
+  children,
+  className,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  children: ReactNode;
+  className?: string;
+}) {
+  const options = React.useMemo(() => {
+    const list: Array<{ value: string; label: string }> = [];
+    React.Children.forEach(children, (child) => {
+      if (React.isValidElement(child)) {
+        const p = (child.props || {}) as { value?: unknown; children?: React.ReactNode };
+        const val =
+          p.value !== undefined ? String(p.value) : String(p.children ?? "");
+        const lbl = String(p.children ?? val);
+        list.push({ value: val, label: lbl });
+      }
+    });
+    return list;
+  }, [children]);
+
+  // Radix UI Select does not allow empty string as value, so map empty string to an internal token
+  const EMPTY_TOKEN = "__EMPTY__";
+  const internalValue = value === "" ? EMPTY_TOKEN : value;
+
+  const selectedOption = options.find((opt) => opt.value === value);
+  const displayLabel = selectedOption?.label || label;
+
   return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={cn("h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm outline-none transition-colors hover:border-foreground/30 focus:border-ring sm:w-44", className)}
+    <Select
+      value={internalValue}
+      onValueChange={(val) => {
+        onChange(val === EMPTY_TOKEN ? "" : val);
+      }}
     >
-      {children}
-    </select>
+      <SelectTrigger
+        aria-label={label}
+        className={cn(
+          "h-10 w-full min-w-0 bg-background text-sm transition-colors hover:border-foreground/30 focus:border-ring sm:w-44",
+          className
+        )}
+      >
+        <SelectValue placeholder={label}>{displayLabel}</SelectValue>
+      </SelectTrigger>
+      <SelectContent className="max-h-60">
+        {options.map((opt, i) => (
+          <SelectItem
+            key={`${opt.value}-${i}`}
+            value={opt.value === "" ? EMPTY_TOKEN : opt.value}
+            className="cursor-pointer text-sm"
+          >
+            {opt.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -96,14 +164,167 @@ export function TableEmpty({ icon: Icon, title, hint }: { icon: LucideIcon; titl
   );
 }
 
-export function TablePager({ page, pageCount, onPage, className }: { page: number; pageCount: number; onPage: (p: number) => void; className?: string }) {
-  if (pageCount <= 1) return null;
+export interface TablePagerProps {
+  page: number;
+  pageCount: number;
+  onPage: (p: number) => void;
+  className?: string;
+  total?: number;
+  pageSize?: number;
+  onPageSizeChange?: (size: number) => void;
+  pageSizeOptions?: number[];
+}
+
+function getPageRange(current: number, total: number) {
+  if (total <= 5) {
+    return Array.from({ length: total }, (_, i) => i);
+  }
+  if (current <= 2) {
+    return [0, 1, 2, 3, "...", total - 1];
+  }
+  if (current >= total - 3) {
+    return [0, "...", total - 4, total - 3, total - 2, total - 1];
+  }
+  return [0, "...", current - 1, current, current + 1, "...", total - 1];
+}
+
+/**
+ * Modern, always-visible pagination component for all tables across the application (Rule 1, Rule 3, Rule 4, Rule 6).
+ */
+export function TablePager({
+  page,
+  pageCount,
+  onPage,
+  className,
+  total,
+  pageSize = PAGE_SIZE,
+  onPageSizeChange,
+  pageSizeOptions = [10, 12, 25, 50],
+}: TablePagerProps) {
+  const effectivePageCount = Math.max(1, pageCount || 0);
+  const safePage = Math.min(Math.max(0, page || 0), effectivePageCount - 1);
+  const pages = getPageRange(safePage, effectivePageCount);
+
+  // Compute entry range
+  const startItem = total !== undefined ? (total === 0 ? 0 : safePage * pageSize + 1) : null;
+  const endItem = total !== undefined ? Math.min(total, (safePage + 1) * pageSize) : null;
+
   return (
-    <div className={cn("flex items-center justify-between gap-3 border-t border-border bg-card px-4 py-3", className)}>
-      <p className="text-xs text-muted-foreground">Page {page + 1} of {pageCount}</p>
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" disabled={page === 0} onClick={() => onPage(page - 1)}>Previous</Button>
-        <Button variant="outline" size="sm" disabled={page >= pageCount - 1} onClick={() => onPage(page + 1)}>Next</Button>
+    <div
+      className={cn(
+        "flex flex-col gap-3 border-t border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between",
+        className
+      )}
+    >
+      {/* Information & Page Size */}
+      <div className="flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground">
+        <span className="font-medium">
+          {total !== undefined
+            ? total === 0
+              ? "0 entries"
+              : `Showing ${startItem}–${endItem} of ${total} entries`
+            : `Page ${safePage + 1} of ${effectivePageCount}`}
+        </span>
+
+        {onPageSizeChange && (
+          <div className="flex items-center gap-1.5 pl-2 border-l border-border/80">
+            <span>Rows:</span>
+            <Select
+              value={String(pageSize)}
+              onValueChange={(val) => onPageSizeChange(Number(val))}
+            >
+              <SelectTrigger
+                aria-label="Rows per page"
+                className="h-7 w-16 rounded-md border border-input bg-background px-2 text-xs text-foreground focus:ring-1 focus:ring-ring"
+              >
+                <SelectValue placeholder={String(pageSize)} />
+              </SelectTrigger>
+              <SelectContent className="min-w-[4rem]">
+                {pageSizeOptions.map((opt) => (
+                  <SelectItem key={opt} value={String(opt)} className="cursor-pointer text-xs">
+                    {opt}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </div>
+
+      {/* Navigation buttons */}
+      <div className="flex items-center gap-1">
+        {/* First Page */}
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-8 hidden sm:inline-flex"
+          disabled={safePage === 0}
+          onClick={() => onPage(0)}
+          title="First page"
+          aria-label="First page"
+        >
+          <ChevronsLeft className="size-3.5" />
+        </Button>
+
+        {/* Previous Page */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 px-2.5 text-xs"
+          disabled={safePage === 0}
+          onClick={() => onPage(safePage - 1)}
+          aria-label="Previous page"
+        >
+          <ChevronLeft className="size-3.5 mr-1" /> Prev
+        </Button>
+
+        {/* Numbered Buttons */}
+        <div className="flex items-center gap-1">
+          {pages.map((p, idx) =>
+            p === "..." ? (
+              <span key={`ellipsis-${idx}`} className="px-1 text-xs text-muted-foreground select-none">
+                …
+              </span>
+            ) : (
+              <Button
+                key={`page-${p}`}
+                variant={p === safePage ? "default" : "outline"}
+                size="icon"
+                className={cn("size-8 text-xs", p === safePage ? "pointer-events-none font-semibold shadow-xs" : "")}
+                onClick={() => onPage(p as number)}
+                aria-label={`Page ${(p as number) + 1}`}
+                aria-current={p === safePage ? "page" : undefined}
+              >
+                {(p as number) + 1}
+              </Button>
+            )
+          )}
+        </div>
+
+        {/* Next Page */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8 px-2.5 text-xs"
+          disabled={safePage >= effectivePageCount - 1}
+          onClick={() => onPage(safePage + 1)}
+          aria-label="Next page"
+        >
+          Next <ChevronRight className="size-3.5 ml-1" />
+        </Button>
+
+        {/* Last Page */}
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-8 hidden sm:inline-flex"
+          disabled={safePage >= effectivePageCount - 1}
+          onClick={() => onPage(effectivePageCount - 1)}
+          title="Last page"
+          aria-label="Last page"
+        >
+          <ChevronsRight className="size-3.5" />
+        </Button>
       </div>
     </div>
   );

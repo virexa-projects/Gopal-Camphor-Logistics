@@ -26,15 +26,9 @@ import {
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
 import { ProductDrawer } from "@/components/product-drawer";
+import { ProductDetailsDrawer } from "@/components/product-details-drawer";
 import { ProductPricesPanel } from "@/components/product-prices-panel";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { ProductDeleteDialog } from "@/components/product-delete-dialog";
 import {
   useProductsQuery,
   useProductCategoriesQuery,
@@ -44,15 +38,11 @@ import {
   useDeleteProductMutation,
 } from "@/hooks/useProducts";
 import {
-  ALL_AGENCIES,
-  ALL_DISTRICTS,
-  priceDistrict,
-  sampleAgencies as defaultSampleAgencies,
-  sampleStates as defaultSampleStates,
   useWorkspaceData,
   type Product as WorkspaceProduct,
   type RegionalPrice,
 } from "@/lib/workspace-data";
+import { useProductPricingTerritories } from "@/hooks/useProductPricingTerritories";
 import type { diffPriceRows } from "@/lib/price-rows";
 import type { ProductItem, CreateProductPayload, UpdateProductPayload } from "@/lib/product-api";
 import { exportCatalogCsv } from "@/lib/catalog-export";
@@ -92,6 +82,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
   // Drawer & Edit states
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [editingProduct, setEditingProduct] = React.useState<ProductItem | null>(null);
+  const [viewingProduct, setViewingProduct] = React.useState<ProductItem | null>(null);
 
   // Pricing panel state
   const [pricingProductId, setPricingProductId] = React.useState<string | null>(null);
@@ -114,8 +105,6 @@ export function AdminProducts(props: AdminProductsProps = {}) {
   const toggleMutation = useToggleProductActiveMutation();
   const deleteMutation = useDeleteProductMutation();
 
-  const prices = props.prices ?? ws.prices;
-  const stores = ws.stores;
 
   // Resolved products list with server-first data and fallback
   const products: ProductItem[] = React.useMemo(() => {
@@ -150,53 +139,25 @@ export function AdminProducts(props: AdminProductsProps = {}) {
     return Array.from(new Set(source.map((p) => p.category))).sort();
   }, [categoriesQuery.data, props.products, ws.products]);
 
-  // Pricing territory helpers
-  const priceStates = React.useMemo(() => {
-    if (props.priceStates) return props.priceStates;
-    const outletCount = (state: string) => stores.filter((store) => store.state === state).length;
-    return Array.from(
-      new Set([
-        ...stores.map((store) => store.state),
-        ...prices.map((price) => price.state),
-        ...defaultSampleStates,
-      ])
-    )
-      .filter(Boolean)
-      .sort((a, b) => outletCount(b) - outletCount(a) || a.localeCompare(b));
-  }, [props.priceStates, stores, prices]);
-
-  const priceDistricts = React.useMemo(() => {
-    if (props.priceDistricts) return props.priceDistricts;
-    return Array.from(
-      new Set([...stores.map((store) => store.district ?? ""), ...prices.map(priceDistrict)])
-    )
-      .filter((item) => item && item !== ALL_DISTRICTS)
-      .sort();
-  }, [props.priceDistricts, stores, prices]);
-
-  const priceAgencies = React.useMemo(() => {
-    if (props.priceAgencies) return props.priceAgencies;
-    return Array.from(
-      new Set([...defaultSampleAgencies, ...prices.map((price) => price.agency)])
-    )
-      .filter((item) => item && item !== ALL_AGENCIES)
-      .sort();
-  }, [props.priceAgencies, prices]);
-
-  // Price changes handler
-  const handleApplyPriceChanges = React.useCallback(
-    (changes: ReturnType<typeof diffPriceRows>, productName: string) => {
-      if (props.applyPriceChanges) {
-        props.applyPriceChanges(changes, productName);
-        return;
-      }
-      changes.added.forEach(ws.addPrice);
-      changes.updated.forEach(ws.updatePrice);
-      changes.deleted.forEach(ws.deletePrice);
-      toast.success(`Pricing updated for ${productName}`);
+  // Live Pricing API, Store DB locations & Batch saving (Rule 7 & Rule 10)
+  const {
+    prices,
+    priceStates,
+    priceDistricts,
+    priceAgencies,
+    handleApplyPriceChanges,
+  } = useProductPricingTerritories({
+    overridePrices: props.prices,
+    overrideStates: props.priceStates,
+    overrideDistricts: props.priceDistricts,
+    overrideAgencies: props.priceAgencies,
+    onApplyOverride: props.applyPriceChanges,
+    onSyncLocal: {
+      addPrice: ws.addPrice,
+      updatePrice: ws.updatePrice,
+      deletePrice: ws.deletePrice,
     },
-    [props.applyPriceChanges, ws.addPrice, ws.updatePrice, ws.deletePrice]
-  );
+  });
 
   // Catalog CSV Export
   const downloadCatalog = React.useCallback(() => {
@@ -438,8 +399,15 @@ export function AdminProducts(props: AdminProductsProps = {}) {
                 {/* Pack / Unit */}
                 <span className={CELL}>{product.unit}</span>
 
-                {/* Visibility Badge */}
-                <StatusBadge on={product.active} onLabel="Visible" offLabel="Hidden" />
+                {/* Visibility Badge (click to toggle) */}
+                <button
+                  type="button"
+                  onClick={() => handleToggleActive(product)}
+                  className="inline-flex cursor-pointer rounded-full transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  title={`Status: ${product.active ? "Visible" : "Hidden"} (Click to toggle)`}
+                >
+                  <StatusBadge on={product.active} onLabel="Visible" offLabel="Hidden" />
+                </button>
 
                 {/* Actions */}
                 <span className="flex items-center justify-end gap-1">
@@ -455,20 +423,16 @@ export function AdminProducts(props: AdminProductsProps = {}) {
                     <IndianRupee className="size-4" />
                   </Button>
 
-                  {/* Toggle Visibility */}
+                  {/* View Details via Slide-over Drawer */}
                   <Button
                     variant="ghost"
                     size="icon"
                     className="size-8"
-                    title={product.active ? "Hide product" : "Show product"}
-                    aria-label={`${product.active ? "Hide" : "Show"} ${product.name}`}
-                    onClick={() => handleToggleActive(product)}
+                    title={`View details for ${product.name}`}
+                    aria-label={`View details for ${product.name}`}
+                    onClick={() => setViewingProduct(product)}
                   >
-                    {product.active ? (
-                      <Eye className="size-4 text-success" />
-                    ) : (
-                      <EyeOff className="size-4 text-muted-foreground" />
-                    )}
+                    <Eye className="size-4" />
                   </Button>
 
                   {/* Edit via Slide-over Drawer */}
@@ -509,7 +473,13 @@ export function AdminProducts(props: AdminProductsProps = {}) {
           )}
         </TableScroll>
 
-        <TablePager page={page} pageCount={pageCount} onPage={(p) => setPage(p)} />
+        <TablePager
+          page={page}
+          pageCount={pageCount}
+          onPage={(p) => setPage(p)}
+          total={totalCount}
+          pageSize={PAGE_SIZE}
+        />
       </TableShell>
 
       {/* Slide-over Product Drawer */}
@@ -523,6 +493,28 @@ export function AdminProducts(props: AdminProductsProps = {}) {
         onSaveCreate={handleSaveCreate}
         onSaveUpdate={handleSaveUpdate}
         existingCategories={availableCategories}
+      />
+
+      {/* Product Details Drawer */}
+      <ProductDetailsDrawer
+        open={Boolean(viewingProduct)}
+        product={
+          viewingProduct
+            ? products.find((p) => p.id === viewingProduct.id) || viewingProduct
+            : null
+        }
+        onClose={() => setViewingProduct(null)}
+        onEdit={(prod) => {
+          setViewingProduct(null);
+          setEditingProduct(prod);
+          setDrawerOpen(true);
+        }}
+        onManagePricing={(prod) => {
+          setViewingProduct(null);
+          setPricingProductId(prod.id);
+        }}
+        onToggleActive={(prod) => handleToggleActive(prod)}
+        isToggling={toggleMutation.isPending}
       />
 
       {/* Regional Pricing Rules Dialog */}
@@ -549,31 +541,13 @@ export function AdminProducts(props: AdminProductsProps = {}) {
       )}
 
       {/* Delete Confirmation Dialog */}
-      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Delete Product</DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground mt-1">
-              Are you sure you want to remove{" "}
-              <strong className="text-foreground">{deleteTarget?.name}</strong> from the catalog?
-              Any regional pricing rules attached to this product will also be deleted.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="mt-4 gap-2">
-            <Button variant="outline" size="sm" onClick={() => setDeleteTarget(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              disabled={deleteMutation.isPending}
-              onClick={handleDeleteConfirm}
-            >
-              {deleteMutation.isPending ? "Deleting..." : "Delete Product"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ProductDeleteDialog
+        open={Boolean(deleteTarget)}
+        product={deleteTarget}
+        isPending={deleteMutation.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteConfirm}
+      />
     </section>
   );
 }

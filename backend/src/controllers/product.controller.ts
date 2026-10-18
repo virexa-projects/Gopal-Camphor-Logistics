@@ -7,22 +7,30 @@ import type { CreateProductInput, UpdateProductInput } from "../schemas/product.
  * Helper to auto-generate the next unique product code (PRD-1001, PRD-1002, etc.)
  */
 async function generateNextProductCode(): Promise<string> {
-  const lastProduct = await Product.findOne({ code: { $regex: /^PRD-\d+$/ } })
-    .sort({ createdAt: -1 })
+  const products = await Product.find({ code: { $regex: /^PRD-\d+$/ } })
     .select("code")
     .lean();
 
-  if (!lastProduct?.code) {
-    return "PRD-1001";
+  let maxSeq = 1000;
+  for (const p of products) {
+    if (p.code) {
+      const match = p.code.match(/^PRD-(\d+)$/);
+      if (match && match[1]) {
+        const num = parseInt(match[1], 10);
+        if (num > maxSeq) {
+          maxSeq = num;
+        }
+      }
+    }
   }
 
-  const match = lastProduct.code.match(/^PRD-(\d+)$/);
-  if (!match || !match[1]) {
-    return "PRD-1001";
+  // Double check candidate does not exist in collection
+  let candidateSeq = maxSeq + 1;
+  while (await Product.exists({ code: `PRD-${candidateSeq}` })) {
+    candidateSeq++;
   }
 
-  const nextSeq = parseInt(match[1], 10) + 1;
-  return `PRD-${nextSeq}`;
+  return `PRD-${candidateSeq}`;
 }
 
 /**
@@ -234,18 +242,38 @@ export async function getProductById(req: Request, res: Response) {
 export async function createProduct(req: Request, res: Response) {
   try {
     const body = req.body as CreateProductInput;
-    const code = await generateNextProductCode();
 
-    const product = await Product.create({
-      name: body.name.trim(),
-      code,
-      description: body.description?.trim() || "",
-      category: body.category.trim(),
-      unit: body.unit.trim(),
-      image: body.image?.trim() || "/src/assets/camphor.webp",
-      images: body.images || [],
-      active: body.active !== undefined ? body.active : true,
-    });
+    let product;
+    try {
+      const code = await generateNextProductCode();
+      product = await Product.create({
+        name: body.name.trim(),
+        code,
+        description: body.description?.trim() || "",
+        category: body.category.trim(),
+        unit: body.unit.trim(),
+        image: body.image?.trim() || "/src/assets/camphor.webp",
+        images: body.images || [],
+        active: body.active !== undefined ? body.active : true,
+      });
+    } catch (err: any) {
+      if (err.code === 11000) {
+        // Automatic retry with guaranteed fresh sequence
+        const retryCode = await generateNextProductCode();
+        product = await Product.create({
+          name: body.name.trim(),
+          code: retryCode,
+          description: body.description?.trim() || "",
+          category: body.category.trim(),
+          unit: body.unit.trim(),
+          image: body.image?.trim() || "/src/assets/camphor.webp",
+          images: body.images || [],
+          active: body.active !== undefined ? body.active : true,
+        });
+      } else {
+        throw err;
+      }
+    }
 
     res.status(201).json({
       success: true,

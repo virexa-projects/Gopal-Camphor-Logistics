@@ -7,22 +7,30 @@ import type { CreateStoreInput, UpdateStoreInput } from "../schemas/store.schema
  * Helper to auto-generate the next unique store code (STR-1001, STR-1002, etc.)
  */
 async function generateNextStoreCode(): Promise<string> {
-  const lastStore = await Store.findOne({ code: { $regex: /^STR-\d+$/ } })
-    .sort({ createdAt: -1 })
+  const stores = await Store.find({ code: { $regex: /^STR-\d+$/ } })
     .select("code")
     .lean();
 
-  if (!lastStore?.code) {
-    return "STR-1001";
+  let maxSeq = 1000;
+  for (const s of stores) {
+    if (s.code) {
+      const match = s.code.match(/^STR-(\d+)$/);
+      if (match && match[1]) {
+        const num = parseInt(match[1], 10);
+        if (num > maxSeq) {
+          maxSeq = num;
+        }
+      }
+    }
   }
 
-  const match = lastStore.code.match(/^STR-(\d+)$/);
-  if (!match || !match[1]) {
-    return "STR-1001";
+  // Double check candidate does not exist in collection
+  let candidateSeq = maxSeq + 1;
+  while (await Store.exists({ code: `STR-${candidateSeq}` })) {
+    candidateSeq++;
   }
 
-  const nextSeq = parseInt(match[1], 10) + 1;
-  return `STR-${nextSeq}`;
+  return `STR-${candidateSeq}`;
 }
 
 /**
@@ -36,88 +44,68 @@ export async function getStores(req: Request, res: Response) {
     const search = ((req.query.search as string) || "").trim();
     const city = ((req.query.city as string) || "").trim();
     const state = ((req.query.state as string) || "").trim();
+    const district = ((req.query.district as string) || "").trim();
     const status = ((req.query.status as string) || "").trim();
+    const type = ((req.query.type as string) || "").trim();
 
-    const query: Record<string, any> = {};
+    const andClauses: any[] = [];
 
     if (city && city !== "All" && city !== "All cities") {
-      query.city = city;
+      andClauses.push({ city });
     }
 
     if (state && state !== "All" && state !== "All states") {
-      query.state = state;
+      andClauses.push({ state });
     }
 
-    if (status && status !== "All" && status !== "all") {
-      query.status = status.toLowerCase();
+    if (district && district !== "All" && district !== "All districts") {
+      andClauses.push({ district });
+    }
+
+    if (status && status !== "All" && status.toLowerCase() !== "all") {
+      andClauses.push({ status: status.toLowerCase() });
+    }
+
+    if (type && type !== "All" && type.toLowerCase() !== "all" && type.toLowerCase() !== "all types") {
+      const lower = type.toLowerCase();
+      if (lower === "retail") {
+        andClauses.push({
+          $or: [{ type: "retail" }, { type: { $exists: false } }, { type: null }],
+        });
+      } else {
+        andClauses.push({ type: lower });
+      }
     }
 
     if (search) {
       const sanitized = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const searchRegex = new RegExp(sanitized, "i");
-      query.$or = [
-        { name: searchRegex },
-        { area: searchRegex },
-        { city: searchRegex },
-        { state: searchRegex },
-        { code: searchRegex },
-        { address: searchRegex },
-      ];
+      andClauses.push({
+        $or: [
+          { name: searchRegex },
+          { area: searchRegex },
+          { city: searchRegex },
+          { state: searchRegex },
+          { code: searchRegex },
+          { address: searchRegex },
+        ],
+      });
     }
+
+    const query = andClauses.length > 0 ? { $and: andClauses } : {};
 
     const skip = (page - 1) * limit;
 
     // Execute query with projection and limit (Rule 10)
-    let [stores, total] = await Promise.all([
+    const [stores, total] = await Promise.all([
       Store.find(query)
-        .select("name code city state area district address contactPhone status createdAt updatedAt")
+        .select("name code city state area district address contactPhone type status createdAt updatedAt")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
       Store.countDocuments(query),
     ]);
-
-    // If database has 0 stores and no filters are active, seed initial outlets
-    if (total === 0 && !search && !city && !state && !status) {
-      const seeded = await Store.insertMany([
-        {
-          name: "DMart",
-          code: "STR-1001",
-          city: "Coimbatore",
-          state: "Tamil Nadu",
-          area: "Peelamedu",
-          district: "Coimbatore",
-          address: "Illustrative outlet · Peelamedu, Coimbatore",
-          contactPhone: "+91 98765 43210",
-          status: "active",
-        },
-        {
-          name: "DMart",
-          code: "STR-1002",
-          city: "Chennai",
-          state: "Tamil Nadu",
-          area: "Velachery",
-          district: "Chennai",
-          address: "Illustrative outlet · Velachery, Chennai",
-          contactPhone: "+91 98765 43211",
-          status: "active",
-        },
-        {
-          name: "Local retail store",
-          code: "STR-1003",
-          city: "Tiruppur",
-          state: "Tamil Nadu",
-          area: "Tiruppur North",
-          district: "Tiruppur",
-          address: "Illustrative outlet · Tiruppur North",
-          contactPhone: "+91 98765 43212",
-          status: "active",
-        },
-      ]);
-      stores = seeded.map((s) => s.toObject() as any);
-      total = seeded.length;
-    }
 
     const formatted = stores.map((s: any) => ({
       id: s._id.toString(),
@@ -129,6 +117,7 @@ export async function getStores(req: Request, res: Response) {
       district: s.district || "",
       address: s.address || "",
       contactPhone: s.contactPhone || "",
+      type: s.type || "retail",
       status: s.status || "active",
       createdAt: s.createdAt,
       updatedAt: s.updatedAt,
@@ -155,21 +144,28 @@ export async function getStores(req: Request, res: Response) {
 
 /**
  * GET /api/stores/filter-options
- * Fast aggregation for distinct cities and states for filter dropdowns.
+ * Fast aggregation for distinct cities, states, and districts for filter dropdowns (Rule 10).
  */
 export async function getStoreFilterOptions(_req: Request, res: Response) {
   try {
-    const [cities, states, districts] = await Promise.all([
+    const [cities, states, districts, storeDocs] = await Promise.all([
       Store.distinct("city"),
       Store.distinct("state"),
       Store.distinct("district"),
+      Store.find({ status: { $ne: "inactive" } }).select("name").lean(),
     ]);
+
+    const names = storeDocs
+      .map((s: any) => s.name as string)
+      .filter(Boolean)
+      .sort();
 
     res.json({
       success: true,
-      cities: cities.filter(Boolean).sort(),
-      states: states.filter(Boolean).sort(),
-      districts: districts.filter(Boolean).sort(),
+      cities: (cities as string[]).filter(Boolean).sort(),
+      states: (states as string[]).filter(Boolean).sort(),
+      districts: (districts as string[]).filter(Boolean).sort(),
+      names,
     });
   } catch (error: any) {
     res.status(500).json({
@@ -215,6 +211,7 @@ export async function getStoreById(req: Request, res: Response) {
         district: store.district || "",
         address: store.address || "",
         contactPhone: store.contactPhone || "",
+        type: store.type || "retail",
         status: store.status,
         createdAt: store.createdAt,
         updatedAt: store.updatedAt,
@@ -237,19 +234,40 @@ export async function createStore(req: Request, res: Response) {
   try {
     const body = req.body as CreateStoreInput;
 
-    const code = await generateNextStoreCode();
-
-    const store = await Store.create({
-      name: body.name.trim(),
-      code,
-      city: body.city.trim(),
-      state: body.state.trim(),
-      area: body.area.trim(),
-      district: body.district?.trim() || "",
-      address: body.address?.trim() || "",
-      contactPhone: body.contactPhone?.trim() || "",
-      status: body.status || "active",
-    });
+    let store;
+    try {
+      const code = await generateNextStoreCode();
+      store = await Store.create({
+        name: body.name.trim(),
+        code,
+        city: body.city.trim(),
+        state: body.state.trim(),
+        area: body.area.trim(),
+        district: body.district?.trim() || "",
+        address: body.address?.trim() || "",
+        contactPhone: body.contactPhone?.trim() || "",
+        type: body.type || "retail",
+        status: body.status || "active",
+      });
+    } catch (err: any) {
+      if (err.code === 11000) {
+        const retryCode = await generateNextStoreCode();
+        store = await Store.create({
+          name: body.name.trim(),
+          code: retryCode,
+          city: body.city.trim(),
+          state: body.state.trim(),
+          area: body.area.trim(),
+          district: body.district?.trim() || "",
+          address: body.address?.trim() || "",
+          contactPhone: body.contactPhone?.trim() || "",
+          type: body.type || "retail",
+          status: body.status || "active",
+        });
+      } else {
+        throw err;
+      }
+    }
 
     res.status(201).json({
       success: true,
@@ -264,6 +282,7 @@ export async function createStore(req: Request, res: Response) {
         district: store.district,
         address: store.address,
         contactPhone: store.contactPhone,
+        type: store.type,
         status: store.status,
         createdAt: store.createdAt,
         updatedAt: store.updatedAt,
@@ -307,6 +326,7 @@ export async function updateStore(req: Request, res: Response) {
         district: body.district?.trim() || "",
         address: body.address?.trim() || "",
         contactPhone: body.contactPhone?.trim() || "",
+        type: body.type || "retail",
         status: body.status || "active",
       });
 
@@ -323,6 +343,7 @@ export async function updateStore(req: Request, res: Response) {
           district: created.district,
           address: created.address,
           contactPhone: created.contactPhone,
+          type: created.type,
           status: created.status,
           createdAt: created.createdAt,
           updatedAt: created.updatedAt,
@@ -337,6 +358,7 @@ export async function updateStore(req: Request, res: Response) {
     if (body.district !== undefined) store.district = body.district.trim();
     if (body.address !== undefined) store.address = body.address.trim();
     if (body.contactPhone !== undefined) store.contactPhone = body.contactPhone.trim();
+    if (body.type !== undefined) store.type = body.type;
     if (body.status !== undefined) store.status = body.status;
 
     await store.save();
@@ -354,6 +376,7 @@ export async function updateStore(req: Request, res: Response) {
         district: store.district,
         address: store.address,
         contactPhone: store.contactPhone,
+        type: store.type,
         status: store.status,
         updatedAt: store.updatedAt,
       },

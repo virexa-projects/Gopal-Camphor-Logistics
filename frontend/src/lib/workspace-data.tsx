@@ -27,6 +27,7 @@ export type Store = {
   address: string;
   /** Used for district-wise pricing. Older outlets may not have one yet. */
   district?: string;
+  type?: "retail" | "store";
 };
 
 export type RegionalPrice = {

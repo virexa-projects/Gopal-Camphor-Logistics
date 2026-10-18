@@ -1,3 +1,5 @@
+export type StoreType = "retail" | "store";
+
 export interface StoreItem {
   id: string;
   name: string;
@@ -8,6 +10,7 @@ export interface StoreItem {
   district?: string;
   address?: string;
   contactPhone?: string;
+  type?: StoreType | undefined;
   status: "active" | "inactive";
   createdAt?: string;
   updatedAt?: string;
@@ -29,6 +32,7 @@ export interface StoreFilterOptionsResponse {
   cities: string[];
   states: string[];
   districts: string[];
+  names?: string[] | undefined;
 }
 
 export interface CreateStorePayload {
@@ -39,6 +43,7 @@ export interface CreateStorePayload {
   district?: string | undefined;
   address?: string | undefined;
   contactPhone?: string | undefined;
+  type?: StoreType | undefined;
   status?: ("active" | "inactive") | undefined;
 }
 
@@ -50,6 +55,7 @@ export interface UpdateStorePayload {
   district?: string | undefined;
   address?: string | undefined;
   contactPhone?: string | undefined;
+  type?: StoreType | undefined;
   status?: ("active" | "inactive") | undefined;
 }
 
@@ -88,6 +94,7 @@ export async function getStores(params: {
   city?: string | undefined;
   state?: string | undefined;
   district?: string | undefined;
+  type?: string | undefined;
   status?: string | undefined;
 } = {}): Promise<StoreListResponse> {
   const query = new URLSearchParams();
@@ -97,6 +104,7 @@ export async function getStores(params: {
   if (params.city && params.city !== "All" && params.city !== "All cities") query.set("city", params.city);
   if (params.state && params.state !== "All" && params.state !== "All states") query.set("state", params.state);
   if (params.district && params.district !== "All" && params.district !== "All districts") query.set("district", params.district);
+  if (params.type && params.type !== "All" && params.type !== "all") query.set("type", params.type);
   if (params.status && params.status !== "All" && params.status !== "all") query.set("status", params.status);
 
   const qs = query.toString();

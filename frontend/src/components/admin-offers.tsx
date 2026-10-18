@@ -11,6 +11,7 @@ import {
   TableScroll,
   TableShell,
   TableSummary,
+  PAGE_SIZE,
   usePaged,
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
@@ -109,7 +110,7 @@ export function AdminOffers() {
             </button>
           ))}
         </TableScroll>
-        <TablePager page={offerPaging.page} pageCount={offerPaging.pageCount} onPage={offerPaging.setPage} />
+        <TablePager page={offerPaging.page} pageCount={offerPaging.pageCount} onPage={offerPaging.setPage} total={sortedCoupons.length} pageSize={PAGE_SIZE} />
       </TableShell>
 
       <CouponEditor

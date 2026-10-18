@@ -4,6 +4,13 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowLeft, Camera, Coffee, Fuel, Pencil, Plus, Receipt, Search, SlidersHorizontal, Trash2, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { useRequireStaff } from "@/components/field-session";
@@ -207,20 +214,57 @@ function ExpensesPage() {
             <div className="overflow-hidden rounded-lg border border-border bg-card shadow-xs">
               <div className="flex flex-wrap items-center gap-3 border-b border-border bg-card p-3 sm:px-4">
                 <div className="flex min-w-[260px] flex-1">{searchBox}</div>
-                <select aria-label="Category" value={typeFilter} onChange={(e) => { setTypeFilter(e.target.value as ExpenseType | "All"); setPage(1); }} className={`${selectCls} w-44`}>
-                  <option value="All">All categories</option>
-                  {EXPENSE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                </select>
-                <select aria-label="Date" value={customOpen ? "custom" : datePreset} onChange={(e) => {
-                  const v = e.target.value; setPage(1);
-                  if (v === "all") { setFrom(""); setTo(""); setDateCustom(false); }
-                  else if (v === "custom") { setCustomOpen(true); }
-                  else { const q = quick.find((x) => x.label === v)!; setFrom(q.from); setTo(q.to); setDateCustom(false); }
-                }} className={`${selectCls} w-44`}>
-                  <option value="all">All dates</option>
-                  {quick.map((q) => <option key={q.label} value={q.label}>{q.label}</option>)}
-                  <option value="custom">Custom range</option>
-                </select>
+                <Select
+                  value={typeFilter}
+                  onValueChange={(val) => {
+                    setTypeFilter(val as ExpenseType | "All");
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger aria-label="Category" className="h-10 w-44 bg-background">
+                    <SelectValue placeholder="All categories" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="All">All categories</SelectItem>
+                    {EXPENSE_TYPES.map((t) => (
+                      <SelectItem key={t} value={t}>
+                        {t}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <Select
+                  value={customOpen ? "custom" : datePreset}
+                  onValueChange={(v) => {
+                    setPage(1);
+                    if (v === "all") {
+                      setFrom("");
+                      setTo("");
+                      setDateCustom(false);
+                    } else if (v === "custom") {
+                      setCustomOpen(true);
+                    } else {
+                      const q = quick.find((x) => x.label === v)!;
+                      setFrom(q.from);
+                      setTo(q.to);
+                      setDateCustom(false);
+                    }
+                  }}
+                >
+                  <SelectTrigger aria-label="Date" className="h-10 w-44 bg-background">
+                    <SelectValue placeholder="All dates" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All dates</SelectItem>
+                    {quick.map((q) => (
+                      <SelectItem key={q.label} value={q.label}>
+                        {q.label}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value="custom">Custom range</SelectItem>
+                  </SelectContent>
+                </Select>
                 {customOpen && <>
                   <Input type="date" aria-label="From date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} className="h-10 w-40" />
                   <span className="text-sm text-muted-foreground">to</span>
@@ -267,15 +311,15 @@ function ExpensesPage() {
                   </tbody>
                 </table>
               )}
-              {pageCount > 1 && (
-                <div className="flex items-center justify-between border-t border-border px-5 py-3 text-sm">
-                  <span className="text-muted-foreground">Page {safePage} of {pageCount}</span>
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>Previous</Button>
-                    <Button variant="outline" size="sm" disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)}>Next</Button>
-                  </div>
+              <div className="flex items-center justify-between border-t border-border px-5 py-3 text-sm">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Page {safePage} of {pageCount} ({shown.length} entries)
+                </span>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>Previous</Button>
+                  <Button variant="outline" size="sm" disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)}>Next</Button>
                 </div>
-              )}
+              </div>
             </div>
           </div>
           <p className="mt-6 text-center text-[11px] text-muted-foreground lg:text-left">Preview only — expenses are saved in this browser.</p>

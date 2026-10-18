@@ -15,7 +15,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { validateWithZod } from "@/lib/zod-formik";
 import { Store as StoreIcon, Save, Plus, Loader2, MapPin, Building2, Phone } from "lucide-react";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
-import type { StoreItem, CreateStorePayload, UpdateStorePayload } from "@/lib/store-api";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type { StoreItem, CreateStorePayload, UpdateStorePayload, StoreType } from "@/lib/store-api";
 
 const storeClientSchema = z.object({
   name: z
@@ -46,6 +53,7 @@ const storeClientSchema = z.object({
     .regex(/^[0-9+\-\s()]*$/, "Please enter a valid phone number")
     .max(20, "Phone cannot exceed 20 characters")
     .optional(),
+  type: z.enum(["retail", "store"]),
   status: z.enum(["active", "inactive"]),
 });
 
@@ -111,6 +119,7 @@ export function StoreDrawer({
       district: store?.district || "",
       address: store?.address || "",
       contactPhone: store?.contactPhone || "",
+      type: store?.type || "retail",
       status: store?.status || "active",
     },
     validate: validateWithZod(storeClientSchema),
@@ -125,6 +134,7 @@ export function StoreDrawer({
             district: values.district?.trim() || undefined,
             address: values.address?.trim() || undefined,
             contactPhone: values.contactPhone?.trim() || undefined,
+            type: values.type,
             status: values.status,
           });
         } else {
@@ -136,6 +146,7 @@ export function StoreDrawer({
             district: values.district?.trim() || undefined,
             address: values.address?.trim() || undefined,
             contactPhone: values.contactPhone?.trim() || undefined,
+            type: values.type,
             status: values.status,
           });
         }
@@ -263,39 +274,59 @@ export function StoreDrawer({
             </div>
           </div>
 
-          {/* Contact Phone & Status */}
+          {/* Store Type & Status */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="store-phone" className="block text-xs font-semibold text-muted-foreground mb-1">
-                Contact Phone
+              <label htmlFor="store-type" className="block text-xs font-semibold text-muted-foreground mb-1">
+                Store Type <span className="text-destructive">*</span>
               </label>
-              <Input
-                id="store-phone"
-                name="contactPhone"
-                type="tel"
-                value={formik.values.contactPhone}
-                onChange={formik.handleChange}
-                onBlur={formik.handleBlur}
-                placeholder="e.g. 98765 43210"
-                error={formik.touched.contactPhone && formik.errors.contactPhone ? formik.errors.contactPhone : undefined}
-              />
+              <Select
+                value={formik.values.type}
+                onValueChange={(val) => formik.setFieldValue("type", val)}
+              >
+                <SelectTrigger id="store-type" className="h-10 w-full bg-background border-input text-sm">
+                  <SelectValue placeholder="Select type..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="retail">Retail</SelectItem>
+                  <SelectItem value="store">Store</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div>
               <label htmlFor="store-status" className="block text-xs font-semibold text-muted-foreground mb-1">
                 Status
               </label>
-              <DropdownSelect
-                id="store-status"
-                name="status"
+              <Select
                 value={formik.values.status}
-                onChange={(val) => formik.setFieldValue("status", val)}
-                onBlur={() => formik.setFieldTouched("status", true)}
-                options={[
-                  { value: "active", label: "Active" },
-                  { value: "inactive", label: "Inactive" },
-                ]}
-              />
+                onValueChange={(val) => formik.setFieldValue("status", val)}
+              >
+                <SelectTrigger id="store-status" className="h-10 w-full bg-background border-input text-sm">
+                  <SelectValue placeholder="Select status..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
+          </div>
+
+          {/* Contact Phone */}
+          <div>
+            <label htmlFor="store-phone" className="block text-xs font-semibold text-muted-foreground mb-1">
+              Contact Phone
+            </label>
+            <Input
+              id="store-phone"
+              name="contactPhone"
+              type="tel"
+              value={formik.values.contactPhone}
+              onChange={formik.handleChange}
+              onBlur={formik.handleBlur}
+              placeholder="e.g. 98765 43210"
+              error={formik.touched.contactPhone && formik.errors.contactPhone ? formik.errors.contactPhone : undefined}
+            />
           </div>
 
           {/* Full Address */}

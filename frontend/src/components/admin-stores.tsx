@@ -53,6 +53,7 @@ interface AdminStoresProps {
  */
 export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
   const [search, setSearch] = React.useState("");
+  const [typeFilter, setTypeFilter] = React.useState("All types");
   const [cityFilter, setCityFilter] = React.useState("All cities");
   const [stateFilter, setStateFilter] = React.useState("All states");
   const [districtFilter, setDistrictFilter] = React.useState("All districts");
@@ -71,6 +72,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
     page: page + 1,
     limit: PAGE_SIZE,
     search: search.trim() || undefined,
+    type: typeFilter !== "All types" ? typeFilter.toLowerCase() : undefined,
     city: cityFilter !== "All cities" ? cityFilter : undefined,
     state: stateFilter !== "All states" ? stateFilter : undefined,
     district: districtFilter !== "All districts" ? districtFilter : undefined,
@@ -90,7 +92,30 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       return storesQuery.data.data;
     }
     // Fallback to local workspace if backend has not yet responded
-    return ws.stores.map((s) => ({
+    let filtered = ws.stores;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      filtered = filtered.filter(
+        (s) =>
+          s.name.toLowerCase().includes(q) ||
+          s.area.toLowerCase().includes(q) ||
+          s.city.toLowerCase().includes(q)
+      );
+    }
+    if (typeFilter !== "All types") {
+      filtered = filtered.filter((s) => (s.type || "retail") === typeFilter.toLowerCase());
+    }
+    if (cityFilter !== "All cities") {
+      filtered = filtered.filter((s) => s.city === cityFilter);
+    }
+    if (stateFilter !== "All states") {
+      filtered = filtered.filter((s) => s.state === stateFilter);
+    }
+    if (districtFilter !== "All districts") {
+      filtered = filtered.filter((s) => s.district === districtFilter);
+    }
+
+    return filtered.map((s) => ({
       id: s.id,
       name: s.name,
       code: "STR-MOCK",
@@ -100,11 +125,12 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       district: s.district || "",
       address: s.address || "",
       contactPhone: "",
+      type: s.type || "retail",
       status: "active",
     }));
-  }, [storesQuery.data, ws.stores]);
+  }, [storesQuery.data, ws.stores, search, typeFilter, cityFilter, stateFilter, districtFilter]);
 
-  const totalCount = storesQuery.data?.pagination?.total ?? ws.stores.length;
+  const totalCount = storesQuery.data?.pagination?.total ?? stores.length;
   const pageCount = storesQuery.data?.pagination?.totalPages ?? Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   // Dynamic filter lists from backend query or fallback
@@ -142,6 +168,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       state: payload.state,
       area: payload.area,
       address: payload.address || "",
+      type: payload.type || "retail",
       ...(payload.district ? { district: payload.district } : {}),
     };
     ws.addStore(newStore);
@@ -160,6 +187,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       state: payload.state || editingStore?.state || "",
       area: payload.area || editingStore?.area || "",
       address: payload.address || editingStore?.address || "",
+      type: payload.type || editingStore?.type || "retail",
       ...(updatedDistrict ? { district: updatedDistrict } : {}),
     };
     ws.updateStore(updatedStore);
@@ -278,6 +306,19 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
           </TableFilter>
 
           <TableFilter
+            label="Filter by type"
+            value={typeFilter}
+            onChange={(v) => {
+              setTypeFilter(v);
+              setPage(0);
+            }}
+          >
+            <option value="All types">All types</option>
+            <option value="retail">Retail</option>
+            <option value="store">Store</option>
+          </TableFilter>
+
+          <TableFilter
             label="Filter by status"
             value={statusFilter}
             onChange={(v) => {
@@ -324,9 +365,14 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
                     <span className="block truncate text-sm font-semibold text-foreground">
                       {store.name}
                     </span>
-                    <span className="mt-0.5 block truncate text-[11px] font-mono text-muted-foreground">
-                      {store.code || "STR-OUTLET"}
-                    </span>
+                    <div className="mt-0.5 flex items-center gap-1.5">
+                      <span className="block truncate text-[11px] font-mono text-muted-foreground">
+                        {store.code || "STR-OUTLET"}
+                      </span>
+                      <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium capitalize bg-secondary text-secondary-foreground border border-border">
+                        {store.type || "retail"}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
@@ -398,7 +444,13 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
           )}
         </TableScroll>
 
-        <TablePager page={page} pageCount={pageCount} onPage={setPage} />
+        <TablePager
+          page={page}
+          pageCount={pageCount}
+          onPage={setPage}
+          total={totalCount}
+          pageSize={PAGE_SIZE}
+        />
       </TableShell>
 
       {/* Reusable Slide-over Store Drawer */}

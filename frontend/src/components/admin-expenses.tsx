@@ -69,7 +69,7 @@ export function AdminExpenses() {
             </div>
           ))}
         </TableScroll>
-        <TablePager page={safePage} pageCount={pageCount} onPage={setPage} />
+        <TablePager page={safePage} pageCount={pageCount} onPage={setPage} total={rows.length} pageSize={PAGE_SIZE} />
       </TableShell>
     </section>
   );
