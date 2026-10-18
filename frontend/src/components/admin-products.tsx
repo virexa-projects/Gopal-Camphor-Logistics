@@ -1,9 +1,20 @@
 import * as React from "react";
-import { Package, Plus, Save, FileSpreadsheet, Eye, EyeOff, Check } from "lucide-react";
+import {
+  Package,
+  Plus,
+  FileSpreadsheet,
+  Eye,
+  EyeOff,
+  Pencil,
+  Trash2,
+  IndianRupee,
+  RefreshCw,
+} from "lucide-react";
 import {
   TableShell,
   TableToolbar,
   TableSearch,
+  TableFilter,
   TableSummary,
   TableScroll,
   TableHead,
@@ -12,255 +23,380 @@ import {
   StatusBadge,
   ROW_CLASS,
   CELL,
-  usePaged,
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { ProductEditor } from "@/components/product-editor";
-import { ProductPriceList } from "@/components/product-price-list";
-import { PhotoManager, type ProductPhotos } from "@/components/photo-manager";
+import { ProductDrawer } from "@/components/product-drawer";
+import { ProductPricesPanel } from "@/components/product-prices-panel";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  useProductsQuery,
+  useProductCategoriesQuery,
+  useCreateProductMutation,
+  useUpdateProductMutation,
+  useToggleProductActiveMutation,
+  useDeleteProductMutation,
+} from "@/hooks/useProducts";
 import {
   ALL_AGENCIES,
   ALL_DISTRICTS,
   priceDistrict,
   sampleAgencies as defaultSampleAgencies,
-  sampleProductImages as defaultSampleProductImages,
   sampleStates as defaultSampleStates,
   useWorkspaceData,
-  type Product,
+  type Product as WorkspaceProduct,
   type RegionalPrice,
 } from "@/lib/workspace-data";
 import type { diffPriceRows } from "@/lib/price-rows";
+import type { ProductItem, CreateProductPayload, UpdateProductPayload } from "@/lib/product-api";
+import { exportCatalogCsv } from "@/lib/catalog-export";
+import { toast } from "sonner";
 
-const PRODUCT_COLS = "minmax(0,1.8fr) 1fr 0.9fr 0.8fr 120px";
+const PRODUCT_COLS = "minmax(0,1.8fr) 1fr 0.9fr 0.8fr 140px";
+const PAGE_SIZE = 12;
 
 interface AdminProductsProps {
-  products?: Product[];
-  prices?: RegionalPrice[];
-  priceStates?: string[];
-  priceDistricts?: string[];
-  priceAgencies?: string[];
-  addProduct?: (product: Omit<Product, "id">) => void;
-  updateProduct?: (product: Product) => void;
-  deleteProduct?: (id: string) => void;
-  applyPriceChanges?: (changes: ReturnType<typeof diffPriceRows>, productName: string) => void;
-  downloadCatalog?: () => void;
-  setNotice?: (msg: string) => void;
-  sampleProductImages?: readonly { label?: string; src: string; alt?: string }[];
+  products?: WorkspaceProduct[] | undefined;
+  prices?: RegionalPrice[] | undefined;
+  priceStates?: string[] | undefined;
+  priceDistricts?: string[] | undefined;
+  priceAgencies?: string[] | undefined;
+  addProduct?: ((product: Omit<WorkspaceProduct, "id">) => void) | undefined;
+  updateProduct?: ((product: WorkspaceProduct) => void) | undefined;
+  deleteProduct?: ((id: string) => void) | undefined;
+  applyPriceChanges?: ((changes: ReturnType<typeof diffPriceRows>, productName: string) => void) | undefined;
+  downloadCatalog?: (() => void) | undefined;
+  setNotice?: ((msg: string) => void) | undefined;
+  sampleProductImages?: readonly { label?: string; src: string; alt?: string }[] | undefined;
 }
 
+/**
+ * Full Admin Products Management module (Rule 1, Rule 3, Rule 7, Rule 10).
+ * Integrated with TanStack Query, MongoDB backend, Zod validation, WebP upload, and reusable slide-over ProductDrawer.
+ */
 export function AdminProducts(props: AdminProductsProps = {}) {
   const ws = useWorkspaceData();
-  const products = props.products ?? ws.products;
+
+  // Filter & Search states
+  const [search, setSearch] = React.useState("");
+  const [categoryFilter, setCategoryFilter] = React.useState("All categories");
+  const [statusFilter, setStatusFilter] = React.useState("all");
+  const [page, setPage] = React.useState(0);
+
+  // Drawer & Edit states
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [editingProduct, setEditingProduct] = React.useState<ProductItem | null>(null);
+
+  // Pricing panel state
+  const [pricingProductId, setPricingProductId] = React.useState<string | null>(null);
+
+  // Delete confirmation dialog
+  const [deleteTarget, setDeleteTarget] = React.useState<ProductItem | null>(null);
+
+  // TanStack Query Hooks (Rule 7)
+  const productsQuery = useProductsQuery({
+    page: page + 1,
+    limit: PAGE_SIZE,
+    search: search.trim() || undefined,
+    category: categoryFilter !== "All categories" ? categoryFilter : undefined,
+    status: statusFilter !== "all" ? statusFilter : undefined,
+  });
+
+  const categoriesQuery = useProductCategoriesQuery();
+  const createMutation = useCreateProductMutation();
+  const updateMutation = useUpdateProductMutation();
+  const toggleMutation = useToggleProductActiveMutation();
+  const deleteMutation = useDeleteProductMutation();
+
   const prices = props.prices ?? ws.prices;
   const stores = ws.stores;
-  const addProduct = props.addProduct ?? ws.addProduct;
-  const updateProduct = props.updateProduct ?? ws.updateProduct;
-  const deleteProduct = props.deleteProduct ?? ws.deleteProduct;
-  const addPrice = ws.addPrice;
-  const updatePrice = ws.updatePrice;
-  const deletePrice = ws.deletePrice;
 
-  const sampleProductImages = props.sampleProductImages ?? defaultSampleProductImages;
-  const [internalNotice, setInternalNotice] = React.useState("");
-  const setNotice = props.setNotice ?? setInternalNotice;
+  // Resolved products list with server-first data and fallback
+  const products: ProductItem[] = React.useMemo(() => {
+    if (productsQuery.data?.data) {
+      return productsQuery.data.data;
+    }
+    // Fallback to local workspace if query is pending or offline
+    const source = props.products ?? ws.products;
+    return source.map((p) => ({
+      id: p.id,
+      name: p.name,
+      code: "PRD-MOCK",
+      description: p.description,
+      category: p.category,
+      unit: p.unit,
+      image: p.image,
+      images: p.images || [],
+      active: p.active,
+    }));
+  }, [productsQuery.data, props.products, ws.products]);
 
+  const totalCount = productsQuery.data?.pagination?.total ?? products.length;
+  const pageCount =
+    productsQuery.data?.pagination?.totalPages ?? Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+
+  // Dynamic category options from backend query or fallback
+  const availableCategories = React.useMemo(() => {
+    if (categoriesQuery.data?.data && categoriesQuery.data.data.length > 0) {
+      return categoriesQuery.data.data;
+    }
+    const source = props.products ?? ws.products;
+    return Array.from(new Set(source.map((p) => p.category))).sort();
+  }, [categoriesQuery.data, props.products, ws.products]);
+
+  // Pricing territory helpers
   const priceStates = React.useMemo(() => {
     if (props.priceStates) return props.priceStates;
     const outletCount = (state: string) => stores.filter((store) => store.state === state).length;
-    return Array.from(new Set([...stores.map((store) => store.state), ...prices.map((price) => price.state), ...defaultSampleStates]))
+    return Array.from(
+      new Set([
+        ...stores.map((store) => store.state),
+        ...prices.map((price) => price.state),
+        ...defaultSampleStates,
+      ])
+    )
       .filter(Boolean)
       .sort((a, b) => outletCount(b) - outletCount(a) || a.localeCompare(b));
   }, [props.priceStates, stores, prices]);
 
   const priceDistricts = React.useMemo(() => {
     if (props.priceDistricts) return props.priceDistricts;
-    return Array.from(new Set([...stores.map((store) => store.district ?? ""), ...prices.map(priceDistrict)]))
+    return Array.from(
+      new Set([...stores.map((store) => store.district ?? ""), ...prices.map(priceDistrict)])
+    )
       .filter((item) => item && item !== ALL_DISTRICTS)
       .sort();
   }, [props.priceDistricts, stores, prices]);
 
   const priceAgencies = React.useMemo(() => {
     if (props.priceAgencies) return props.priceAgencies;
-    return Array.from(new Set([...defaultSampleAgencies, ...prices.map((price) => price.agency)]))
+    return Array.from(
+      new Set([...defaultSampleAgencies, ...prices.map((price) => price.agency)])
+    )
       .filter((item) => item && item !== ALL_AGENCIES)
       .sort();
   }, [props.priceAgencies, prices]);
 
-  const applyPriceChanges = React.useCallback(
+  // Price changes handler
+  const handleApplyPriceChanges = React.useCallback(
     (changes: ReturnType<typeof diffPriceRows>, productName: string) => {
       if (props.applyPriceChanges) {
         props.applyPriceChanges(changes, productName);
         return;
       }
-      changes.added.forEach(addPrice);
-      changes.updated.forEach(updatePrice);
-      changes.deleted.forEach(deletePrice);
-      setNotice(`Prices saved for ${productName}.`);
+      changes.added.forEach(ws.addPrice);
+      changes.updated.forEach(ws.updatePrice);
+      changes.deleted.forEach(ws.deletePrice);
+      toast.success(`Pricing updated for ${productName}`);
     },
-    [props.applyPriceChanges, addPrice, updatePrice, deletePrice, setNotice],
+    [props.applyPriceChanges, ws.addPrice, ws.updatePrice, ws.deletePrice]
   );
 
+  // Catalog CSV Export
   const downloadCatalog = React.useCallback(() => {
     if (props.downloadCatalog) {
       props.downloadCatalog();
       return;
     }
-    const rows = [
-      ["Product", "Category", "Unit", "State", "District", "Agency", "Unit price (INR)", "GST %"],
-      ...products.flatMap((product) => {
-        const rules = prices.filter((price) => price.productId === product.id);
-        return rules.map((price) => [
-          product.name,
-          product.category,
-          product.unit,
-          price.state,
-          priceDistrict(price),
-          price.agency,
-          String(price.amount),
-          String(price.gstRate),
-        ]);
-      }),
-    ];
-    const csv = rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    URL.revokeObjectURL(url);
-    setNotice("Excel-compatible catalog CSV downloaded.");
-  }, [props.downloadCatalog, products, prices, setNotice]);
-  const [productForm, setProductForm] = React.useState(false);
-  const [search, setSearch] = React.useState("");
-  const [productName, setProductName] = React.useState("");
-  const [productUnit, setProductUnit] = React.useState("");
-  const [productCategory, setProductCategory] = React.useState("");
-  const [productDescription, setProductDescription] = React.useState("");
-  const [productPhotos, setProductPhotos] = React.useState<ProductPhotos>({
-    image: sampleProductImages[0]?.src ?? "",
-    images: [],
-  });
+    exportCatalogCsv(products, prices);
+    toast.success("Product catalog exported to CSV");
+  }, [props.downloadCatalog, products, prices]);
 
-  const filteredProducts = React.useMemo(
-    () => products.filter((p) => `${p.name} ${p.category}`.toLowerCase().includes(search.toLowerCase())),
-    [products, search],
-  );
+  // Drawer Save Handlers
+  const handleSaveCreate = async (payload: CreateProductPayload) => {
+    await createMutation.mutateAsync(payload);
+    // Sync with local workspace data for offline compatibility
+    ws.addProduct({
+      name: payload.name,
+      category: payload.category,
+      unit: payload.unit,
+      description: payload.description || "Catalog item",
+      image: payload.image,
+      images: payload.images || [],
+      active: payload.active ?? true,
+    });
+    toast.success(`Product ${payload.name} created successfully`);
+    setDrawerOpen(false);
+  };
 
-  const productPaging = usePaged(filteredProducts);
+  const handleSaveUpdate = async (id: string, payload: UpdateProductPayload) => {
+    await updateMutation.mutateAsync({ id, payload });
+    // Sync with local workspace data
+    ws.updateProduct({
+      id,
+      name: payload.name || editingProduct?.name || "",
+      category: payload.category || editingProduct?.category || "",
+      unit: payload.unit || editingProduct?.unit || "",
+      description: payload.description ?? editingProduct?.description ?? "",
+      image: payload.image || editingProduct?.image || "",
+      images: payload.images || editingProduct?.images || [],
+      active: payload.active ?? editingProduct?.active ?? true,
+    });
+    toast.success(`Product updated successfully`);
+    setDrawerOpen(false);
+  };
+
+  // Toggle Active Visibility
+  const handleToggleActive = async (product: ProductItem) => {
+    try {
+      await toggleMutation.mutateAsync(product.id);
+      ws.updateProduct({
+        id: product.id,
+        name: product.name,
+        category: product.category,
+        unit: product.unit,
+        description: product.description,
+        image: product.image,
+        images: product.images || [],
+        active: !product.active,
+      });
+      toast.success(`${product.name} is now ${!product.active ? "Visible" : "Hidden"}`);
+    } catch {
+      // Offline fallback toggle
+      ws.updateProduct({
+        id: product.id,
+        name: product.name,
+        category: product.category,
+        unit: product.unit,
+        description: product.description,
+        image: product.image,
+        images: product.images || [],
+        active: !product.active,
+      });
+    }
+  };
+
+  // Delete Action
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    try {
+      if (deleteTarget.id.startsWith("demo-") || deleteTarget.code === "PRD-MOCK") {
+        ws.deleteProduct(deleteTarget.id);
+        toast.success(`Product ${deleteTarget.name} removed successfully`);
+        setDeleteTarget(null);
+        return;
+      }
+      await deleteMutation.mutateAsync(deleteTarget.id);
+      ws.deleteProduct(deleteTarget.id);
+      toast.success(`Product ${deleteTarget.name} deleted successfully`);
+      setDeleteTarget(null);
+    } catch (err: any) {
+      if (err.status === 404) {
+        ws.deleteProduct(deleteTarget.id);
+        toast.success(`Product ${deleteTarget.name} removed successfully`);
+        setDeleteTarget(null);
+        return;
+      }
+      toast.error(err.message || "Failed to delete product");
+    }
+  };
+
+  // Selected product for prices panel
+  const pricingProduct = React.useMemo(() => {
+    if (!pricingProductId) return null;
+    const found = products.find((p) => p.id === pricingProductId);
+    if (!found) return null;
+    return {
+      id: found.id,
+      name: found.name,
+      category: found.category,
+      unit: found.unit,
+      description: found.description,
+      image: found.image,
+      images: found.images || [],
+      active: found.active,
+    };
+  }, [pricingProductId, products]);
 
   return (
     <section aria-label="Product catalog">
+      {/* Page Header */}
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="mb-2 text-xs font-semibold text-primary">CATALOG CONTROL</p>
-          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Products</h1>
+          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">
+            Products
+          </h1>
           <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
             Manage active product inventory, packaging units, and master catalog records.
           </p>
         </div>
-      </div>
-
-      {internalNotice && (
-        <div role="status" className="mb-4 flex items-start gap-2 rounded-md border border-success/20 bg-success/5 px-3 py-2.5 text-xs leading-5 text-success">
-          <Check className="mt-0.5 size-3.5 shrink-0" />
-          {internalNotice}
-        </div>
-      )}
-      <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="font-display text-base font-semibold">Visible catalog</h2>
-          <p className="mt-1 text-xs text-muted-foreground">Only active products appear during order entry.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button variant="outline" size="sm" className="gap-2" onClick={downloadCatalog}>
             <FileSpreadsheet className="size-4" /> Export CSV
           </Button>
-          <Button size="sm" className="gap-2" onClick={() => setProductForm((open) => !open)}>
+          <Button
+            size="sm"
+            className="gap-2"
+            onClick={() => {
+              setEditingProduct(null);
+              setDrawerOpen(true);
+            }}
+          >
             <Plus className="size-4" /> Add product
           </Button>
         </div>
       </div>
 
-      {productForm && (
-        <form
-          className="mb-5 rounded-md border border-primary/25 bg-card p-4 md:p-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!productName.trim() || !productUnit.trim() || !productCategory.trim()) return;
-            addProduct({
-              name: productName.trim(),
-              unit: productUnit.trim(),
-              category: productCategory.trim(),
-              description: productDescription.trim() || "Catalog item",
-              image: productPhotos.image,
-              images: productPhotos.images,
-              active: true,
-            });
-            setNotice("Product added to this browser preview. Add a state and agency price rule before using it in an order.");
-            setProductName("");
-            setProductUnit("");
-            setProductCategory("");
-            setProductDescription("");
-            setProductPhotos({ image: sampleProductImages[0]?.src ?? "", images: [] });
-            setProductForm(false);
-          }}
-        >
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-semibold">New product</h3>
-              <p className="mt-1 text-xs text-muted-foreground">These are exactly the details the marketing person sees during order entry.</p>
-            </div>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setProductForm(false)}>
-              Cancel
-            </Button>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block min-w-0 text-xs font-semibold text-muted-foreground">
-              <span className="mb-1.5 block">Product name</span>
-              <Input required value={productName} onChange={(e) => setProductName(e.target.value)} placeholder="e.g. Camphor tablets" />
-            </label>
-            <label className="block min-w-0 text-xs font-semibold text-muted-foreground">
-              <span className="mb-1.5 block">Pack or unit</span>
-              <Input required value={productUnit} onChange={(e) => setProductUnit(e.target.value)} placeholder="e.g. 1 jar · 500 ml" />
-            </label>
-            <label className="block min-w-0 text-xs font-semibold text-muted-foreground">
-              <span className="mb-1.5 block">Category</span>
-              <Input required value={productCategory} onChange={(e) => setProductCategory(e.target.value)} placeholder="e.g. Camphor" />
-            </label>
-            <label className="block min-w-0 text-xs font-semibold text-muted-foreground sm:col-span-2">
-              <span className="mb-1.5 block">Short description</span>
-              <textarea
-                className="min-h-20 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
-                rows={2}
-                value={productDescription}
-                onChange={(e) => setProductDescription(e.target.value)}
-                placeholder="Optional product detail staff see under the name"
-              />
-            </label>
-          </div>
-          <div className="mt-4">
-            <PhotoManager value={productPhotos} onChange={setProductPhotos} />
-          </div>
-          <div className="mt-4 flex justify-end">
-            <Button type="submit" className="gap-2" disabled={!productPhotos.image.trim()}>
-              <Save className="size-4" /> Save product
-            </Button>
-          </div>
-        </form>
-      )}
-
+      {/* Main Table Shell with TanStack Query */}
       <TableShell>
         <TableToolbar>
           <TableSearch
             label="Search catalog"
-            placeholder="Search name or category"
+            placeholder="Search name, code, or category..."
             value={search}
             onChange={(v) => {
               setSearch(v);
-              productPaging.reset();
+              setPage(0);
             }}
           />
+          <TableFilter
+            label="Category"
+            value={categoryFilter}
+            onChange={(v) => {
+              setCategoryFilter(v);
+              setPage(0);
+            }}
+          >
+            <option value="All categories">All categories</option>
+            {availableCategories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </TableFilter>
+
+          <TableFilter
+            label="Status"
+            value={statusFilter}
+            onChange={(v) => {
+              setStatusFilter(v);
+              setPage(0);
+            }}
+          >
+            <option value="all">All status</option>
+            <option value="active">Visible only</option>
+            <option value="hidden">Hidden only</option>
+          </TableFilter>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-9 shrink-0 text-muted-foreground"
+            title="Refresh catalog list"
+            onClick={() => productsQuery.refetch()}
+          >
+            <RefreshCw className={`size-4 ${productsQuery.isFetching ? "animate-spin" : ""}`} />
+          </Button>
         </TableToolbar>
-        <TableSummary shown={filteredProducts.length} total={products.length} noun="products" />
+
+        <TableSummary shown={products.length} total={totalCount} noun="products" />
+
         <TableScroll>
           <TableHead cols={PRODUCT_COLS} minWidth="720px">
             <span>Product</span>
@@ -269,67 +405,175 @@ export function AdminProducts(props: AdminProductsProps = {}) {
             <span>Status</span>
             <span className="text-right">Actions</span>
           </TableHead>
-          {productPaging.visible.length ? (
-            productPaging.visible.map((product) => (
-              <div key={product.id} className={ROW_CLASS} style={{ gridTemplateColumns: PRODUCT_COLS, minWidth: "720px" }}>
+
+          {products.length > 0 ? (
+            products.map((product) => (
+              <div
+                key={product.id}
+                className={ROW_CLASS}
+                style={{ gridTemplateColumns: PRODUCT_COLS, minWidth: "720px" }}
+              >
+                {/* Product Name, Image & Code */}
                 <div className="flex min-w-0 items-center gap-3">
                   <img
                     src={product.image}
-                    alt=""
+                    alt={product.name}
                     loading="lazy"
-                    width={1024}
-                    height={1024}
-                    className="size-11 shrink-0 rounded-sm object-cover"
+                    className="size-11 shrink-0 rounded-md border border-border object-cover"
                   />
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-foreground">{product.name}</span>
-                    <span className="mt-1 block truncate text-xs text-muted-foreground">{product.description}</span>
+                    <span className="block truncate text-sm font-semibold text-foreground">
+                      {product.name}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                      {product.code ? `${product.code} · ` : ""}
+                      {product.description || "Catalog item"}
+                    </span>
                   </span>
                 </div>
+
+                {/* Category */}
                 <span className={CELL}>{product.category}</span>
+
+                {/* Pack / Unit */}
                 <span className={CELL}>{product.unit}</span>
+
+                {/* Visibility Badge */}
                 <StatusBadge on={product.active} onLabel="Visible" offLabel="Hidden" />
+
+                {/* Actions */}
                 <span className="flex items-center justify-end gap-1">
+                  {/* Pricing Rules Panel */}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 text-primary"
+                    title={`Manage price rules for ${product.name}`}
+                    aria-label={`Manage prices for ${product.name}`}
+                    onClick={() => setPricingProductId(product.id)}
+                  >
+                    <IndianRupee className="size-4" />
+                  </Button>
+
+                  {/* Toggle Visibility */}
                   <Button
                     variant="ghost"
                     size="icon"
                     className="size-8"
+                    title={product.active ? "Hide product" : "Show product"}
                     aria-label={`${product.active ? "Hide" : "Show"} ${product.name}`}
-                    onClick={() => updateProduct({ ...product, active: !product.active })}
+                    onClick={() => handleToggleActive(product)}
                   >
-                    {product.active ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+                    {product.active ? (
+                      <Eye className="size-4 text-success" />
+                    ) : (
+                      <EyeOff className="size-4 text-muted-foreground" />
+                    )}
                   </Button>
-                  <ProductEditor
-                    product={product}
-                    onSave={(updated) => {
-                      updateProduct(updated);
-                      setNotice("Product updated in this browser preview.");
+
+                  {/* Edit via Slide-over Drawer */}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    title={`Edit ${product.name}`}
+                    aria-label={`Edit ${product.name}`}
+                    onClick={() => {
+                      setEditingProduct(product);
+                      setDrawerOpen(true);
                     }}
-                    onDelete={() => {
-                      deleteProduct(product.id);
-                      setNotice("Product and its price rules deleted from this browser preview.");
-                    }}
-                    pricesSlot={
-                      <ProductPriceList
-                        product={product}
-                        products={products}
-                        prices={prices}
-                        states={priceStates}
-                        districts={priceDistricts}
-                        agencies={priceAgencies}
-                        onSave={applyPriceChanges}
-                      />
-                    }
-                  />
+                  >
+                    <Pencil className="size-4" />
+                  </Button>
+
+                  {/* Delete Product */}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 text-destructive hover:bg-destructive/10"
+                    title={`Delete ${product.name}`}
+                    aria-label={`Delete ${product.name}`}
+                    onClick={() => setDeleteTarget(product)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
                 </span>
               </div>
             ))
           ) : (
-            <TableEmpty icon={Package} title="No matching products" hint="Try a different name or category." />
+            <TableEmpty
+              icon={Package}
+              title="No matching products"
+              hint="Try clearing filters or adding a new catalog item."
+            />
           )}
         </TableScroll>
-        <TablePager page={productPaging.page} pageCount={productPaging.pageCount} onPage={productPaging.setPage} />
+
+        <TablePager page={page} pageCount={pageCount} onPage={(p) => setPage(p)} />
       </TableShell>
+
+      {/* Slide-over Product Drawer */}
+      <ProductDrawer
+        open={drawerOpen}
+        onClose={() => {
+          setDrawerOpen(false);
+          setEditingProduct(null);
+        }}
+        product={editingProduct}
+        onSaveCreate={handleSaveCreate}
+        onSaveUpdate={handleSaveUpdate}
+        existingCategories={availableCategories}
+      />
+
+      {/* Regional Pricing Rules Dialog */}
+      {pricingProduct && (
+        <ProductPricesPanel
+          open={Boolean(pricingProductId)}
+          productId={pricingProduct.id}
+          products={products.map((p) => ({
+            id: p.id,
+            name: p.name,
+            category: p.category,
+            unit: p.unit,
+            description: p.description,
+            image: p.image,
+            active: p.active,
+          }))}
+          prices={prices}
+          states={priceStates}
+          districts={priceDistricts}
+          agencies={priceAgencies}
+          onClose={() => setPricingProductId(null)}
+          onSave={handleApplyPriceChanges}
+        />
+      )}
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete Product</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground mt-1">
+              Are you sure you want to remove{" "}
+              <strong className="text-foreground">{deleteTarget?.name}</strong> from the catalog?
+              Any regional pricing rules attached to this product will also be deleted.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4 gap-2">
+            <Button variant="outline" size="sm" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={deleteMutation.isPending}
+              onClick={handleDeleteConfirm}
+            >
+              {deleteMutation.isPending ? "Deleting..." : "Delete Product"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }

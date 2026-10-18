@@ -7,6 +7,8 @@ import path from "path";
 import { connectDB } from "./config/db.js";
 import authRoutes from "./routes/auth.routes.js";
 import staffRoutes from "./routes/staff.routes.js";
+import storeRoutes from "./routes/store.routes.js";
+import productRoutes from "./routes/product.routes.js";
 
 dotenv.config();
 
@@ -58,6 +60,8 @@ app.get("/health", (_req: Request, res: Response) => {
 // Mount Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/staff", staffRoutes);
+app.use("/api/stores", storeRoutes);
+app.use("/api/products", productRoutes);
 
 // 404 Route Handler
 app.use((_req: Request, res: Response) => {

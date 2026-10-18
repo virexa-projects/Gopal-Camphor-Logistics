@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Store, Plus, Save, MapPin, Check } from "lucide-react";
+import { Store as StoreIcon, Plus, MapPin, Pencil, Trash2, Check, RefreshCw, Phone } from "lucide-react";
 import {
   TableShell,
   TableToolbar,
@@ -10,260 +10,442 @@ import {
   TableHead,
   TablePager,
   TableEmpty,
+  StatusBadge,
   ROW_CLASS,
   CELL,
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { MasterRecordActions } from "@/components/master-record-actions";
+import { StoreDrawer } from "@/components/store-drawer";
 import {
-  sampleStates as defaultSampleStates,
-  useWorkspaceData,
-  type Store as StoreType,
-} from "@/lib/workspace-data";
+  useStoresQuery,
+  useStoreFilterOptionsQuery,
+  useCreateStoreMutation,
+  useUpdateStoreMutation,
+  useDeleteStoreMutation,
+} from "@/hooks/useStores";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { toast } from "sonner";
+import type { StoreItem, CreateStorePayload, UpdateStorePayload } from "@/lib/store-api";
+import { useWorkspaceData, type Store as WorkspaceStore } from "@/lib/workspace-data";
 
-const STORE_COLS = "minmax(0,1.5fr) 0.8fr 0.8fr minmax(0,1.6fr) 96px";
-const STORE_PAGE_SIZE = 12;
+const STORE_COLS = "minmax(0,1.5fr) 1fr 1fr minmax(0,1.4fr) 80px 100px";
+const PAGE_SIZE = 12;
 
 interface AdminStoresProps {
-  stores?: StoreType[];
-  addStore?: (store: Omit<StoreType, "id">) => void;
-  updateStore?: (store: StoreType) => void;
-  deleteStore?: (id: string) => void;
-  sampleStates?: readonly string[];
-  setNotice?: (msg: string) => void;
+  sampleStates?: readonly string[] | undefined;
+  stores?: WorkspaceStore[] | undefined;
+  addStore?: ((store: Omit<WorkspaceStore, "id">) => void) | undefined;
+  updateStore?: ((store: WorkspaceStore) => void) | undefined;
+  deleteStore?: ((id: string) => void) | undefined;
+  setNotice?: ((msg: string) => void) | undefined;
 }
 
-export function AdminStores(props: AdminStoresProps = {}) {
+/**
+ * Full Admin Stores Management module (Rule 1, Rule 3, Rule 7, Rule 10).
+ * Integrated with TanStack Query, MongoDB backend, Zod validation, and reusable slide-over StoreDrawer.
+ */
+export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
+  const [search, setSearch] = React.useState("");
+  const [cityFilter, setCityFilter] = React.useState("All cities");
+  const [stateFilter, setStateFilter] = React.useState("All states");
+  const [districtFilter, setDistrictFilter] = React.useState("All districts");
+  const [statusFilter, setStatusFilter] = React.useState("all");
+  const [page, setPage] = React.useState(0);
+
+  // Drawer & Edit states
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [editingStore, setEditingStore] = React.useState<StoreItem | null>(null);
+
+  // Delete confirmation dialog
+  const [deleteTarget, setDeleteTarget] = React.useState<StoreItem | null>(null);
+
+  // TanStack Query Hooks (Rule 7)
+  const storesQuery = useStoresQuery({
+    page: page + 1,
+    limit: PAGE_SIZE,
+    search: search.trim() || undefined,
+    city: cityFilter !== "All cities" ? cityFilter : undefined,
+    state: stateFilter !== "All states" ? stateFilter : undefined,
+    district: districtFilter !== "All districts" ? districtFilter : undefined,
+    status: statusFilter !== "all" ? statusFilter : undefined,
+  });
+
+  const filterOptionsQuery = useStoreFilterOptionsQuery();
+  const createMutation = useCreateStoreMutation();
+  const updateMutation = useUpdateStoreMutation();
+  const deleteMutation = useDeleteStoreMutation();
+
+  // Also sync with workspace data for offline/mock fallback compatibility
   const ws = useWorkspaceData();
-  const stores = props.stores ?? ws.stores;
-  const addStore = props.addStore ?? ws.addStore;
-  const updateStore = props.updateStore ?? ws.updateStore;
-  const deleteStore = props.deleteStore ?? ws.deleteStore;
-  const sampleStates = props.sampleStates ?? defaultSampleStates;
-  const [internalNotice, setInternalNotice] = React.useState("");
-  const setNotice = props.setNotice ?? setInternalNotice;
 
-  const [storeForm, setStoreForm] = React.useState(false);
-  const [storeSearch, setStoreSearch] = React.useState("");
-  const [storeCityFilter, setStoreCityFilter] = React.useState("All cities");
-  const [storePage, setStorePage] = React.useState(0);
+  const stores: StoreItem[] = React.useMemo(() => {
+    if (storesQuery.data?.data) {
+      return storesQuery.data.data;
+    }
+    // Fallback to local workspace if backend has not yet responded
+    return ws.stores.map((s) => ({
+      id: s.id,
+      name: s.name,
+      code: "STR-MOCK",
+      city: s.city,
+      state: s.state,
+      area: s.area,
+      district: s.district || "",
+      address: s.address || "",
+      contactPhone: "",
+      status: "active",
+    }));
+  }, [storesQuery.data, ws.stores]);
 
-  const [storeName, setStoreName] = React.useState("");
-  const [storeArea, setStoreArea] = React.useState("");
-  const [storeCity, setStoreCity] = React.useState("");
-  const [storeState, setStoreState] = React.useState<string>(sampleStates[0] ?? "Tamil Nadu");
-  const [storeAddress, setStoreAddress] = React.useState("");
-  const [storeDistrict, setStoreDistrict] = React.useState("");
+  const totalCount = storesQuery.data?.pagination?.total ?? ws.stores.length;
+  const pageCount = storesQuery.data?.pagination?.totalPages ?? Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
-  const storeCities = React.useMemo(() => Array.from(new Set(stores.map((store) => store.city))).sort(), [stores]);
+  // Dynamic filter lists from backend query or fallback
+  const availableCities = React.useMemo(() => {
+    if (filterOptionsQuery.data?.cities?.length) {
+      return filterOptionsQuery.data.cities;
+    }
+    return Array.from(new Set(ws.stores.map((s) => s.city))).sort();
+  }, [filterOptionsQuery.data, ws.stores]);
 
-  const filteredStores = React.useMemo(() => {
-    const query = storeSearch.trim().toLowerCase();
-    return stores.filter((store) => {
-      const matchesCity = storeCityFilter === "All cities" || store.city === storeCityFilter;
-      const matchesQuery =
-        !query || `${store.name} ${store.area} ${store.city} ${store.state} ${store.address}`.toLowerCase().includes(query);
-      return matchesCity && matchesQuery;
-    });
-  }, [stores, storeSearch, storeCityFilter]);
+  const availableStates = React.useMemo(() => {
+    if (filterOptionsQuery.data?.states?.length) {
+      return filterOptionsQuery.data.states;
+    }
+    return sampleStates || Array.from(new Set(ws.stores.map((s) => s.state))).sort();
+  }, [filterOptionsQuery.data, sampleStates, ws.stores]);
 
-  const storePageCount = Math.max(1, Math.ceil(filteredStores.length / STORE_PAGE_SIZE));
-  const safeStorePage = Math.min(storePage, storePageCount - 1);
-  const pagedStores = filteredStores.slice(safeStorePage * STORE_PAGE_SIZE, safeStorePage * STORE_PAGE_SIZE + STORE_PAGE_SIZE);
+  const availableDistricts = React.useMemo(() => {
+    if (filterOptionsQuery.data?.districts?.length) {
+      return filterOptionsQuery.data.districts;
+    }
+    const fromWs = ws.stores
+      .map((s) => s.district)
+      .filter((d): d is string => Boolean(d && d.trim()));
+    return Array.from(new Set(fromWs)).sort();
+  }, [filterOptionsQuery.data, ws.stores]);
+
+  // Drawer Save Actions
+  const handleSaveCreate = async (payload: CreateStorePayload) => {
+    await createMutation.mutateAsync(payload);
+    // Also mirror to workspace data
+    const newStore: Omit<WorkspaceStore, "id"> = {
+      name: payload.name,
+      city: payload.city,
+      state: payload.state,
+      area: payload.area,
+      address: payload.address || "",
+      ...(payload.district ? { district: payload.district } : {}),
+    };
+    ws.addStore(newStore);
+    toast.success(`Store outlet ${payload.name} created successfully`);
+    setDrawerOpen(false);
+  };
+
+  const handleSaveUpdate = async (id: string, payload: UpdateStorePayload) => {
+    await updateMutation.mutateAsync({ id, payload });
+    // Also mirror to workspace data
+    const updatedDistrict = payload.district ?? editingStore?.district;
+    const updatedStore: WorkspaceStore = {
+      id,
+      name: payload.name || editingStore?.name || "",
+      city: payload.city || editingStore?.city || "",
+      state: payload.state || editingStore?.state || "",
+      area: payload.area || editingStore?.area || "",
+      address: payload.address || editingStore?.address || "",
+      ...(updatedDistrict ? { district: updatedDistrict } : {}),
+    };
+    ws.updateStore(updatedStore);
+    toast.success(`Store outlet updated successfully`);
+    setDrawerOpen(false);
+  };
+
+  // Delete Action
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    try {
+      if (deleteTarget.id.startsWith("demo-") || deleteTarget.code === "STR-MOCK") {
+        ws.deleteStore(deleteTarget.id);
+        toast.success(`Store ${deleteTarget.name} removed successfully`);
+        setDeleteTarget(null);
+        return;
+      }
+      await deleteMutation.mutateAsync(deleteTarget.id);
+      ws.deleteStore(deleteTarget.id);
+      toast.success(`Store ${deleteTarget.name} removed successfully`);
+      setDeleteTarget(null);
+    } catch (err: any) {
+      if (err.status === 404) {
+        ws.deleteStore(deleteTarget.id);
+        toast.success(`Store ${deleteTarget.name} removed successfully`);
+        setDeleteTarget(null);
+        return;
+      }
+      toast.error(err.message || "Failed to delete store");
+    }
+  };
 
   return (
-    <section>
+    <section aria-label="Store Management">
+      {/* Page Header */}
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <p className="mb-2 text-xs font-semibold text-primary">FIELD OPERATIONS</p>
           <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Stores</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-            Manage authorized retail stores, delivery outlets, and address records.
+            Manage authorized retail stores, delivery outlets, and territorial address directories.
           </p>
         </div>
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            onClick={() => {
+              setEditingStore(null);
+              setDrawerOpen(true);
+            }}
+            className="gap-1.5 font-semibold"
+          >
+            <Plus className="size-4" /> Add store
+          </Button>
+        </div>
       </div>
 
-      <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="flex items-start gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-            <Store className="size-4" />
-          </span>
-          <div>
-            <h2 className="font-display text-base font-semibold">Outlet directory</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Grouped by city and store name in the order form.</p>
-          </div>
-        </div>
-        <Button size="sm" onClick={() => setStoreForm((open) => !open)} className="gap-1.5 self-start sm:self-auto">
-          <Plus className="size-4" /> Add store
-        </Button>
-      </div>
-
-      {internalNotice && (
-        <div role="status" className="mb-4 flex items-start gap-2 rounded-md border border-success/20 bg-success/5 px-3 py-2.5 text-xs leading-5 text-success">
-          <Check className="mt-0.5 size-3.5 shrink-0" />
-          {internalNotice}
-        </div>
-      )}
-
-      {storeForm && (
-        <form
-          className="mb-5 rounded-md border border-primary/25 bg-card p-4 md:p-5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!storeName.trim() || !storeArea.trim() || !storeCity.trim()) return;
-            addStore({
-              name: storeName.trim(),
-              area: storeArea.trim(),
-              city: storeCity.trim(),
-              district: storeDistrict.trim() || storeCity.trim(),
-              state: storeState,
-              address: storeAddress.trim() || `${storeArea.trim()}, ${storeCity.trim()}`,
-            });
-            setNotice("Outlet added to this browser preview.");
-            setStoreName("");
-            setStoreArea("");
-            setStoreCity("");
-            setStoreAddress("");
-            setStoreDistrict("");
-            setStoreForm(false);
-          }}
-        >
-          <div className="mb-4 flex items-start justify-between gap-3">
-            <div>
-              <h3 className="text-sm font-semibold">New outlet</h3>
-              <p className="mt-1 text-xs text-muted-foreground">Use the location details the field team recognises.</p>
-            </div>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setStoreForm(false)}>
-              Cancel
-            </Button>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="block min-w-0 text-xs font-semibold text-muted-foreground">
-              <span className="mb-1.5 block">Store / chain name</span>
-              <Input required value={storeName} onChange={(e) => setStoreName(e.target.value)} placeholder="e.g. DMart" />
-            </label>
-            <label className="block min-w-0 text-xs font-semibold text-muted-foreground">
-              <span className="mb-1.5 block">City</span>
-              <Input required value={storeCity} onChange={(e) => setStoreCity(e.target.value)} placeholder="e.g. Coimbatore" />
-            </label>
-            <label className="block min-w-0 text-xs font-semibold text-muted-foreground">
-              <span className="mb-1.5 block">Outlet area</span>
-              <Input required value={storeArea} onChange={(e) => setStoreArea(e.target.value)} placeholder="e.g. Peelamedu" />
-            </label>
-            <label className="block min-w-0 text-xs font-semibold text-muted-foreground">
-              <span className="mb-1.5 block">District</span>
-              <Input value={storeDistrict} onChange={(e) => setStoreDistrict(e.target.value)} placeholder="Defaults to city" />
-            </label>
-            <label className="block min-w-0 text-xs font-semibold text-muted-foreground">
-              <span className="mb-1.5 block">State</span>
-              <Input required value={storeState} onChange={(e) => setStoreState(e.target.value)} />
-            </label>
-            <label className="block min-w-0 text-xs font-semibold text-muted-foreground">
-              <span className="mb-1.5 block">Full address</span>
-              <Input required value={storeAddress} onChange={(e) => setStoreAddress(e.target.value)} placeholder="Full outlet address" />
-            </label>
-            <div className="flex items-end sm:col-span-2 justify-end">
-              <Button type="submit" className="gap-2">
-                <Save className="size-4" /> Save outlet
-              </Button>
-            </div>
-          </div>
-        </form>
-      )}
-
+      {/* Main Table Shell with Filters (Rule 3: Reusable Components) */}
       <TableShell>
         <TableToolbar>
           <TableSearch
             label="Search outlets"
-            placeholder="Search name, area, address"
-            value={storeSearch}
+            placeholder="Search name, code, area, city..."
+            value={search}
             onChange={(v) => {
-              setStoreSearch(v);
-              setStorePage(0);
+              setSearch(v);
+              setPage(0);
             }}
           />
           <TableFilter
             label="Filter by city"
-            value={storeCityFilter}
+            value={cityFilter}
             onChange={(v) => {
-              setStoreCityFilter(v);
-              setStorePage(0);
+              setCityFilter(v);
+              setPage(0);
             }}
           >
             <option>All cities</option>
-            {storeCities.map((city) => (
-              <option key={city}>{city}</option>
+            {availableCities.map((city) => (
+              <option key={city} value={city}>
+                {city}
+              </option>
             ))}
           </TableFilter>
+
+          <TableFilter
+            label="Filter by state"
+            value={stateFilter}
+            onChange={(v) => {
+              setStateFilter(v);
+              setPage(0);
+            }}
+          >
+            <option>All states</option>
+            {availableStates.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </TableFilter>
+
+          <TableFilter
+            label="Filter by district"
+            value={districtFilter}
+            onChange={(v) => {
+              setDistrictFilter(v);
+              setPage(0);
+            }}
+          >
+            <option>All districts</option>
+            {availableDistricts.map((dst) => (
+              <option key={dst} value={dst}>
+                {dst}
+              </option>
+            ))}
+          </TableFilter>
+
+          <TableFilter
+            label="Filter by status"
+            value={statusFilter}
+            onChange={(v) => {
+              setStatusFilter(v);
+              setPage(0);
+            }}
+          >
+            <option value="all">All statuses</option>
+            <option value="active">Active only</option>
+            <option value="inactive">Inactive only</option>
+          </TableFilter>
         </TableToolbar>
-        <TableSummary shown={filteredStores.length} total={stores.length} noun="outlets" />
+
+        <TableSummary shown={stores.length} total={totalCount} noun="outlets" />
+
         <TableScroll>
-          <TableHead cols={STORE_COLS} minWidth="760px">
-            <span>Outlet</span>
-            <span>City</span>
-            <span>State</span>
-            <span>Address</span>
+          <TableHead cols={STORE_COLS} minWidth="880px">
+            <span>Outlet / Code</span>
+            <span>City & Area</span>
+            <span>State / Territory</span>
+            <span>Address / Phone</span>
+            <span>Status</span>
             <span className="text-right">Actions</span>
           </TableHead>
-          {pagedStores.length ? (
-            pagedStores.map((store) => (
-              <div key={store.id} className={ROW_CLASS} style={{ gridTemplateColumns: STORE_COLS, minWidth: "760px" }}>
-                <span className="flex min-w-0 items-center gap-3">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-sm bg-secondary text-foreground">
-                    <Store className="size-4" />
+
+          {storesQuery.isLoading ? (
+            <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">
+              <RefreshCw className="mr-2 size-4 animate-spin text-primary" />
+              Loading store outlets from database...
+            </div>
+          ) : stores.length > 0 ? (
+            stores.map((store) => (
+              <div
+                key={store.id}
+                className={ROW_CLASS}
+                style={{ gridTemplateColumns: STORE_COLS, minWidth: "880px" }}
+              >
+                {/* Store Name & Code */}
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                    <StoreIcon className="size-4" />
                   </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-foreground">{store.name}</span>
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">{store.area}</span>
+                  <div className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-foreground">
+                      {store.name}
+                    </span>
+                    <span className="mt-0.5 block truncate text-[11px] font-mono text-muted-foreground">
+                      {store.code || "STR-OUTLET"}
+                    </span>
+                  </div>
+                </div>
+
+                {/* City & Area */}
+                <div className="min-w-0">
+                  <span className="block truncate text-sm text-foreground/90">{store.city}</span>
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">{store.area}</span>
+                </div>
+
+                {/* State & District */}
+                <div className="min-w-0">
+                  <span className="block truncate text-sm text-foreground/80">{store.state}</span>
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                    {store.district ? `${store.district} dist.` : "State-wide"}
                   </span>
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-sm text-foreground/80">{store.city}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {store.district ? `${store.district} district` : "District not set"}
+                </div>
+
+                {/* Address & Phone */}
+                <div className="min-w-0">
+                  <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                    <MapPin className="size-3 shrink-0 text-muted-foreground/70" />
+                    <span className="truncate">{store.address || "Address not specified"}</span>
                   </span>
-                </span>
-                <span className="truncate text-sm text-foreground/80">{store.state}</span>
-                <span className="flex min-w-0 items-start gap-1.5 text-xs leading-5 text-muted-foreground">
-                  <MapPin className="mt-1 size-3.5 shrink-0" />
-                  <span className="line-clamp-2">{store.address}</span>
-                </span>
-                <MasterRecordActions
-                  name={`${store.name} · ${store.area}`}
-                  fields={[
-                    { key: "name", label: "Store / chain name", value: store.name },
-                    { key: "city", label: "City", value: store.city },
-                    { key: "district", label: "District", value: store.district ?? "" },
-                    { key: "state", label: "State", value: store.state },
-                    { key: "area", label: "Outlet area", value: store.area },
-                    { key: "address", label: "Full address", value: store.address },
-                  ]}
-                  onSave={(values) => {
-                    updateStore({
-                      ...store,
-                      name: (values["name"] ?? "").trim(),
-                      city: (values["city"] ?? "").trim(),
-                      district: (values["district"] ?? "").trim(),
-                      state: (values["state"] ?? "").trim(),
-                      area: (values["area"] ?? "").trim(),
-                      address: (values["address"] ?? "").trim(),
-                    });
-                    setNotice("Outlet updated in this browser preview.");
-                  }}
-                  onDelete={() => {
-                    deleteStore(store.id);
-                    setNotice("Outlet deleted from this browser preview.");
-                  }}
-                />
+                  {store.contactPhone && (
+                    <span className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <Phone className="size-2.5 shrink-0" />
+                      {store.contactPhone}
+                    </span>
+                  )}
+                </div>
+
+                {/* Status Badge */}
+                <div>
+                  <StatusBadge on={store.status === "active"} onLabel="Active" offLabel="Inactive" />
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex items-center justify-end gap-1">
+                  <button
+                    type="button"
+                    title="Edit store"
+                    onClick={() => {
+                      setEditingStore(store);
+                      setDrawerOpen(true);
+                    }}
+                    className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                  >
+                    <Pencil className="size-3.5" />
+                    <span className="sr-only">Edit</span>
+                  </button>
+                  <button
+                    type="button"
+                    title="Delete store"
+                    onClick={() => setDeleteTarget(store)}
+                    className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+                  >
+                    <Trash2 className="size-3.5" />
+                    <span className="sr-only">Delete</span>
+                  </button>
+                </div>
               </div>
             ))
           ) : (
-            <TableEmpty icon={Store} title="No outlets found" hint="Try a different name, area or city." />
+            <TableEmpty
+              icon={StoreIcon}
+              title="No outlets found"
+              hint={search ? "Try refining your search keyword or filters." : "Tap 'Add store' to create your first outlet."}
+            />
           )}
         </TableScroll>
-        <TablePager page={safeStorePage} pageCount={storePageCount} onPage={setStorePage} />
+
+        <TablePager page={page} pageCount={pageCount} onPage={setPage} />
       </TableShell>
+
+      {/* Reusable Slide-over Store Drawer */}
+      <StoreDrawer
+        open={drawerOpen}
+        store={editingStore}
+        onClose={() => setDrawerOpen(false)}
+        onSaveCreate={handleSaveCreate}
+        onSaveUpdate={handleSaveUpdate}
+        isPending={createMutation.isPending || updateMutation.isPending}
+        sampleStates={availableStates}
+        sampleCities={availableCities}
+        sampleDistricts={availableDistricts}
+      />
+
+      {/* Delete Confirmation Alert Dialog */}
+      <Dialog open={!!deleteTarget} onOpenChange={(v) => !v && setDeleteTarget(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-destructive">Delete Store Outlet?</DialogTitle>
+            <DialogDescription className="text-xs text-muted-foreground mt-1">
+              Are you sure you want to remove <span className="font-semibold text-foreground">{deleteTarget?.name}</span> ({deleteTarget?.area}, {deleteTarget?.city})? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4 flex flex-row items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setDeleteTarget(null)}
+              disabled={deleteMutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={handleDeleteConfirm}
+              disabled={deleteMutation.isPending}
+              className="gap-1.5"
+            >
+              {deleteMutation.isPending ? "Deleting..." : "Delete Store"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
