@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useAuthStore } from "@/store/useAuthStore";
+import { useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
 import {
   ArrowLeft,
   Check,
@@ -94,7 +96,75 @@ const adminGroups = [
 
 
 function AdminWorkspace() {
+  const navigate = useNavigate();
+  const { user, isAuthenticated, isLoading } = useAuthStore();
+  const logoutMutation = useLogoutMutation();
+  useCurrentUser();
+
   const { products, stores, prices, staff, addProduct, updateProduct, deleteProduct, addStore, updateStore, deleteStore, addPrice, updatePrice, deletePrice, addStaff, updateStaff, deleteStaff, coupons, addCoupon, updateCoupon, deleteCoupon } = useWorkspaceData();
+
+  if (isLoading) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-background px-4">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="size-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          <p className="text-xs text-muted-foreground">Verifying admin authorization...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (!isAuthenticated || user?.role !== "admin") {
+    return (
+      <main className="grid min-h-screen place-items-center bg-background px-4">
+        <div className="max-w-md rounded-2xl border border-border bg-card p-6 text-center shadow-xs">
+          <div className="mx-auto grid size-12 place-items-center rounded-xl bg-destructive/10 text-destructive">
+            <Shield className="size-6" />
+          </div>
+          <h1 className="mt-4 font-display text-lg font-bold text-foreground">
+            {!isAuthenticated ? "Admin Authentication Required" : "Admin Privileges Required"}
+          </h1>
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+            {!isAuthenticated
+              ? "You must sign in with an authenticated Admin account to access the management panel."
+              : `Your account (${user?.phone}) has the '${user?.role}' role. Only authenticated 'admin' accounts can view or edit catalog and team masters.`}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
+            {!isAuthenticated ? (
+              <Link
+                to="/login"
+                search={{ redirect: "/admin" }}
+                className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
+              >
+                Sign in to Admin
+              </Link>
+            ) : (
+              <>
+                <Link
+                  to="/"
+                  className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
+                >
+                  Return to Field Orders
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    logoutMutation.mutate(undefined, {
+                      onSuccess: () => navigate({ to: "/login", search: { redirect: "/admin" } }),
+                    });
+                  }}
+                  className="inline-flex items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-accent"
+                >
+                  Sign Out
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   const [couponEditorOpen, setCouponEditorOpen] = useState(false);
   const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
   const couponAgencies = Array.from(new Set(prices.map((p) => p.agency).filter((a) => a !== ALL_AGENCIES)));

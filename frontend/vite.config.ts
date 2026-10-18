@@ -19,6 +19,15 @@ export default defineConfig(({ command }) => ({
       "@tanstack/query-core",
     ],
   },
+  server: {
+    proxy: {
+      "/api": {
+        target: "http://localhost:5000",
+        changeOrigin: true,
+        secure: false,
+      },
+    },
+  },
   plugins: [
     tanstackStart({
       server: { entry: "server" },

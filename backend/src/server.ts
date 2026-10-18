@@ -1,0 +1,67 @@
+import express, { Request, Response, NextFunction } from "express";
+import cors from "cors";
+import cookieParser from "cookie-parser";
+import helmet from "helmet";
+import dotenv from "dotenv";
+import { connectDB } from "./config/db.js";
+import authRoutes from "./routes/auth.routes.js";
+
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
+
+// Connect to MongoDB
+connectDB();
+
+// Hardened Security Middlewares (Rule 8)
+app.use(helmet());
+app.use(
+  cors({
+    origin: [CLIENT_URL, "http://localhost:5173", "http://localhost:8080"],
+    credentials: true, // Allow HTTP-only cookies across requests
+    methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
+
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true, limit: "2mb" }));
+app.use(cookieParser(process.env.COOKIE_SECRET));
+
+// Health check endpoint
+app.get("/health", (_req: Request, res: Response) => {
+  res.json({
+    status: "ok",
+    service: "Gopal Camphor Logistics API",
+    time: new Date().toISOString(),
+  });
+});
+
+// Mount Routes
+app.use("/api/auth", authRoutes);
+
+// 404 Route Handler
+app.use((_req: Request, res: Response) => {
+  res.status(404).json({
+    success: false,
+    message: "Requested API endpoint not found",
+  });
+});
+
+// Centralized Error Handling Middleware (Rule 9: readable error explanations)
+app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  console.error("[Server Error]", err.stack || err.message);
+  res.status(500).json({
+    success: false,
+    message: process.env.NODE_ENV === "production" ? "Internal server error" : err.message,
+  });
+});
+
+app.listen(PORT, () => {
+  console.log(`[Server] Gopal Camphor Logistics backend running on port ${PORT}`);
+  console.log(`[Server] CORS enabled for client: ${CLIENT_URL}`);
+});
+
+export default app;

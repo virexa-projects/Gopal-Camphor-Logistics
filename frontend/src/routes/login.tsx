@@ -1,74 +1,82 @@
-import { useEffect, useState } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Eye, EyeOff, LogIn } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { authenticateStaff } from "@/lib/preview-auth";
-import { useWorkspaceData } from "@/lib/workspace-data";
+import * as React from "react";
+import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
+import { RegisterForm } from "@/components/auth/RegisterForm";
+import { LoginForm } from "@/components/auth/LoginForm";
+import { useAuthStatus, useCurrentUser } from "@/hooks/useAuth";
+import { useAuthStore } from "@/store/useAuthStore";
 
 export const Route = createFileRoute("/login")({
+  validateSearch: (search: Record<string, unknown>): { redirect?: string } => {
+    const redirect = typeof search["redirect"] === "string" ? search["redirect"] : undefined;
+    return redirect ? { redirect } : {};
+  },
   head: () => ({
     meta: [
-      { title: "Sign in | Gopal Karpooram field sales" },
-      { name: "description", content: "Marketing staff sign in with their phone number and password to take field orders and log expenses." },
-      { property: "og:title", content: "Sign in | Gopal Karpooram field sales" },
-      { property: "og:description", content: "Marketing staff sign in to take field orders and log expenses." },
+      { title: "Sign In | Gopal Karpooram" },
+      {
+        name: "description",
+        content: "Secure role-based authentication portal for Gopal Karpooram Logistics and Field Sales.",
+      },
+      { property: "og:title", content: "Sign In | Gopal Karpooram" },
       { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: LoginPage,
 });
 
 function LoginPage() {
-  const { staff, signIn, sessionReady, currentStaff } = useWorkspaceData();
+  const search = useSearch({ from: "/login" });
   const navigate = useNavigate();
-  const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
-  const [show, setShow] = useState(false);
-  const [error, setError] = useState("");
+  const { user, isAuthenticated } = useAuthStore();
+  const { data: statusData, isLoading: isStatusLoading } = useAuthStatus();
+  useCurrentUser(); // Hydrate session from HTTP-only cookie
 
-  useEffect(() => {
-    if (sessionReady && currentStaff) navigate({ to: "/", replace: true });
-  }, [sessionReady, currentStaff, navigate]);
+  // Check if an admin already exists in the database
+  const hasAdmin = statusData?.hasAdmin ?? false;
+  const isInitialSetup = !isStatusLoading && !hasAdmin;
 
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    const result = authenticateStaff(staff, phone, password);
-    if (!result.ok) return setError(result.error);
-    signIn(result.staff.id);
-    navigate({ to: "/", replace: true });
-  }
+  // If already logged in, redirect away from /login
+  React.useEffect(() => {
+    if (isAuthenticated && user) {
+      if (search.redirect) {
+        navigate({ to: search.redirect as any, replace: true });
+      } else if (user.role === "admin") {
+        navigate({ to: "/admin", replace: true });
+      } else {
+        navigate({ to: "/", replace: true });
+      }
+    }
+  }, [isAuthenticated, user, search.redirect, navigate]);
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-secondary/40 px-4 py-10">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 flex flex-col items-center text-center">
-          <span className="grid size-12 place-items-center rounded-lg bg-primary font-display text-sm font-bold text-primary-foreground">GK</span>
-          <h1 className="mt-4 font-display text-2xl font-semibold">Welcome back</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Sign in to take orders and log expenses</p>
+    <main className="grid min-h-dvh place-items-center bg-secondary/30 px-4 py-8 sm:py-12">
+      <div className="w-full max-w-md">
+        {/* Brand Header */}
+        <div className="mb-6 flex flex-col items-center text-center">
+          <div className="grid size-12 place-items-center rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-sm">
+            GK
+          </div>
+          <h1 className="mt-3 font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+            Gopal Karpooram Logistics
+          </h1>
         </div>
-        <form onSubmit={submit} noValidate className="space-y-4 rounded-xl border border-border bg-card p-5 sm:p-6">
-          <div>
-            <label htmlFor="phone" className="text-sm font-medium">Phone number</label>
-            <div className="mt-1.5 flex h-12 items-center rounded-md border border-input bg-background focus-within:ring-2 focus-within:ring-ring">
-              <span className="pl-3 pr-2 text-sm text-muted-foreground">+91</span>
-              <input id="phone" type="tel" inputMode="numeric" autoComplete="tel" value={phone} onChange={(e) => { setPhone(e.target.value); setError(""); }} placeholder="98765 43210" className="h-full min-w-0 flex-1 bg-transparent pr-3 text-base outline-none" />
+
+        {/* Auth Card Container */}
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-7">
+          {/* Status Loading */}
+          {isStatusLoading ? (
+            <div className="py-12 text-center text-xs text-muted-foreground">
+              <div className="mx-auto mb-3 size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              Verifying system status...
             </div>
-          </div>
-          <div>
-            <label htmlFor="password" className="text-sm font-medium">Password</label>
-            <div className="relative mt-1.5">
-              <Input id="password" type={show ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} className="h-12 pr-11 text-base" />
-              <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide password" : "Show password"} className="absolute inset-y-0 right-0 grid w-11 place-items-center text-muted-foreground hover:text-foreground">
-                {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-              </button>
-            </div>
-          </div>
-          {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-          <Button type="submit" className="h-12 w-full gap-2 text-sm font-semibold"><LogIn className="size-4" /> Sign in</Button>
-          <p className="text-center text-xs text-muted-foreground">Forgot your password? Ask your admin to reset it.</p>
-        </form>
+          ) : isInitialSetup ? (
+            /* When NO admin exists in DB: Show Register directly */
+            <RegisterForm isFirstUser={true} />
+          ) : (
+            /* When admin already exists in DB: Register tab is HIDDEN; Show Login only */
+            <LoginForm redirectPath={search.redirect} />
+          )}
+        </div>
       </div>
     </main>
   );
