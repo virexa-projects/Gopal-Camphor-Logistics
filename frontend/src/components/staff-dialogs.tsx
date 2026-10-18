@@ -2,17 +2,10 @@ import * as React from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Eye, EyeOff, KeyRound, Smartphone, Trash2, UserPlus, Save, ShieldAlert } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Smartphone, Trash2, UserPlus, Save, ShieldAlert, Camera, Upload, Loader2 } from "lucide-react";
 import type { StaffItem, CreateStaffPayload, UpdateStaffPayload } from "@/lib/staff-api";
+import { useUploadStaffPhotoMutation } from "@/hooks/useStaff";
 import { toast } from "sonner";
-
-const SAMPLE_AVATARS = [
-  "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80",
-  "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=150&auto=format&fit=crop&q=80",
-];
 
 interface StaffModalProps {
   open: boolean;
@@ -24,7 +17,7 @@ interface StaffModalProps {
 }
 
 /**
- * Dialog for creating or editing staff members.
+ * Dialog for creating or editing staff members with Multer file upload and live preview.
  */
 export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, isPending }: StaffModalProps) {
   const isEditing = !!staff;
@@ -35,9 +28,13 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
   const [password, setPassword] = React.useState("");
   const [address, setAddress] = React.useState("");
   const [photo, setPhoto] = React.useState("");
+  const [previewUrl, setPreviewUrl] = React.useState("");
   const [status, setStatus] = React.useState<"active" | "inactive">("active");
   const [showPassword, setShowPassword] = React.useState(false);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
+
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const uploadPhotoMutation = useUploadStaffPhotoMutation();
 
   React.useEffect(() => {
     if (staff) {
@@ -47,6 +44,7 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
       setPassword("");
       setAddress(staff.address || "");
       setPhoto(staff.photo || "");
+      setPreviewUrl(staff.photo || "");
       setStatus(staff.status || "active");
     } else {
       setName("");
@@ -54,11 +52,44 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
       setPhone("");
       setPassword("");
       setAddress("");
-      setPhoto(SAMPLE_AVATARS[0] ?? "");
+      setPhoto("");
+      setPreviewUrl("");
       setStatus("active");
     }
     setErrors({});
   }, [staff, open]);
+
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate size client-side (5MB max)
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("File size exceeds 5MB limit");
+      return;
+    }
+
+    // Set immediate local object URL for instant preview feedback
+    const localBlob = URL.createObjectURL(file);
+    setPreviewUrl(localBlob);
+
+    try {
+      const res = await uploadPhotoMutation.mutateAsync(file);
+      setPhoto(res.photoUrl);
+      toast.success("Profile photo uploaded successfully");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to upload photo");
+      setPreviewUrl(photo); // Revert to previous photo on failure
+    }
+  };
+
+  const handleRemovePhoto = () => {
+    setPhoto("");
+    setPreviewUrl("");
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,37 +144,77 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-          {/* Avatar / Photo Selection */}
+          {/* Profile Photo Upload & Live Preview (No URL input) */}
           <div>
-            <label className="block text-xs font-semibold text-muted-foreground mb-1.5">Profile Photo</label>
-            <div className="flex items-center gap-3">
-              <img
-                src={photo || SAMPLE_AVATARS[0]}
-                alt="Avatar Preview"
-                className="size-12 rounded-full border border-border object-cover"
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {SAMPLE_AVATARS.map((avatarUrl, idx) => (
-                  <button
-                    key={idx}
+            <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
+              Profile Photo
+            </label>
+            <div className="flex items-center gap-4 rounded-xl border border-border bg-muted/20 p-3">
+              <div className="relative group size-16 shrink-0 overflow-hidden rounded-full border-2 border-primary/20 bg-background shadow-xs">
+                {previewUrl ? (
+                  <img
+                    src={previewUrl}
+                    alt="Staff Profile Preview"
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <div className="grid size-full place-items-center bg-primary/10 text-primary">
+                    <Camera className="size-6 text-primary/70" />
+                  </div>
+                )}
+
+                {uploadPhotoMutation.isPending && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-xs">
+                    <Loader2 className="size-5 animate-spin text-primary" />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-1.5 min-w-0">
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    onChange={handleFileSelect}
+                    className="hidden"
+                    id="staff-photo-upload"
+                  />
+                  <Button
                     type="button"
-                    onClick={() => setPhoto(avatarUrl)}
-                    className={`size-7 rounded-full overflow-hidden border-2 transition-all ${
-                      photo === avatarUrl ? "border-primary scale-110" : "border-transparent opacity-70 hover:opacity-100"
-                    }`}
+                    variant="outline"
+                    size="sm"
+                    disabled={uploadPhotoMutation.isPending}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="h-8 gap-1.5 text-xs font-semibold"
                   >
-                    <img src={avatarUrl} alt="" className="size-full object-cover" />
-                  </button>
-                ))}
+                    {uploadPhotoMutation.isPending ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="size-3.5" />
+                    )}
+                    {previewUrl ? "Change Photo" : "Upload Photo"}
+                  </Button>
+
+                  {previewUrl && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={uploadPhotoMutation.isPending}
+                      onClick={handleRemovePhoto}
+                      className="h-8 px-2 text-xs text-muted-foreground hover:text-destructive"
+                    >
+                      <Trash2 className="size-3.5" />
+                      <span className="sr-only sm:not-sr-only">Remove</span>
+                    </Button>
+                  )}
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  JPG, PNG, WebP up to 5MB. Multer file upload with live preview.
+                </p>
               </div>
             </div>
-            <Input
-              type="text"
-              placeholder="Or paste custom image URL"
-              value={photo}
-              onChange={(e) => setPhoto(e.target.value)}
-              className="mt-2 text-xs"
-            />
           </div>
 
           {/* Full Name */}

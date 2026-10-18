@@ -3,6 +3,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import dotenv from "dotenv";
+import path from "path";
 import { connectDB } from "./config/db.js";
 import authRoutes from "./routes/auth.routes.js";
 import staffRoutes from "./routes/staff.routes.js";
@@ -17,7 +18,11 @@ const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
 connectDB();
 
 // Hardened Security Middlewares (Rule 8)
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
 app.use(
   cors({
     origin: [CLIENT_URL, "http://localhost:5173", "http://localhost:8080"],
@@ -30,6 +35,16 @@ app.use(
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 app.use(cookieParser(process.env.COOKIE_SECRET));
+
+// Serve uploaded profile assets with cross-origin permission
+app.use(
+  "/uploads",
+  express.static(path.join(process.cwd(), "uploads"), {
+    setHeaders: (res) => {
+      res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+    },
+  })
+);
 
 // Health check endpoint
 app.get("/health", (_req: Request, res: Response) => {

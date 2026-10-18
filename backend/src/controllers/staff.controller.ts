@@ -377,3 +377,34 @@ export async function deleteStaff(req: Request, res: Response) {
     });
   }
 }
+
+/**
+ * POST /api/staff/upload-photo
+ * Handles Multer uploaded profile photo and returns the public static path.
+ */
+export async function uploadStaffPhoto(req: Request, res: Response) {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: "No photo file provided for upload",
+      });
+    }
+
+    const photoUrl = `/uploads/profiles/${req.file.filename}`;
+
+    res.status(201).json({
+      success: true,
+      message: "Profile photo uploaded and converted to WebP successfully",
+      photoUrl,
+      filename: req.file.filename,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to upload profile photo",
+      error: error.message,
+    });
+  }
+}
+

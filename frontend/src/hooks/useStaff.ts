@@ -6,6 +6,7 @@ import {
   resetStaffPassword,
   resetStaffPhone,
   deleteStaff,
+  uploadStaffPhoto,
   type CreateStaffPayload,
   type UpdateStaffPayload,
 } from "@/lib/staff-api";
@@ -96,3 +97,13 @@ export function useDeleteStaffMutation() {
     },
   });
 }
+
+/**
+ * Hook to upload staff profile photo via Multer (Rule 7: TanStack Query).
+ */
+export function useUploadStaffPhotoMutation() {
+  return useMutation({
+    mutationFn: (file: File) => uploadStaffPhoto(file),
+  });
+}
+

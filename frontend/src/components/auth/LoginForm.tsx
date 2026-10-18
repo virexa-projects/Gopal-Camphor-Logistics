@@ -36,14 +36,13 @@ export function LoginForm({ onSuccess, redirectPath }: LoginFormProps) {
         toast.success(result.message || "Logged in successfully!");
         onSuccess?.();
 
-        // Priority redirect: if specific redirectPath provided, use it.
-        // Otherwise, if admin role, take them straight to admin panel.
-        if (redirectPath) {
-          navigate({ to: redirectPath as any });
-        } else if (result.user?.role === "admin") {
-          navigate({ to: "/admin" });
-        } else {
+        // Priority redirect: marketing staff (and non-admin field team) ALWAYS redirect to "/"
+        if (result.user?.role === "marketing" || result.user?.role !== "admin") {
           navigate({ to: "/" });
+        } else if (redirectPath && !redirectPath.startsWith("/login")) {
+          navigate({ to: redirectPath as any });
+        } else {
+          navigate({ to: "/admin" });
         }
       } catch (err: any) {
         const msg = err.message || "Invalid phone number or password.";

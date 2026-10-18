@@ -2,23 +2,50 @@ import { useEffect } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ClipboardList, LogOut, Wallet } from "lucide-react";
 import { useWorkspaceData, type StaffMember } from "@/lib/workspace-data";
+import { useAuthStore } from "@/store/useAuthStore";
+import { useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
 
-/** Returns the signed-in staff member, or null while redirecting to /login. Preview only. */
+/** Returns the signed-in staff member, supporting both real backend auth and workspace sessions. */
 export function useRequireStaff(): StaffMember | null {
   const { sessionReady, currentStaff } = useWorkspaceData();
+  const { user, isAuthenticated, isLoading } = useAuthStore();
   const navigate = useNavigate();
+  useCurrentUser();
+
   useEffect(() => {
-    if (sessionReady && !currentStaff) navigate({ to: "/login", replace: true });
-  }, [sessionReady, currentStaff, navigate]);
+    if (!isLoading && sessionReady && !isAuthenticated && !currentStaff) {
+      navigate({ to: "/login", replace: true });
+    }
+  }, [isLoading, sessionReady, isAuthenticated, currentStaff, navigate]);
+
+  if (isAuthenticated && user) {
+    return {
+      id: user.id || "staff-user",
+      name: user.name || "Field Marketing",
+      email: `${user.phone}@gk.com`,
+      phone: user.phone,
+      password: "",
+      role: "Marketing person",
+      agency: "All agencies",
+      permissions: ["Create orders", "View catalog", "Edit expenses"],
+      status: "Active",
+    };
+  }
+
   return sessionReady ? currentStaff : null;
 }
 
 export function useSignOut() {
   const { signOut } = useWorkspaceData();
+  const logoutMutation = useLogoutMutation();
   const navigate = useNavigate();
   return () => {
     signOut();
-    navigate({ to: "/login", replace: true });
+    logoutMutation.mutate(undefined, {
+      onSettled: () => {
+        navigate({ to: "/login", replace: true });
+      },
+    });
   };
 }
 

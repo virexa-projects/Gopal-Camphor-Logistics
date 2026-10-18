@@ -37,15 +37,15 @@ function LoginPage() {
   const hasAdmin = statusData?.hasAdmin ?? false;
   const isInitialSetup = !isStatusLoading && !hasAdmin;
 
-  // If already logged in, redirect away from /login
+  // If already logged in, redirect away from /login based on role
   React.useEffect(() => {
     if (isAuthenticated && user) {
-      if (search.redirect) {
-        navigate({ to: search.redirect as any, replace: true });
-      } else if (user.role === "admin") {
-        navigate({ to: "/admin", replace: true });
-      } else {
+      if (user.role === "marketing" || user.role !== "admin") {
         navigate({ to: "/", replace: true });
+      } else if (search.redirect && !search.redirect.startsWith("/login")) {
+        navigate({ to: search.redirect as any, replace: true });
+      } else {
+        navigate({ to: "/admin", replace: true });
       }
     }
   }, [isAuthenticated, user, search.redirect, navigate]);

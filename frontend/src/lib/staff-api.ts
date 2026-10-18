@@ -134,3 +134,26 @@ export async function deleteStaff(id: string): Promise<{ success: boolean; messa
     method: "DELETE",
   });
 }
+
+/**
+ * Upload staff profile picture via Multer.
+ */
+export async function uploadStaffPhoto(file: File): Promise<{ success: boolean; photoUrl: string; message: string }> {
+  const formData = new FormData();
+  formData.append("photo", file);
+
+  const response = await fetch(`${API_BASE}/api/staff/upload-photo`, {
+    method: "POST",
+    credentials: "include",
+    body: formData,
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.message || "Failed to upload profile photo");
+  }
+
+  return data;
+}
+
