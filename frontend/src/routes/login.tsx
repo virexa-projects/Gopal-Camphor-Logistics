@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Eye, EyeOff, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,7 +27,6 @@ function LoginPage() {
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
-  const anyCredentials = staff.some((p) => p.phone && p.password && p.status === "Active");
 
   useEffect(() => {
     if (sessionReady && currentStaff) navigate({ to: "/", replace: true });
@@ -70,12 +69,6 @@ function LoginPage() {
           <Button type="submit" className="h-12 w-full gap-2 text-sm font-semibold"><LogIn className="size-4" /> Sign in</Button>
           <p className="text-center text-xs text-muted-foreground">Forgot your password? Ask your admin to reset it.</p>
         </form>
-        {sessionReady && !anyCredentials && (
-          <p className="mt-4 rounded-md border border-warning/30 bg-warning/5 px-3 py-2.5 text-xs leading-5 text-muted-foreground">
-            No team member has a phone number and password yet. Add them in <Link to="/admin" className="font-medium text-primary underline">Admin setup → Team</Link>.
-          </p>
-        )}
-        <p className="mt-4 text-center text-[11px] text-muted-foreground">Preview sign-in — saved in this browser only, not secure.</p>
       </div>
     </main>
   );
