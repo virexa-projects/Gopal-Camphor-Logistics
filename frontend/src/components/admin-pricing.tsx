@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Plus, Settings2, Pencil, Check, RefreshCw } from "lucide-react";
+import { Plus, Settings2, Pencil, RefreshCw } from "lucide-react";
 import {
   MONEY,
   ROW_CLASS,
@@ -48,7 +48,6 @@ const PRICE_PAGE_SIZE = 12;
  * Completely replaces static mock data with live API fetch for Products, Prices, and Store DB Locations.
  */
 export function AdminPricing() {
-  const [notice, setNotice] = React.useState("");
   const [priceEditorOpen, setPriceEditorOpen] = React.useState(false);
   const [pricesProductId, setPricesProductId] = React.useState<string | null>(null);
   const [priceSearch, setPriceSearch] = React.useState("");
@@ -171,7 +170,6 @@ export function AdminPricing() {
       });
 
       const msg = `Prices saved successfully for ${productName}.`;
-      setNotice(msg);
       toast.success(msg);
     } catch (err: any) {
       console.error("Batch save error:", err);
@@ -201,16 +199,6 @@ export function AdminPricing() {
           <Plus className="size-4" /> Add price
         </Button>
       </div>
-
-      {notice && (
-        <div
-          role="status"
-          className="mb-4 flex items-start gap-2 rounded-md border border-success/20 bg-success/5 px-3 py-2.5 text-xs leading-5 text-success"
-        >
-          <Check className="mt-0.5 size-3.5 shrink-0" />
-          {notice}
-        </div>
-      )}
 
       <TableShell>
         <TableToolbar>

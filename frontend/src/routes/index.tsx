@@ -237,7 +237,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     }
     const lines = [
       "Gopal Karpooram · new order draft",
-      `Store: ${selectedStore?.name ?? ""} · ${selectedStore?.area ?? ""}, ${city}`,
+      `Store: ${selectedStore?.name ?? ""} · ${[selectedStore?.state, selectedStore?.district, city, selectedStore?.area].filter(Boolean).join(", ")}`,
       `Agency: ${agency}`,
       `Taken by: ${staffName}`,
       `Visit location: ${visitLocation || "Not captured"}`,
@@ -521,7 +521,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                     {selectedStore?.name ?? "Select a store"} · {selectedStore?.area ?? ""}
                   </p>
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    {city}, {selectedStore?.state ?? ""} · {agency}
+                    {[selectedStore?.state, selectedStore?.district, city].filter(Boolean).join(", ")} · {agency}
                   </p>
                   <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                     <MapPin className="size-3.5 shrink-0" />
@@ -635,13 +635,15 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
               <span className="grid size-11 shrink-0 place-items-center rounded-md bg-accent text-primary"><StoreIcon className="size-5" /></span>
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">{selectedStore?.name ?? "Select a store"}</p>
-                <p className="mt-1 truncate text-xs leading-5 text-muted-foreground">{selectedStore ? `${selectedStore.area} · ${city}` : "Choose a city, store and address"}</p>
+                <p className="mt-1 truncate text-xs leading-5 text-muted-foreground">{selectedStore ? [selectedStore.state, selectedStore.district, city, selectedStore.area].filter(Boolean).join(" · ") : "Choose a city, store and address"}</p>
               </div>
             </div>
             {step === "details" ? (
               <dl className="mt-5 space-y-4 border-t border-border pt-5 text-sm">
-                <div><dt className="text-xs text-muted-foreground">Store address</dt><dd className="mt-1 leading-6">{selectedStore?.address ?? "—"}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">State</dt><dd className="mt-1">{selectedStore?.state ?? "—"}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">District</dt><dd className="mt-1">{selectedStore?.district || "State-wide"}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">City</dt><dd className="mt-1">{selectedStore?.city || city || "—"}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">Store address</dt><dd className="mt-1 leading-6">{selectedStore?.address ?? "—"}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Price list</dt><dd className="mt-1">{agency}</dd></div>
                 <div><dt className="text-xs text-muted-foreground">Order entry location</dt><dd className="mt-1 [overflow-wrap:anywhere]">{visitLocation || "Not captured"}</dd></div>
               </dl>

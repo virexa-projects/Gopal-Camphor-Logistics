@@ -29,9 +29,9 @@ export interface StoreListResponse {
 
 export interface StoreFilterOptionsResponse {
   success: boolean;
-  cities: string[];
   states: string[];
   districts: string[];
+  cities: string[];
   names?: string[] | undefined;
 }
 

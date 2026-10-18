@@ -240,7 +240,8 @@ function OrdersPage() {
 }
 
 function OrderDetail({ order, canEdit, onClose }: { order: Order; canEdit: boolean; onClose: () => void }) {
-  const { updateOrder, deleteOrder } = useWorkspaceData();
+  const { updateOrder, deleteOrder, stores } = useWorkspaceData();
+  const matchedStore = stores.find((s) => s.id === order.storeId || s.name === order.storeName);
   const [editing, setEditing] = useState(false);
   const [lines, setLines] = useState(order.lines);
   const [remark, setRemark] = useState(order.remark ?? "");
@@ -282,6 +283,8 @@ function OrderDetail({ order, canEdit, onClose }: { order: Order; canEdit: boole
             ) : (
               <>
                 <dl className="grid grid-cols-2 gap-3 text-sm">
+                  <div><dt className="text-xs text-muted-foreground">State</dt><dd className="font-medium">{matchedStore?.state || "Tamil Nadu"}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">District</dt><dd className="font-medium">{matchedStore?.district || "State-wide"}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">City</dt><dd className="font-medium">{order.city}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Price list</dt><dd className="font-medium">{order.agency}</dd></div>
                   <div className="col-span-2"><dt className="text-xs text-muted-foreground">Visit location</dt><dd className="font-medium">{order.visitLocation || "Not captured"}</dd></div>

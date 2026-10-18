@@ -4,8 +4,8 @@ import { useWorkspaceData } from "@/lib/workspace-data";
 
 export interface StoreLocationsResult {
   states: string[];
-  cities: string[];
   districts: string[];
+  cities: string[];
   storeNames: string[];
   isLoading: boolean;
   isFetching: boolean;
@@ -63,8 +63,8 @@ export function useStoreLocations(): StoreLocationsResult {
 
   return {
     states,
-    cities,
     districts,
+    cities,
     storeNames,
     isLoading: filterQuery.isLoading,
     isFetching: filterQuery.isFetching,

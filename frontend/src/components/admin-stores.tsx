@@ -258,22 +258,6 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             }}
           />
           <TableFilter
-            label="Filter by city"
-            value={cityFilter}
-            onChange={(v) => {
-              setCityFilter(v);
-              setPage(0);
-            }}
-          >
-            <option>All cities</option>
-            {availableCities.map((city) => (
-              <option key={city} value={city}>
-                {city}
-              </option>
-            ))}
-          </TableFilter>
-
-          <TableFilter
             label="Filter by state"
             value={stateFilter}
             onChange={(v) => {
@@ -301,6 +285,22 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             {availableDistricts.map((dst) => (
               <option key={dst} value={dst}>
                 {dst}
+              </option>
+            ))}
+          </TableFilter>
+
+          <TableFilter
+            label="Filter by city"
+            value={cityFilter}
+            onChange={(v) => {
+              setCityFilter(v);
+              setPage(0);
+            }}
+          >
+            <option>All cities</option>
+            {availableCities.map((city) => (
+              <option key={city} value={city}>
+                {city}
               </option>
             ))}
           </TableFilter>
@@ -337,8 +337,8 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
         <TableScroll>
           <TableHead cols={STORE_COLS} minWidth="880px">
             <span>Outlet / Code</span>
+            <span>State & District</span>
             <span>City & Area</span>
-            <span>State / Territory</span>
             <span>Address / Phone</span>
             <span>Status</span>
             <span className="text-right">Actions</span>
@@ -376,18 +376,18 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
                   </div>
                 </div>
 
-                {/* City & Area */}
-                <div className="min-w-0">
-                  <span className="block truncate text-sm text-foreground/90">{store.city}</span>
-                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">{store.area}</span>
-                </div>
-
                 {/* State & District */}
                 <div className="min-w-0">
                   <span className="block truncate text-sm text-foreground/80">{store.state}</span>
                   <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                     {store.district ? `${store.district} dist.` : "State-wide"}
                   </span>
+                </div>
+
+                {/* City & Area */}
+                <div className="min-w-0">
+                  <span className="block truncate text-sm text-foreground/90">{store.city}</span>
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">{store.area}</span>
                 </div>
 
                 {/* Address & Phone */}

@@ -162,9 +162,9 @@ export async function getStoreFilterOptions(_req: Request, res: Response) {
 
     res.json({
       success: true,
-      cities: (cities as string[]).filter(Boolean).sort(),
       states: (states as string[]).filter(Boolean).sort(),
       districts: (districts as string[]).filter(Boolean).sort(),
+      cities: (cities as string[]).filter(Boolean).sort(),
       names,
     });
   } catch (error: any) {

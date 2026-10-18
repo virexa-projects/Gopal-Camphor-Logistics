@@ -20,13 +20,13 @@ export type Product = {
 
 export type Store = {
   id: string;
-  city: string;
-  state: string;
   name: string;
-  area: string;
-  address: string;
+  state: string;
   /** Used for district-wise pricing. Older outlets may not have one yet. */
   district?: string;
+  city: string;
+  area: string;
+  address: string;
   type?: "retail" | "store";
 };
 

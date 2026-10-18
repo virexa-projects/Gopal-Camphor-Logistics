@@ -135,6 +135,8 @@ export function AdminOrders() {
 }
 
 function OrderPanel({ order: o, onClose }: { order: Order; onClose: () => void }) {
+  const { stores } = useWorkspaceData();
+  const matchedStore = stores.find((s) => s.id === o.storeId || s.name === o.storeName);
   const t = orderTotals(o);
   return (
     <Dialog.Root open onOpenChange={(next) => { if (!next) onClose(); }}>
@@ -151,7 +153,10 @@ function OrderPanel({ order: o, onClose }: { order: Order; onClose: () => void }
           <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5 text-sm">
             <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-2">
               <dt className="text-muted-foreground">Store</dt><dd className="font-medium">{o.storeName}</dd>
-              <dt className="text-muted-foreground">Address</dt><dd>{o.area}, {o.city}</dd>
+              <dt className="text-muted-foreground">State</dt><dd>{matchedStore?.state || "Tamil Nadu"}</dd>
+              <dt className="text-muted-foreground">District</dt><dd>{matchedStore?.district || "State-wide"}</dd>
+              <dt className="text-muted-foreground">City</dt><dd>{o.city}</dd>
+              <dt className="text-muted-foreground">Address</dt><dd>{o.area}</dd>
               <dt className="text-muted-foreground">Agency</dt><dd>{o.agency}</dd>
               <dt className="text-muted-foreground">Taken by</dt><dd>{o.staffName}</dd>
               <dt className="text-muted-foreground">Visit location</dt><dd>{o.visitLocation || "Not captured"}</dd>

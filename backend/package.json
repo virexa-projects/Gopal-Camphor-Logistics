@@ -5,9 +5,10 @@
   "main": "dist/server.js",
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
+    "dev": "nodemon",
     "build": "tsc",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
+    "seed": "tsx src/seed/index.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
@@ -32,6 +33,7 @@
     "@types/multer": "^2.3.0",
     "@types/node": "^22.13.9",
     "@types/sharp": "^0.31.1",
+    "nodemon": "^3.1.14",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2"
   }

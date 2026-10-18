@@ -10,7 +10,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ComboInput } from "@/components/combo-input";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { ALL_AGENCIES, ALL_DISTRICTS } from "@/lib/workspace-data";
 import type { Product, RegionalPrice } from "@/lib/workspace-data";
 import { diffPriceRows, rowsFromPrices, validatePriceRows, type PriceRow } from "@/lib/price-rows";
@@ -52,12 +52,12 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, productId]);
 
-  // Synchronize initial blank row with live API states once loaded
+  // Synchronize initial blank row with live API states only if state was empty
   useEffect(() => {
     if (!open || !states.length) return;
     setRows((prev) => {
       const first = prev[0];
-      if (prev.length === 1 && first && (!first.state || !states.includes(first.state)) && !first.amount) {
+      if (prev.length === 1 && first && !first.state && !first.amount) {
         const firstState = states[0];
         if (firstState) {
           return [{ ...first, state: firstState } as PriceRow];
@@ -93,11 +93,18 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                 </label>
                 <Select value={selectedId} onValueChange={(val) => load(val)}>
                   <SelectTrigger className="h-10 w-full bg-background border-input text-sm">
-                    <SelectValue placeholder="Select a product" />
+                    <SelectValue placeholder="Select a product">
+                      {product ? `${product.name} · ${product.unit}` : undefined}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent className="max-h-72">
                     {products.map((item) => (
-                      <SelectItem key={item.id} value={item.id} className="cursor-pointer">
+                      <SelectItem
+                        key={item.id}
+                        value={item.id}
+                        textValue={`${item.name} · ${item.unit}`}
+                        className="cursor-pointer"
+                      >
                         <span className="font-medium text-foreground">{item.name}</span>
                         <span className="text-muted-foreground ml-1.5">· {item.unit}</span>
                       </SelectItem>
@@ -118,23 +125,59 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                     const bad = check.incomplete.has(row.key);
                     return (
                       <div key={row.key} className={`grid grid-cols-2 gap-2 rounded-md border p-2 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_96px_84px_64px] md:items-center md:border-transparent md:p-1 ${dup ? "border-destructive/40 bg-destructive/5 md:border-destructive/40" : bad ? "border-warning/40 bg-warning/5 md:border-warning/40" : "border-border"}`}>
-                        <ComboInput aria-label={`Row ${index + 1} state`} options={states} value={row.state} onChange={(v) => update(row.key, { state: v })} placeholder="State" />
-                        <ComboInput aria-label={`Row ${index + 1} district`} options={[ALL_DISTRICTS, ...districts]} value={row.district} onChange={(v) => update(row.key, { district: v })} placeholder={ALL_DISTRICTS} />
-                        <ComboInput aria-label={`Row ${index + 1} agency`} options={[ALL_AGENCIES, ...agencies]} className="col-span-2 md:col-span-1" value={row.agency} onChange={(v) => update(row.key, { agency: v })} placeholder={ALL_AGENCIES} />
-                        <Input aria-label={`Row ${index + 1} price`} type="number" min="0" step="0.01" inputMode="decimal" value={row.amount} onChange={(event) => update(row.key, { amount: event.target.value })} placeholder="0.00" className="tabular-nums" />
+                        <DropdownSelect
+                          id={`row-${index}-state`}
+                          value={row.state}
+                          onChange={(v) => update(row.key, { state: v })}
+                          options={states}
+                          placeholder="Select state..."
+                          searchPlaceholder="Search or type state..."
+                          creatable={true}
+                          className="w-full min-w-0"
+                          triggerClassName="h-9 px-2.5 text-xs bg-background"
+                        />
+                        <DropdownSelect
+                          id={`row-${index}-district`}
+                          value={row.district || ALL_DISTRICTS}
+                          onChange={(v) => update(row.key, { district: v })}
+                          options={[ALL_DISTRICTS, ...districts]}
+                          placeholder={ALL_DISTRICTS}
+                          searchPlaceholder="Search or type district..."
+                          creatable={true}
+                          className="w-full min-w-0"
+                          triggerClassName="h-9 px-2.5 text-xs bg-background"
+                        />
+                        <DropdownSelect
+                          id={`row-${index}-agency`}
+                          value={row.agency || ALL_AGENCIES}
+                          onChange={(v) => update(row.key, { agency: v })}
+                          options={[ALL_AGENCIES, ...agencies]}
+                          placeholder={ALL_AGENCIES}
+                          searchPlaceholder="Search or type agency..."
+                          creatable={true}
+                          className="col-span-2 md:col-span-1 w-full min-w-0"
+                          triggerClassName="h-9 px-2.5 text-xs bg-background"
+                        />
+                        <Input aria-label={`Row ${index + 1} price`} type="number" min="0" step="0.01" inputMode="decimal" value={row.amount} onChange={(event) => update(row.key, { amount: event.target.value })} placeholder="0.00" className="h-9 text-xs tabular-nums" />
                         <Select
                           value={row.gstRate}
                           onValueChange={(val) => update(row.key, { gstRate: val })}
                         >
                           <SelectTrigger
                             aria-label={`Row ${index + 1} GST`}
-                            className="h-9 w-full bg-background border-input text-sm"
+                            className="h-9 w-full bg-background border-input text-xs"
                           >
-                            <SelectValue placeholder="0%" />
+                            <SelectValue placeholder="0%">
+                              {row.gstRate !== undefined ? `${row.gstRate}%` : "0%"}
+                            </SelectValue>
                           </SelectTrigger>
                           <SelectContent>
                             {GST_RATES.map((rate) => (
-                              <SelectItem key={rate} value={String(rate)}>
+                              <SelectItem
+                                key={rate}
+                                value={String(rate)}
+                                textValue={`${rate}%`}
+                              >
                                 {rate}%
                               </SelectItem>
                             ))}

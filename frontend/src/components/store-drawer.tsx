@@ -195,43 +195,6 @@ export function StoreDrawer({
             />
           </div>
 
-          {/* Area & City (Two Column Layout) */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="store-area" className="block text-xs font-semibold text-muted-foreground mb-1">
-                Area / Locality <span className="text-destructive">*</span>
-              </label>
-              <Input
-                id="store-area"
-                name="area"
-                value={formik.values.area}
-                onChange={formik.handleChange}
-                onBlur={formik.handleBlur}
-                placeholder="e.g. Peelamedu"
-                error={formik.touched.area && formik.errors.area ? formik.errors.area : undefined}
-              />
-            </div>
-            {/* City Selection (Creatable Dropdown) */}
-            <div>
-              <label htmlFor="store-city" className="block text-xs font-semibold text-muted-foreground mb-1">
-                City <span className="text-destructive">*</span>
-              </label>
-              <DropdownSelect
-                id="store-city"
-                name="city"
-                value={formik.values.city}
-                onChange={(val) => formik.setFieldValue("city", val)}
-                onBlur={() => formik.setFieldTouched("city", true)}
-                options={citiesList}
-                placeholder="Select city..."
-                searchPlaceholder="Search or type new city..."
-                creatable={true}
-                onCreateOption={(newVal) => setExtraCities((prev) => [...prev, newVal])}
-                error={formik.touched.city && formik.errors.city ? formik.errors.city : undefined}
-              />
-            </div>
-          </div>
-
           {/* State & District (Creatable Dropdowns) */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {/* State Selection */}
@@ -270,6 +233,44 @@ export function StoreDrawer({
                 searchPlaceholder="Search or type new district..."
                 creatable={true}
                 onCreateOption={(newVal) => setExtraDistricts((prev) => [...prev, newVal])}
+              />
+            </div>
+          </div>
+
+          {/* City & Area (Two Column Layout) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* City Selection (Creatable Dropdown) */}
+            <div>
+              <label htmlFor="store-city" className="block text-xs font-semibold text-muted-foreground mb-1">
+                City <span className="text-destructive">*</span>
+              </label>
+              <DropdownSelect
+                id="store-city"
+                name="city"
+                value={formik.values.city}
+                onChange={(val) => formik.setFieldValue("city", val)}
+                onBlur={() => formik.setFieldTouched("city", true)}
+                options={citiesList}
+                placeholder="Select city..."
+                searchPlaceholder="Search or type new city..."
+                creatable={true}
+                onCreateOption={(newVal) => setExtraCities((prev) => [...prev, newVal])}
+                error={formik.touched.city && formik.errors.city ? formik.errors.city : undefined}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="store-area" className="block text-xs font-semibold text-muted-foreground mb-1">
+                Area / Locality <span className="text-destructive">*</span>
+              </label>
+              <Input
+                id="store-area"
+                name="area"
+                value={formik.values.area}
+                onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                placeholder="e.g. Peelamedu"
+                error={formik.touched.area && formik.errors.area ? formik.errors.area : undefined}
               />
             </div>
           </div>
