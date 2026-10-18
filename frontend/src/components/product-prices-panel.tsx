@@ -3,13 +3,6 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { AlertTriangle, Copy, Plus, Save, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { ALL_AGENCIES, ALL_DISTRICTS } from "@/lib/workspace-data";
 import type { Product, RegionalPrice } from "@/lib/workspace-data";
@@ -91,26 +84,20 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                 <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
                   Product
                 </label>
-                <Select value={selectedId} onValueChange={(val) => load(val)}>
-                  <SelectTrigger className="h-10 w-full bg-background border-input text-sm">
-                    <SelectValue placeholder="Select a product">
-                      {product ? `${product.name} · ${product.unit}` : undefined}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent className="max-h-72">
-                    {products.map((item) => (
-                      <SelectItem
-                        key={item.id}
-                        value={item.id}
-                        textValue={`${item.name} · ${item.unit}`}
-                        className="cursor-pointer"
-                      >
-                        <span className="font-medium text-foreground">{item.name}</span>
-                        <span className="text-muted-foreground ml-1.5">· {item.unit}</span>
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <DropdownSelect
+                  id="select-product-to-price"
+                  value={selectedId}
+                  onChange={(val) => load(val)}
+                  options={products.map((item) => ({
+                    value: item.id,
+                    label: `${item.name} · ${item.unit}`,
+                  }))}
+                  placeholder="Select a product..."
+                  searchPlaceholder="Search product..."
+                  searchable={true}
+                  creatable={false}
+                  triggerClassName="h-10 text-sm bg-background border-input"
+                />
               </div>
             )}
 
@@ -159,30 +146,21 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                           triggerClassName="h-9 px-2.5 text-xs bg-background"
                         />
                         <Input aria-label={`Row ${index + 1} price`} type="number" min="0" step="0.01" inputMode="decimal" value={row.amount} onChange={(event) => update(row.key, { amount: event.target.value })} placeholder="0.00" className="h-9 text-xs tabular-nums" />
-                        <Select
-                          value={row.gstRate}
-                          onValueChange={(val) => update(row.key, { gstRate: val })}
-                        >
-                          <SelectTrigger
-                            aria-label={`Row ${index + 1} GST`}
-                            className="h-9 w-full bg-background border-input text-xs"
-                          >
-                            <SelectValue placeholder="0%">
-                              {row.gstRate !== undefined ? `${row.gstRate}%` : "0%"}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {GST_RATES.map((rate) => (
-                              <SelectItem
-                                key={rate}
-                                value={String(rate)}
-                                textValue={`${rate}%`}
-                              >
-                                {rate}%
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <DropdownSelect
+                          id={`row-${index}-gst`}
+                          value={row.gstRate !== undefined ? String(row.gstRate) : "0"}
+                          onChange={(v) => update(row.key, { gstRate: v })}
+                          options={GST_RATES.map((rate) => ({
+                            value: String(rate),
+                            label: `${rate}%`,
+                          }))}
+                          placeholder="0%"
+                          searchPlaceholder="Search GST..."
+                          searchable={true}
+                          creatable={false}
+                          className="w-full min-w-0"
+                          triggerClassName="h-9 px-2 text-xs bg-background"
+                        />
                         <div className="col-span-2 flex justify-end gap-0.5 md:col-span-1">
                           <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Copy row ${index + 1}`} title="Copy row" onClick={() => setRows((current) => { const at = current.findIndex((item) => item.key === row.key); const copy = { ...row, key: newKey() }; delete copy.id; return [...current.slice(0, at + 1), copy, ...current.slice(at + 1)]; })}><Copy className="size-4" /></Button>
                           <Button type="button" variant="ghost" size="icon" className="size-8 text-destructive" aria-label={`Remove row ${index + 1}`} title="Remove row" onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}><Trash2 className="size-4" /></Button>

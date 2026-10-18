@@ -4,13 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowLeft, Camera, Coffee, Fuel, Pencil, Plus, Receipt, Search, SlidersHorizontal, Trash2, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Textarea } from "@/components/ui/textarea";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { useRequireStaff } from "@/components/field-session";
@@ -214,29 +208,24 @@ function ExpensesPage() {
             <div className="overflow-hidden rounded-lg border border-border bg-card shadow-xs">
               <div className="flex flex-wrap items-center gap-3 border-b border-border bg-card p-3 sm:px-4">
                 <div className="flex min-w-[260px] flex-1">{searchBox}</div>
-                <Select
+                <DropdownSelect
                   value={typeFilter}
-                  onValueChange={(val) => {
+                  onChange={(val) => {
                     setTypeFilter(val as ExpenseType | "All");
                     setPage(1);
                   }}
-                >
-                  <SelectTrigger aria-label="Category" className="h-10 w-44 bg-background">
-                    <SelectValue placeholder="All categories" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="All">All categories</SelectItem>
-                    {EXPENSE_TYPES.map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {t}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  options={["All", ...EXPENSE_TYPES]}
+                  placeholder="All categories"
+                  searchPlaceholder="Search category..."
+                  searchable={true}
+                  creatable={false}
+                  className="w-44"
+                  triggerClassName="h-10 text-sm bg-background"
+                />
 
-                <Select
+                <DropdownSelect
                   value={customOpen ? "custom" : datePreset}
-                  onValueChange={(v) => {
+                  onChange={(v) => {
                     setPage(1);
                     if (v === "all") {
                       setFrom("");
@@ -251,20 +240,18 @@ function ExpensesPage() {
                       setDateCustom(false);
                     }
                   }}
-                >
-                  <SelectTrigger aria-label="Date" className="h-10 w-44 bg-background">
-                    <SelectValue placeholder="All dates" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All dates</SelectItem>
-                    {quick.map((q) => (
-                      <SelectItem key={q.label} value={q.label}>
-                        {q.label}
-                      </SelectItem>
-                    ))}
-                    <SelectItem value="custom">Custom range</SelectItem>
-                  </SelectContent>
-                </Select>
+                  options={[
+                    { value: "all", label: "All dates" },
+                    ...quick.map((q) => ({ value: q.label, label: q.label })),
+                    { value: "custom", label: "Custom range" },
+                  ]}
+                  placeholder="All dates"
+                  searchPlaceholder="Search dates..."
+                  searchable={true}
+                  creatable={false}
+                  className="w-44"
+                  triggerClassName="h-10 text-sm bg-background"
+                />
                 {customOpen && <>
                   <Input type="date" aria-label="From date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} className="h-10 w-40" />
                   <span className="text-sm text-muted-foreground">to</span>

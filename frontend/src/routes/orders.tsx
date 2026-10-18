@@ -4,13 +4,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowLeft, ChevronRight, ClipboardList, Minus, Pencil, Plus, Search, Send, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Textarea } from "@/components/ui/textarea";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { useRequireStaff } from "@/components/field-session";
@@ -75,35 +69,29 @@ function OrdersPage() {
     <>
       <div className="lg:w-48">
         <label className="block text-xs text-muted-foreground mb-1">Store</label>
-        <Select value={store} onValueChange={(val) => setStore(val)}>
-          <SelectTrigger aria-label="Store" className="h-10 w-full bg-background">
-            <SelectValue placeholder="All stores" />
-          </SelectTrigger>
-          <SelectContent className="max-h-60">
-            <SelectItem value="All">All stores</SelectItem>
-            {stores.map((s) => (
-              <SelectItem key={s} value={s}>
-                {s}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <DropdownSelect
+          value={store}
+          onChange={(val) => setStore(val)}
+          options={["All", ...stores]}
+          placeholder="All stores"
+          searchPlaceholder="Search store..."
+          searchable={true}
+          creatable={false}
+          triggerClassName="h-10 text-sm bg-background"
+        />
       </div>
       <div className="lg:w-40">
         <label className="block text-xs text-muted-foreground mb-1">City</label>
-        <Select value={city} onValueChange={(val) => setCity(val)}>
-          <SelectTrigger aria-label="City" className="h-10 w-full bg-background">
-            <SelectValue placeholder="All cities" />
-          </SelectTrigger>
-          <SelectContent className="max-h-60">
-            <SelectItem value="All">All cities</SelectItem>
-            {cities.map((c) => (
-              <SelectItem key={c} value={c}>
-                {c}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <DropdownSelect
+          value={city}
+          onChange={(val) => setCity(val)}
+          options={["All", ...cities]}
+          placeholder="All cities"
+          searchPlaceholder="Search city..."
+          searchable={true}
+          creatable={false}
+          triggerClassName="h-10 text-sm bg-background"
+        />
       </div>
     </>
   );

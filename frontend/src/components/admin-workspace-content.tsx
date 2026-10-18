@@ -40,9 +40,7 @@ import {
   ALL_DISTRICTS,
   formatRupees,
   priceDistrict,
-  sampleAgencies,
   sampleProductImages,
-  sampleStates,
   useWorkspaceData,
 } from "@/lib/workspace-data";
 
@@ -93,7 +91,7 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
 
   const priceStates = useMemo(() => {
     const outletCount = (state: string) => stores.filter((store) => store.state === state).length;
-    return Array.from(new Set([...stores.map((store) => store.state), ...prices.map((price) => price.state), ...sampleStates]))
+    return Array.from(new Set([...stores.map((store) => store.state), ...prices.map((price) => price.state)]))
       .filter(Boolean)
       .sort((a, b) => outletCount(b) - outletCount(a) || a.localeCompare(b));
   }, [stores, prices]);
@@ -107,7 +105,7 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
   );
 
   const priceAgencies = useMemo(
-    () => Array.from(new Set([...sampleAgencies, ...prices.map((price) => price.agency)])).filter((item) => item && item !== ALL_AGENCIES).sort(),
+    () => Array.from(new Set(prices.map((price) => price.agency))).filter((item) => item && item !== ALL_AGENCIES).sort(),
     [prices],
   );
 
@@ -402,7 +400,6 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
                 addStore={addStore}
                 updateStore={updateStore}
                 deleteStore={deleteStore}
-                sampleStates={sampleStates}
                 setNotice={setNotice}
               />
             )}

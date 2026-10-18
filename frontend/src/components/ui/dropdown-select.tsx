@@ -77,7 +77,13 @@ export function DropdownSelect({
   const exactMatch = React.useMemo(() => {
     if (!trimmedSearch) return null;
     const lower = trimmedSearch.toLowerCase();
-    return allOptions.find((opt) => opt.value.toLowerCase() === lower) || null;
+    return (
+      allOptions.find(
+        (opt) =>
+          opt.value.toLowerCase() === lower ||
+          opt.label.toLowerCase() === lower,
+      ) || null
+    );
   }, [allOptions, trimmedSearch]);
 
   // Filter options based on search query
@@ -269,11 +275,11 @@ export function DropdownSelect({
                 </div>
               ) : null
             ) : (
-              filteredOptions.map((opt) => {
+              filteredOptions.map((opt, i) => {
                 const isSelected = opt.value === value;
                 return (
                   <button
-                    key={opt.value}
+                    key={`${opt.value}-${i}`}
                     type="button"
                     role="option"
                     aria-selected={isSelected}

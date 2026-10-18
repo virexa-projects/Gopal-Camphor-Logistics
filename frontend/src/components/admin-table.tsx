@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { cn } from "@/lib/utils";
 
 /** Shared table building blocks so every admin list looks and behaves the same. */
@@ -95,41 +96,18 @@ export function TableFilter({
     return list;
   }, [children]);
 
-  // Radix UI Select does not allow empty string as value, so map empty string to an internal token
-  const EMPTY_TOKEN = "__EMPTY__";
-  const internalValue = value === "" ? EMPTY_TOKEN : value;
-
-  const selectedOption = options.find((opt) => opt.value === value);
-  const displayLabel = selectedOption?.label || label;
-
   return (
-    <Select
-      value={internalValue}
-      onValueChange={(val) => {
-        onChange(val === EMPTY_TOKEN ? "" : val);
-      }}
-    >
-      <SelectTrigger
-        aria-label={label}
-        className={cn(
-          "h-10 w-full min-w-0 bg-background text-sm transition-colors hover:border-foreground/30 focus:border-ring sm:w-44",
-          className
-        )}
-      >
-        <SelectValue placeholder={label}>{displayLabel}</SelectValue>
-      </SelectTrigger>
-      <SelectContent className="max-h-60">
-        {options.map((opt, i) => (
-          <SelectItem
-            key={`${opt.value}-${i}`}
-            value={opt.value === "" ? EMPTY_TOKEN : opt.value}
-            className="cursor-pointer text-sm"
-          >
-            {opt.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <DropdownSelect
+      value={value}
+      onChange={onChange}
+      options={options}
+      placeholder={label}
+      searchPlaceholder={`Search ${label.toLowerCase()}...`}
+      searchable={true}
+      creatable={false}
+      className={cn("w-full sm:w-44", className)}
+      triggerClassName="h-10 text-sm bg-background hover:border-foreground/30"
+    />
   );
 }
 

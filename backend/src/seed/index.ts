@@ -90,7 +90,7 @@ export async function seedDatabase() {
 
   // 3. Seed Products
   console.log("▶ Seeding Products (Camphor, Incense, Pooja Essentials)...");
-  const createdProducts: Array<{ id: string; name: string; basePrice: number }> = [];
+  const createdProducts: Array<{ id: string; name: string; category: string; basePrice: number }> = [];
   for (const p of MOCK_PRODUCTS) {
     const doc = await Product.findOneAndUpdate(
       { code: p.code },
@@ -111,64 +111,69 @@ export async function seedDatabase() {
     createdProducts.push({
       id: doc._id.toString(),
       name: p.name,
+      category: p.category,
       basePrice: p.basePrice,
     });
   }
   console.log(`   ✔ ${createdProducts.length} products successfully seeded/updated.\n`);
 
-  // 4. Seed Regional Pricing
-  console.log("▶ Seeding Regional Pricing Rules...");
+  // 4. Seed Regional Pricing dynamically from seeded Stores and Products
+  console.log("▶ Seeding Regional Pricing Rules dynamically from Stores & Products...");
+  await Price.deleteMany({});
   let pricesSeeded = 0;
-  const states = ["Tamil Nadu", "Kerala", "Karnataka"];
 
-  for (const prod of createdProducts) {
-    for (const state of states) {
-      // Base state-wide price
-      await Price.findOneAndUpdate(
-        {
-          productId: prod.id,
-          state,
-          district: "All districts",
-          agency: "All agencies",
-        },
-        {
-          $set: {
-            productId: prod.id,
-            state,
-            district: "All districts",
-            agency: "All agencies",
-            amount: prod.basePrice,
-            gstRate: 0,
-          },
-        },
-        { upsert: true, new: true }
-      );
+  // Realistic diverse GST rates: 0%, 5%, 12%, 18%, 28%
+  const GST_RATES_LIST = [0, 5, 12, 18, 28];
+  const getProductBaseGst = (category: string, name: string): number => {
+    if (name.toLowerCase().includes("cotton wicks")) return 0;
+    if (name.toLowerCase().includes("oil")) return 5;
+    if (name.toLowerCase().includes("akhand jyot")) return 5;
+    if (category === "Incense") return 12;
+    if (category === "Camphor") return 18;
+    return 12;
+  };
+
+  const uniqueStates = Array.from(new Set(MOCK_STORES.map((s) => s.state)));
+
+  for (let pIdx = 0; pIdx < createdProducts.length; pIdx++) {
+    const prod = createdProducts[pIdx]!;
+    const baseGst = getProductBaseGst(prod.category, prod.name);
+
+    // 1. State-level base prices ("All districts", "All agencies")
+    for (let sIdx = 0; sIdx < uniqueStates.length; sIdx++) {
+      const state = uniqueStates[sIdx]!;
+      const stateGst = GST_RATES_LIST[(pIdx + sIdx) % GST_RATES_LIST.length] ?? baseGst;
+
+      await Price.create({
+        productId: prod.id,
+        state,
+        district: "All districts",
+        agency: "All agencies",
+        amount: prod.basePrice,
+        gstRate: stateGst,
+      });
       pricesSeeded++;
     }
 
-    // Specific district pricing rule for Tamil Nadu (Coimbatore / DMart Peelamedu)
-    await Price.findOneAndUpdate(
-      {
+    // 2. Specific store outlet pricing derived dynamically from MOCK_STORES
+    for (let sIdx = 0; sIdx < MOCK_STORES.length; sIdx++) {
+      const store = MOCK_STORES[sIdx]!;
+      const storeGst = GST_RATES_LIST[(pIdx + sIdx * 2 + 1) % GST_RATES_LIST.length] ?? baseGst;
+      const discountFactor = 0.90 + ((sIdx % 4) * 0.03);
+      const amount = Math.round(prod.basePrice * discountFactor);
+
+      await Price.create({
         productId: prod.id,
-        state: "Tamil Nadu",
-        district: "Coimbatore",
-        agency: "DMart Peelamedu",
-      },
-      {
-        $set: {
-          productId: prod.id,
-          state: "Tamil Nadu",
-          district: "Coimbatore",
-          agency: "DMart Peelamedu",
-          amount: Math.round(prod.basePrice * 0.95), // 5% bulk discount
-          gstRate: 0,
-        },
-      },
-      { upsert: true, new: true }
-    );
-    pricesSeeded++;
+        state: store.state,
+        district: store.district,
+        agency: store.name,
+        amount,
+        gstRate: storeGst,
+      });
+      pricesSeeded++;
+    }
   }
-  console.log(`   ✔ ${pricesSeeded} regional pricing rules seeded.\n`);
+  console.log(`   ✔ ${pricesSeeded} regional pricing rules dynamically seeded.\n`);
 
   // Summary
   console.log("=================================================");

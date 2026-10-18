@@ -15,13 +15,7 @@ import {
   TableToolbar,
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { ProductPricesPanel } from "@/components/product-prices-panel";
 import type { diffPriceRows } from "@/lib/price-rows";
 import { useStoreLocations } from "@/hooks/useStoreLocations";
@@ -211,70 +205,61 @@ export function AdminPricing() {
               setPricePage(0);
             }}
           />
-          {/* State Filter using select.tsx */}
-          <Select
+          {/* State Filter */}
+          <DropdownSelect
             value={priceStateFilter}
-            onValueChange={(v) => {
+            onChange={(v) => {
               setPriceStateFilter(v);
               setPricePage(0);
             }}
-          >
-            <SelectTrigger aria-label="Filter by state" className="h-10 w-full sm:w-44 bg-background">
-              <SelectValue placeholder="All states" />
-            </SelectTrigger>
-            <SelectContent className="max-h-60">
-              <SelectItem value="All states">All states</SelectItem>
-              {priceStates.map((item) => (
-                <SelectItem key={item} value={item}>
-                  {item}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={["All states", ...priceStates]}
+            placeholder="All states"
+            searchPlaceholder="Search state..."
+            searchable={true}
+            creatable={false}
+            className="w-full sm:w-44"
+            triggerClassName="h-10 text-sm bg-background"
+          />
 
-          {/* District Filter using select.tsx */}
-          <Select
+          {/* District Filter */}
+          <DropdownSelect
             value={priceDistrictFilter}
-            onValueChange={(v) => {
+            onChange={(v) => {
               setPriceDistrictFilter(v);
               setPricePage(0);
             }}
-          >
-            <SelectTrigger aria-label="Filter by district" className="h-10 w-full sm:w-44 bg-background">
-              <SelectValue placeholder="Any district" />
-            </SelectTrigger>
-            <SelectContent className="max-h-60">
-              <SelectItem value="All">Any district</SelectItem>
-              <SelectItem value={ALL_DISTRICTS}>All districts (state-wide)</SelectItem>
-              {priceDistricts.map((item) => (
-                <SelectItem key={item} value={item}>
-                  {item}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={[
+              { value: "All", label: "Any district" },
+              { value: ALL_DISTRICTS, label: "All districts (state-wide)" },
+              ...priceDistricts.map((d) => ({ value: d, label: d })),
+            ]}
+            placeholder="Any district"
+            searchPlaceholder="Search district..."
+            searchable={true}
+            creatable={false}
+            className="w-full sm:w-44"
+            triggerClassName="h-10 text-sm bg-background"
+          />
 
-          {/* Agency Filter using select.tsx */}
-          <Select
+          {/* Agency Filter */}
+          <DropdownSelect
             value={priceAgencyFilter}
-            onValueChange={(v) => {
+            onChange={(v) => {
               setPriceAgencyFilter(v);
               setPricePage(0);
             }}
-          >
-            <SelectTrigger aria-label="Filter by agency" className="h-10 w-full sm:w-44 bg-background">
-              <SelectValue placeholder="Any agency" />
-            </SelectTrigger>
-            <SelectContent className="max-h-60">
-              <SelectItem value="All">Any agency</SelectItem>
-              <SelectItem value={ALL_AGENCIES}>All agencies</SelectItem>
-              {priceAgencies.map((item) => (
-                <SelectItem key={item} value={item}>
-                  {item}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            options={[
+              { value: "All", label: "Any agency" },
+              { value: ALL_AGENCIES, label: "All agencies" },
+              ...priceAgencies.map((a) => ({ value: a, label: a })),
+            ]}
+            placeholder="Any agency"
+            searchPlaceholder="Search agency..."
+            searchable={true}
+            creatable={false}
+            className="w-full sm:w-44"
+            triggerClassName="h-10 text-sm bg-background"
+          />
         </TableToolbar>
 
         <TableSummary shown={pagedPrices.length} total={totalCount} noun="prices" />

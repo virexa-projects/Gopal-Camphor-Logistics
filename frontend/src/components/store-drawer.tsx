@@ -15,13 +15,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { validateWithZod } from "@/lib/zod-formik";
 import { Store as StoreIcon, Save, Plus, Loader2, MapPin, Building2, Phone } from "lucide-react";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import type { StoreItem, CreateStorePayload, UpdateStorePayload, StoreType } from "@/lib/store-api";
 
 const storeClientSchema = z.object({
@@ -281,35 +274,43 @@ export function StoreDrawer({
               <label htmlFor="store-type" className="block text-xs font-semibold text-muted-foreground mb-1">
                 Store Type <span className="text-destructive">*</span>
               </label>
-              <Select
-                value={formik.values.type}
-                onValueChange={(val) => formik.setFieldValue("type", val)}
-              >
-                <SelectTrigger id="store-type" className="h-10 w-full bg-background border-input text-sm">
-                  <SelectValue placeholder="Select type..." />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="retail">Retail</SelectItem>
-                  <SelectItem value="store">Store</SelectItem>
-                </SelectContent>
-              </Select>
+              <DropdownSelect
+                id="store-type"
+                name="type"
+                value={formik.values.type || "store"}
+                onChange={(val) => formik.setFieldValue("type", val)}
+                onBlur={() => formik.setFieldTouched("type", true)}
+                options={[
+                  { value: "retail", label: "Retail" },
+                  { value: "store", label: "Store" },
+                ]}
+                placeholder="Select type..."
+                searchPlaceholder="Search type..."
+                searchable={true}
+                creatable={false}
+                triggerClassName="h-10 text-sm bg-background border-input"
+              />
             </div>
             <div>
               <label htmlFor="store-status" className="block text-xs font-semibold text-muted-foreground mb-1">
                 Status
               </label>
-              <Select
-                value={formik.values.status}
-                onValueChange={(val) => formik.setFieldValue("status", val)}
-              >
-                <SelectTrigger id="store-status" className="h-10 w-full bg-background border-input text-sm">
-                  <SelectValue placeholder="Select status..." />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
-                </SelectContent>
-              </Select>
+              <DropdownSelect
+                id="store-status"
+                name="status"
+                value={formik.values.status || "active"}
+                onChange={(val) => formik.setFieldValue("status", val)}
+                onBlur={() => formik.setFieldTouched("status", true)}
+                options={[
+                  { value: "active", label: "Active" },
+                  { value: "inactive", label: "Inactive" },
+                ]}
+                placeholder="Select status..."
+                searchPlaceholder="Search status..."
+                searchable={true}
+                creatable={false}
+                triggerClassName="h-10 text-sm bg-background border-input"
+              />
             </div>
           </div>
 

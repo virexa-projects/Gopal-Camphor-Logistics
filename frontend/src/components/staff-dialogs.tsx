@@ -2,13 +2,7 @@ import * as React from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Eye, EyeOff, KeyRound, Smartphone, Trash2, UserPlus, Save, ShieldAlert, Camera, Upload, Loader2 } from "lucide-react";
 import type { StaffItem, CreateStaffPayload, UpdateStaffPayload } from "@/lib/staff-api";
 import { useUploadStaffPhotoMutation } from "@/hooks/useStaff";
@@ -241,30 +235,38 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-muted-foreground mb-1">Role</label>
-              <Select value={role} onValueChange={(val: any) => setRole(val)}>
-                <SelectTrigger className="h-9 w-full bg-background border-input text-sm">
-                  <SelectValue placeholder="Select role" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="marketing">Marketing</SelectItem>
-                  <SelectItem value="shop">Shop</SelectItem>
-                  <SelectItem value="agency">Agency</SelectItem>
-                  <SelectItem value="account">Account</SelectItem>
-                  <SelectItem value="admin">Admin</SelectItem>
-                </SelectContent>
-              </Select>
+              <DropdownSelect
+                value={role}
+                onChange={(val: any) => setRole(val)}
+                options={[
+                  { value: "marketing", label: "Marketing" },
+                  { value: "shop", label: "Shop" },
+                  { value: "agency", label: "Agency" },
+                  { value: "account", label: "Account" },
+                  { value: "admin", label: "Admin" },
+                ]}
+                placeholder="Select role"
+                searchPlaceholder="Search role..."
+                searchable={true}
+                creatable={false}
+                triggerClassName="h-9 w-full bg-background border-input text-sm"
+              />
             </div>
             <div>
               <label className="block text-xs font-semibold text-muted-foreground mb-1">Status</label>
-              <Select value={status} onValueChange={(val: any) => setStatus(val)}>
-                <SelectTrigger className="h-9 w-full bg-background border-input text-sm">
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
-                </SelectContent>
-              </Select>
+              <DropdownSelect
+                value={status}
+                onChange={(val: any) => setStatus(val)}
+                options={[
+                  { value: "active", label: "Active" },
+                  { value: "inactive", label: "Inactive" },
+                ]}
+                placeholder="Select status"
+                searchPlaceholder="Search status..."
+                searchable={true}
+                creatable={false}
+                triggerClassName="h-9 w-full bg-background border-input text-sm"
+              />
             </div>
           </div>
 
