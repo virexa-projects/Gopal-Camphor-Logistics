@@ -1,0 +1,67 @@
+import { useState } from "react";
+import { Link, useLocation } from "@tanstack/react-router";
+import { ChevronLeft, ClipboardList, History, LogOut, PanelLeftClose, PanelLeftOpen, Settings2, Wallet } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useWorkspaceData } from "@/lib/workspace-data";
+import { useSignOut } from "@/components/field-session";
+
+export function OrderDesktopSidebar() {
+  const [collapsed, setCollapsed] = useState(false);
+  const pathname = useLocation({ select: (l) => l.pathname });
+  const { currentStaff } = useWorkspaceData();
+  const handleSignOut = useSignOut();
+  const items = [
+    { to: "/" as const, label: "New order", icon: ClipboardList },
+    { to: "/orders" as const, label: "Order history", icon: History },
+    { to: "/expenses" as const, label: "Expenses", icon: Wallet },
+  ];
+  const initials = (currentStaff?.name ?? "").split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+
+  return (
+    <aside aria-label="Desktop navigation" className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-3 py-5 lg:flex ${collapsed ? "w-[76px]" : "w-[224px]"}`}>
+      <Link to="/" className={`flex min-w-0 items-center gap-3 ${collapsed ? "justify-center" : "px-2"}`} title="Gopal Karpooram">
+        <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">GK</span>
+        {!collapsed && <span className="min-w-0"><span className="block font-display text-xs font-semibold">Gopal Karpooram</span><span className="mt-1 block text-[10px] text-muted-foreground">Field sales</span></span>}
+      </Link>
+
+      <nav aria-label="Workspace" className="mt-9 space-y-1">
+        {!collapsed && <p className="mb-3 px-3 text-[10px] font-semibold text-muted-foreground">WORKSPACE</p>}
+        {items.map(({ to, label, icon: Icon }) => {
+          const active = pathname === to;
+          return (
+            <Button
+              key={to}
+              asChild
+              variant="ghost"
+              className={`relative h-11 w-full gap-3 transition-colors ${active ? "bg-primary/10 font-semibold text-primary hover:bg-primary/15 hover:text-primary" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"} ${collapsed ? "px-0" : "justify-start px-3"}`}
+            >
+              <Link to={to} aria-current={active ? "page" : undefined} title={label}>
+                {active && <span aria-hidden="true" className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />}
+                <Icon className="size-4 shrink-0" />
+                {!collapsed && <span>{label}</span>}
+              </Link>
+            </Button>
+          );
+        })}
+      </nav>
+
+      <div className="mt-auto border-t border-sidebar-border pt-4">
+        <Button asChild variant="ghost" className={`h-11 w-full gap-3 text-muted-foreground hover:bg-secondary/70 hover:text-foreground ${collapsed ? "px-0" : "justify-start px-3"}`}>
+          <Link to="/admin" title="Admin setup"><Settings2 className="size-4 shrink-0" />{!collapsed && <span className="text-xs">Admin setup</span>}</Link>
+        </Button>
+        {currentStaff && (
+          <div className={`mt-3 flex items-center gap-2.5 rounded-md border border-sidebar-border bg-card p-2 shadow-xs ${collapsed ? "flex-col" : ""}`}>
+            <Link to="/account" title="Account details" className={`flex min-w-0 items-center gap-2.5 ${collapsed ? "" : "flex-1"}`}>
+              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/15 text-[11px] font-bold text-primary">{initials}</span>
+              {!collapsed && <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{currentStaff.name}</span><span className="block truncate text-[10px] text-muted-foreground">Account details</span></span>}
+            </Link>
+            <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-foreground" onClick={handleSignOut} aria-label="Sign out" title="Sign out"><LogOut className="size-4" /></Button>
+          </div>
+        )}
+        <Button variant="ghost" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} className={`mt-2 h-10 w-full text-muted-foreground hover:bg-secondary/70 hover:text-foreground ${collapsed ? "px-0" : "justify-start px-3"}`}>
+          {collapsed ? <PanelLeftOpen className="size-4" /> : <><PanelLeftClose className="size-4" /><span className="text-xs">Collapse sidebar</span><ChevronLeft className="ml-auto size-4" /></>}
+        </Button>
+      </div>
+    </aside>
+  );
+}
