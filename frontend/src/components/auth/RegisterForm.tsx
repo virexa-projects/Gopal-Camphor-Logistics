@@ -74,10 +74,8 @@ export function RegisterForm({ isFirstUser, onSuccess }: RegisterFormProps) {
           onChange={formik.handleChange}
           onBlur={formik.handleBlur}
           className="mt-1.5 h-11"
+          error={formik.touched.name && formik.errors.name ? formik.errors.name : undefined}
         />
-        {formik.touched.name && formik.errors.name && (
-          <p className="mt-1 text-xs text-destructive">{formik.errors.name}</p>
-        )}
       </div>
 
       {/* Phone Number Input */}
@@ -85,24 +83,20 @@ export function RegisterForm({ isFirstUser, onSuccess }: RegisterFormProps) {
         <label htmlFor="reg-phone" className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Phone Number <span className="text-destructive">*</span>
         </label>
-        <div className="mt-1.5 flex h-11 items-center rounded-md border border-input bg-background focus-within:ring-2 focus-within:ring-ring">
-          <span className="pl-3 pr-2 text-xs font-medium text-muted-foreground">+91</span>
-          <input
-            id="reg-phone"
-            name="phone"
-            type="tel"
-            inputMode="numeric"
-            autoComplete="tel"
-            placeholder="98765 43210"
-            value={formik.values.phone}
-            onChange={formik.handleChange}
-            onBlur={formik.handleBlur}
-            className="h-full min-w-0 flex-1 bg-transparent pr-3 text-sm outline-none"
-          />
-        </div>
-        {formik.touched.phone && formik.errors.phone && (
-          <p className="mt-1 text-xs text-destructive">{formik.errors.phone}</p>
-        )}
+        <Input
+          id="reg-phone"
+          name="phone"
+          type="tel"
+          inputMode="numeric"
+          autoComplete="tel"
+          placeholder="98765 43210"
+          value={formik.values.phone}
+          onChange={formik.handleChange}
+          onBlur={formik.handleBlur}
+          className="mt-1.5 h-11"
+          startAdornment={<span className="pl-3 pr-2 text-xs font-medium text-muted-foreground">+91</span>}
+          error={formik.touched.phone && formik.errors.phone ? formik.errors.phone : undefined}
+        />
       </div>
 
       {/* Password Input */}
@@ -110,30 +104,28 @@ export function RegisterForm({ isFirstUser, onSuccess }: RegisterFormProps) {
         <label htmlFor="reg-password" className="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           Password <span className="text-destructive">*</span>
         </label>
-        <div className="relative mt-1.5">
-          <Input
-            id="reg-password"
-            name="password"
-            type={showPassword ? "text" : "password"}
-            autoComplete="new-password"
-            placeholder="Minimum 6 characters"
-            value={formik.values.password}
-            onChange={formik.handleChange}
-            onBlur={formik.handleBlur}
-            className="h-11 pr-10"
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword((v) => !v)}
-            aria-label={showPassword ? "Hide password" : "Show password"}
-            className="absolute inset-y-0 right-0 grid w-10 place-items-center text-muted-foreground hover:text-foreground"
-          >
-            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-          </button>
-        </div>
-        {formik.touched.password && formik.errors.password && (
-          <p className="mt-1 text-xs text-destructive">{formik.errors.password}</p>
-        )}
+        <Input
+          id="reg-password"
+          name="password"
+          type={showPassword ? "text" : "password"}
+          autoComplete="new-password"
+          placeholder="Minimum 6 characters"
+          value={formik.values.password}
+          onChange={formik.handleChange}
+          onBlur={formik.handleBlur}
+          className="mt-1.5 h-11"
+          endAdornment={
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="grid w-10 place-items-center text-muted-foreground hover:text-foreground"
+            >
+              {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            </button>
+          }
+          error={formik.touched.password && formik.errors.password ? formik.errors.password : undefined}
+        />
       </div>
 
       {/* Submit Button */}
