@@ -3,17 +3,31 @@ import { Schema, model, Document } from "mongoose";
 export const USER_ROLES = ["admin", "marketing", "shop", "agency", "account"] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
+export const USER_STATUSES = ["active", "inactive"] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
+
 export interface IUser extends Document {
+  staffId?: string;
   phone: string;
   password: string;
   name?: string;
   role: UserRole;
+  address?: string;
+  photo?: string;
+  status: UserStatus;
   createdAt: Date;
   updatedAt: Date;
 }
 
 const userSchema = new Schema<IUser>(
   {
+    staffId: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+      index: true, // Direct index for O(1) staffId lookup
+    },
     phone: {
       type: String,
       required: [true, "Phone number is required"],
@@ -40,6 +54,25 @@ const userSchema = new Schema<IUser>(
       default: "marketing",
       index: true, // Indexed for fast role-based authorization queries
     },
+    address: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    photo: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    status: {
+      type: String,
+      enum: {
+        values: USER_STATUSES,
+        message: "{VALUE} is not a valid status",
+      },
+      default: "active",
+      index: true,
+    },
   },
   {
     timestamps: true,
@@ -55,7 +88,8 @@ const userSchema = new Schema<IUser>(
   }
 );
 
-// Compound index for efficient sorting and lookup
-userSchema.index({ role: 1, createdAt: -1 });
+// Compound indexes for high-speed indexed pagination and filtered queries (Rule 10)
+userSchema.index({ role: 1, status: 1, createdAt: -1 });
+userSchema.index({ name: "text", phone: "text", staffId: "text" });
 
 export const User = model<IUser>("User", userSchema);

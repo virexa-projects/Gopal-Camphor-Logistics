@@ -5,6 +5,7 @@ import helmet from "helmet";
 import dotenv from "dotenv";
 import { connectDB } from "./config/db.js";
 import authRoutes from "./routes/auth.routes.js";
+import staffRoutes from "./routes/staff.routes.js";
 
 dotenv.config();
 
@@ -41,6 +42,7 @@ app.get("/health", (_req: Request, res: Response) => {
 
 // Mount Routes
 app.use("/api/auth", authRoutes);
+app.use("/api/staff", staffRoutes);
 
 // 404 Route Handler
 app.use((_req: Request, res: Response) => {

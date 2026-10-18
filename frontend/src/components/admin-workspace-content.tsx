@@ -14,7 +14,6 @@ import {
   Shield,
   Store,
   TicketPercent,
-  UserRoundPlus,
   UsersRound,
   Wallet,
   ClipboardList,
@@ -23,6 +22,9 @@ import {
 } from "lucide-react";
 import { AdminExpenses } from "@/components/admin-expenses";
 import { AdminOrders } from "@/components/admin-orders";
+import { AdminStaff } from "@/components/admin-staff";
+import { AdminStores } from "@/components/admin-stores";
+import { AdminProducts } from "@/components/admin-products";
 import {
   CELL,
   MONEY,
@@ -44,7 +46,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MasterRecordActions } from "@/components/master-record-actions";
 import { ProductEditor } from "@/components/product-editor";
-import { TeamMemberEditor } from "@/components/team-member-editor";
 import { CouponEditor } from "@/components/coupon-editor";
 import { describeDiscount, describeRange, type Coupon } from "@/lib/coupons";
 import { ProductPricesPanel } from "@/components/product-prices-panel";
@@ -64,11 +65,8 @@ import {
 } from "@/lib/workspace-data";
 import type { StaffMember } from "@/lib/workspace-data";
 
-const PRODUCT_COLS = "minmax(0,1.8fr) 1fr 0.9fr 0.8fr 120px";
 const PRICE_COLS = "minmax(0,1.5fr) 0.9fr 0.9fr 1fr 0.8fr 40px";
 const OFFER_COLS = "minmax(0,1.3fr) 1.2fr 1fr 0.8fr 0.7fr";
-const STORE_COLS = "minmax(0,1.5fr) 0.8fr 0.8fr minmax(0,1.6fr) 96px";
-const TEAM_COLS = "minmax(0,1.4fr) 0.9fr 1fr 0.85fr";
 
 type AdminSection = "Products" | "Pricing" | "Offers" | "Stores" | "Team" | "Expenses" | "Orders";
 
@@ -134,12 +132,7 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
   const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null);
   const couponAgencies = Array.from(new Set(prices.map((p) => p.agency).filter((a) => a !== ALL_AGENCIES)));
   const [section, setSection] = useState<AdminSection>("Products");
-  const [search, setSearch] = useState("");
   const [notice, setNotice] = useState("");
-  const [productForm, setProductForm] = useState(false);
-  const [storeForm, setStoreForm] = useState(false);
-  const [staffEditorOpen, setStaffEditorOpen] = useState(false);
-  const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
   const [priceEditorOpen, setPriceEditorOpen] = useState(false);
   const [pricesProductId, setPricesProductId] = useState<string | null>(null);
   const [priceSearch, setPriceSearch] = useState("");
@@ -147,45 +140,6 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
   const [priceDistrictFilter, setPriceDistrictFilter] = useState("All");
   const [priceAgencyFilter, setPriceAgencyFilter] = useState("All");
   const [pricePage, setPricePage] = useState(0);
-  const [productName, setProductName] = useState("");
-  const [productUnit, setProductUnit] = useState("");
-  const [productCategory, setProductCategory] = useState("");
-  const [productDescription, setProductDescription] = useState("");
-  const [productPhotos, setProductPhotos] = useState<ProductPhotos>({
-    image: sampleProductImages[0]?.src ?? "",
-    images: [],
-  });
-  const [storeName, setStoreName] = useState("");
-  const [storeArea, setStoreArea] = useState("");
-  const [storeCity, setStoreCity] = useState("");
-  const [storeState, setStoreState] = useState<string>(sampleStates[0] ?? "Tamil Nadu");
-  const [storeAddress, setStoreAddress] = useState("");
-  const [storeDistrict, setStoreDistrict] = useState("");
-  const staffAgencyOptions = useMemo(() => Array.from(new Set(staff.map((person) => person.agency))), [staff]);
-
-  const filteredProducts = useMemo(
-    () => products.filter((product) => `${product.name} ${product.category}`.toLowerCase().includes(search.toLowerCase())),
-    [products, search],
-  );
-
-  const [storeSearch, setStoreSearch] = useState("");
-  const [storeCityFilter, setStoreCityFilter] = useState("All cities");
-  const [storePage, setStorePage] = useState(0);
-  const STORE_PAGE_SIZE = 12;
-
-  const storeCities = useMemo(() => Array.from(new Set(stores.map((store) => store.city))).sort(), [stores]);
-  const filteredStores = useMemo(() => {
-    const query = storeSearch.trim().toLowerCase();
-    return stores.filter((store) => {
-      const matchesCity = storeCityFilter === "All cities" || store.city === storeCityFilter;
-      const matchesQuery =
-        !query || `${store.name} ${store.area} ${store.city} ${store.state} ${store.address}`.toLowerCase().includes(query);
-      return matchesCity && matchesQuery;
-    });
-  }, [stores, storeSearch, storeCityFilter]);
-  const storePageCount = Math.max(1, Math.ceil(filteredStores.length / STORE_PAGE_SIZE));
-  const safeStorePage = Math.min(storePage, storePageCount - 1);
-  const pagedStores = filteredStores.slice(safeStorePage * STORE_PAGE_SIZE, safeStorePage * STORE_PAGE_SIZE + STORE_PAGE_SIZE);
 
   const priceStates = useMemo(() => {
     const outletCount = (state: string) => stores.filter((store) => store.state === state).length;
@@ -263,15 +217,11 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = "gopal-karpooram-catalog-preview.csv";
-    anchor.click();
     URL.revokeObjectURL(url);
     setNotice("Excel-compatible catalog CSV downloaded.");
   }
 
-  const productPaging = usePaged(filteredProducts);
   const offerPaging = usePaged([...coupons].sort((a, b) => a.minOrder - b.minOrder));
-  const teamPaging = usePaged(staff);
 
   return (
     <main className="min-h-screen bg-background text-foreground">
@@ -371,16 +321,6 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
                     : "Only manage the catalog, regional prices, outlets and staff access that field teams see."}
                 </p>
               </div>
-              {section === "Products" && (
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" className="gap-2" onClick={downloadCatalog}>
-                    <FileSpreadsheet className="size-4" /> Export CSV
-                  </Button>
-                  <Button className="gap-2" onClick={() => setProductForm((open) => !open)}>
-                    <Plus className="size-4" /> Add product
-                  </Button>
-                </div>
-              )}
               {section === "Pricing" && (
                 <Button className="gap-2" onClick={() => { setPricesProductId(null); setPriceEditorOpen(true); }}>
                   <Plus className="size-4" /> Add price
@@ -389,16 +329,6 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
               {section === "Offers" && (
                 <Button className="gap-2" onClick={() => { setEditingCoupon(null); setCouponEditorOpen(true); }}>
                   <Plus className="size-4" /> Add offer
-                </Button>
-              )}
-              {section === "Stores" && (
-                <Button className="gap-2" onClick={() => setStoreForm((open) => !open)}>
-                  <Plus className="size-4" /> Add store
-                </Button>
-              )}
-              {section === "Team" && (
-                <Button className="gap-2" onClick={() => { setEditingStaff(null); setStaffEditorOpen(true); }}>
-                  <UserRoundPlus className="size-4" /> Add team member
                 </Button>
               )}
             </div>
@@ -411,147 +341,20 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
             )}
 
             {section === "Products" && (
-              <section aria-label="Product catalog">
-                <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                  <div>
-                    <h2 className="font-display text-base font-semibold">Visible catalog</h2>
-                    <p className="mt-1 text-xs text-muted-foreground">Only active products appear during order entry.</p>
-                  </div>
-                </div>
-
-                {productForm && (
-                  <form
-                    className="mb-5 rounded-md border border-primary/25 bg-card p-4 md:p-5"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      if (!productName.trim() || !productUnit.trim() || !productCategory.trim()) return;
-                      addProduct({
-                        name: productName.trim(),
-                        unit: productUnit.trim(),
-                        category: productCategory.trim(),
-                        description: productDescription.trim() || "Catalog item",
-                        image: productPhotos.image,
-                        images: productPhotos.images,
-                        active: true,
-                      });
-                      setNotice("Product added to this browser preview. Add a state and agency price rule before using it in an order.");
-                      setProductName("");
-                      setProductUnit("");
-                      setProductCategory("");
-                      setProductDescription("");
-                      setProductPhotos({ image: sampleProductImages[0]?.src ?? "", images: [] });
-                      setProductForm(false);
-                    }}
-                  >
-                    <div className="mb-4 flex items-start justify-between gap-3">
-                      <div>
-                        <h3 className="text-sm font-semibold">New product</h3>
-                        <p className="mt-1 text-xs text-muted-foreground">These are exactly the details the marketing person sees during order entry.</p>
-                      </div>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setProductForm(false)}>
-                        Cancel
-                      </Button>
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <AdminField label="Product name">
-                        <Input required value={productName} onChange={(event) => setProductName(event.target.value)} placeholder="e.g. Camphor tablets" />
-                      </AdminField>
-                      <AdminField label="Pack or unit">
-                        <Input required value={productUnit} onChange={(event) => setProductUnit(event.target.value)} placeholder="e.g. 1 jar · 500 ml" />
-                      </AdminField>
-                      <AdminField label="Category">
-                        <Input required value={productCategory} onChange={(event) => setProductCategory(event.target.value)} placeholder="e.g. Camphor" />
-                      </AdminField>
-                      <label className="block min-w-0 text-xs font-semibold text-muted-foreground sm:col-span-2">
-                        <span className="mb-1.5 block">Short description</span>
-                        <textarea
-                          className="min-h-20 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-ring"
-                          rows={2}
-                          value={productDescription}
-                          onChange={(event) => setProductDescription(event.target.value)}
-                          placeholder="Optional product detail staff see under the name"
-                        />
-                      </label>
-                    </div>
-                    <div className="mt-4">
-                      <PhotoManager value={productPhotos} onChange={setProductPhotos} />
-                    </div>
-                    <div className="mt-4 flex justify-end">
-                      <Button type="submit" className="gap-2" disabled={!productPhotos.image.trim()}>
-                        <Save className="size-4" /> Save product
-                      </Button>
-                    </div>
-                  </form>
-                )}
-
-                <TableShell>
-                  <TableToolbar>
-                    <TableSearch label="Search catalog" placeholder="Search name or category" value={search} onChange={(v) => { setSearch(v); productPaging.reset(); }} />
-                  </TableToolbar>
-                  <TableSummary shown={filteredProducts.length} total={products.length} noun="products" />
-                  <TableScroll>
-                    <TableHead cols={PRODUCT_COLS} minWidth="720px">
-                      <span>Product</span>
-                      <span>Category</span>
-                      <span>Pack</span>
-                      <span>Status</span>
-                      <span className="text-right">Actions</span>
-                    </TableHead>
-                    {productPaging.visible.length ? (
-                      productPaging.visible.map((product) => (
-                        <div key={product.id} className={ROW_CLASS} style={{ gridTemplateColumns: PRODUCT_COLS, minWidth: "720px" }}>
-                          <div className="flex min-w-0 items-center gap-3">
-                            <img src={product.image} alt="" loading="lazy" width={1024} height={1024} className="size-11 shrink-0 rounded-sm object-cover" />
-                            <span className="min-w-0">
-                              <span className="block truncate text-sm font-semibold text-foreground">{product.name}</span>
-                              <span className="mt-1 block truncate text-xs text-muted-foreground">{product.description}</span>
-                            </span>
-                          </div>
-                          <span className={CELL}>{product.category}</span>
-                          <span className={CELL}>{product.unit}</span>
-                          <StatusBadge on={product.active} onLabel="Visible" offLabel="Hidden" />
-                          <span className="flex items-center justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="size-8"
-                              aria-label={`${product.active ? "Hide" : "Show"} ${product.name}`}
-                              onClick={() => updateProduct({ ...product, active: !product.active })}
-                            >
-                              {product.active ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
-                            </Button>
-                            <ProductEditor
-                              product={product}
-                              onSave={(updated) => {
-                                updateProduct(updated);
-                                setNotice("Product updated in this browser preview.");
-                              }}
-                              onDelete={() => {
-                                deleteProduct(product.id);
-                                setNotice("Product and its price rules deleted from this browser preview.");
-                              }}
-                              pricesSlot={
-                                <ProductPriceList
-                                  product={product}
-                                  products={products}
-                                  prices={prices}
-                                  states={priceStates}
-                                  districts={priceDistricts}
-                                  agencies={priceAgencies}
-                                  onSave={applyPriceChanges}
-                                />
-                              }
-                            />
-                          </span>
-                        </div>
-                      ))
-                    ) : (
-                      <TableEmpty icon={Package} title="No matching products" hint="Try a different name or category." />
-                    )}
-                  </TableScroll>
-                  <TablePager page={productPaging.page} pageCount={productPaging.pageCount} onPage={productPaging.setPage} />
-                </TableShell>
-              </section>
+              <AdminProducts
+                products={products}
+                prices={prices}
+                priceStates={priceStates}
+                priceDistricts={priceDistricts}
+                priceAgencies={priceAgencies}
+                addProduct={addProduct}
+                updateProduct={updateProduct}
+                deleteProduct={deleteProduct}
+                applyPriceChanges={applyPriceChanges}
+                downloadCatalog={downloadCatalog}
+                setNotice={setNotice}
+                sampleProductImages={sampleProductImages}
+              />
             )}
 
             {section === "Pricing" && (
@@ -712,225 +515,20 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
             )}
 
             {section === "Stores" && (
-              <section>
-                <div className="mb-4 flex items-start gap-3">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-                    <Store className="size-4" />
-                  </span>
-                  <div>
-                    <h2 className="font-display text-base font-semibold">Outlet directory</h2>
-                    <p className="mt-1 text-xs text-muted-foreground">Grouped by city and store name in the order form.</p>
-                  </div>
-                </div>
-                {storeForm && (
-                  <form
-                    className="mb-5 rounded-md border border-primary/25 bg-card p-4 md:p-5"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      if (!storeName.trim() || !storeArea.trim() || !storeCity.trim()) return;
-                      addStore({
-                        name: storeName.trim(),
-                        area: storeArea.trim(),
-                        city: storeCity.trim(),
-                        district: storeDistrict.trim() || storeCity.trim(),
-                        state: storeState,
-                        address: storeAddress.trim() || `${storeArea.trim()}, ${storeCity.trim()}`,
-                      });
-                      setNotice("Outlet added to this browser preview.");
-                      setStoreName("");
-                      setStoreArea("");
-                      setStoreCity("");
-                      setStoreAddress("");
-                      setStoreDistrict("");
-                      setStoreForm(false);
-                    }}
-                  >
-                    <div className="mb-4 flex items-start justify-between gap-3">
-                      <div>
-                        <h3 className="text-sm font-semibold">New outlet</h3>
-                        <p className="mt-1 text-xs text-muted-foreground">Use the location details the field team recognises.</p>
-                      </div>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setStoreForm(false)}>
-                        Cancel
-                      </Button>
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <AdminField label="Store / chain name">
-                        <Input required value={storeName} onChange={(event) => setStoreName(event.target.value)} placeholder="e.g. DMart" />
-                      </AdminField>
-                      <AdminField label="City">
-                        <Input required value={storeCity} onChange={(event) => setStoreCity(event.target.value)} placeholder="e.g. Coimbatore" />
-                      </AdminField>
-                      <AdminField label="Outlet area">
-                        <Input required value={storeArea} onChange={(event) => setStoreArea(event.target.value)} placeholder="e.g. Peelamedu" />
-                      </AdminField>
-                      <AdminField label="District">
-                        <Input value={storeDistrict} onChange={(event) => setStoreDistrict(event.target.value)} placeholder="Defaults to city" />
-                      </AdminField>
-                      <AdminField label="State">
-                        <Input required value={storeState} onChange={(event) => setStoreState(event.target.value)} />
-                      </AdminField>
-                      <AdminField label="Full address">
-                        <Input required value={storeAddress} onChange={(event) => setStoreAddress(event.target.value)} placeholder="Full outlet address" />
-                      </AdminField>
-                      <div className="flex items-end">
-                        <Button type="submit" className="gap-2">
-                          <Save className="size-4" /> Save outlet
-                        </Button>
-                      </div>
-                    </div>
-                  </form>
-                )}
-                <TableShell>
-                  <TableToolbar>
-                    <TableSearch label="Search outlets" placeholder="Search name, area, address" value={storeSearch} onChange={(v) => { setStoreSearch(v); setStorePage(0); }} />
-                    <TableFilter label="Filter by city" value={storeCityFilter} onChange={(v) => { setStoreCityFilter(v); setStorePage(0); }}>
-                      <option>All cities</option>
-                      {storeCities.map((city) => (
-                        <option key={city}>{city}</option>
-                      ))}
-                    </TableFilter>
-                  </TableToolbar>
-                  <TableSummary shown={filteredStores.length} total={stores.length} noun="outlets" />
-                  <TableScroll>
-                    <TableHead cols={STORE_COLS} minWidth="760px">
-                      <span>Outlet</span>
-                      <span>City</span>
-                      <span>State</span>
-                      <span>Address</span>
-                      <span className="text-right">Actions</span>
-                    </TableHead>
-                    {pagedStores.length ? (
-                      pagedStores.map((store) => (
-                        <div key={store.id} className={ROW_CLASS} style={{ gridTemplateColumns: STORE_COLS, minWidth: "760px" }}>
-                          <span className="flex min-w-0 items-center gap-3">
-                            <span className="grid size-9 shrink-0 place-items-center rounded-sm bg-secondary text-foreground">
-                              <Store className="size-4" />
-                            </span>
-                            <span className="min-w-0">
-                              <span className="block truncate text-sm font-semibold text-foreground">{store.name}</span>
-                              <span className="mt-0.5 block truncate text-xs text-muted-foreground">{store.area}</span>
-                            </span>
-                          </span>
-                          <span className="min-w-0">
-                            <span className="block truncate text-sm text-foreground/80">{store.city}</span>
-                            <span className="block truncate text-xs text-muted-foreground">{store.district ? `${store.district} district` : "District not set"}</span>
-                          </span>
-                          <span className="truncate text-sm text-foreground/80">{store.state}</span>
-                          <span className="flex min-w-0 items-start gap-1.5 text-xs leading-5 text-muted-foreground">
-                            <MapPin className="mt-1 size-3.5 shrink-0" />
-                            <span className="line-clamp-2">{store.address}</span>
-                          </span>
-                          <MasterRecordActions
-                            name={`${store.name} · ${store.area}`}
-                            fields={[
-                              { key: "name", label: "Store / chain name", value: store.name },
-                              { key: "city", label: "City", value: store.city },
-                              { key: "district", label: "District", value: store.district ?? "" },
-                              { key: "state", label: "State", value: store.state },
-                              { key: "area", label: "Outlet area", value: store.area },
-                              { key: "address", label: "Full address", value: store.address },
-                            ]}
-                            onSave={(values) => {
-                              updateStore({
-                                ...store,
-                                name: (values["name"] ?? "").trim(),
-                                city: (values["city"] ?? "").trim(),
-                                district: (values["district"] ?? "").trim(),
-                                state: (values["state"] ?? "").trim(),
-                                area: (values["area"] ?? "").trim(),
-                                address: (values["address"] ?? "").trim(),
-                              });
-                              setNotice("Outlet updated in this browser preview.");
-                            }}
-                            onDelete={() => {
-                              deleteStore(store.id);
-                              setNotice("Outlet deleted from this browser preview.");
-                            }}
-                          />
-                        </div>
-                      ))
-                    ) : (
-                      <TableEmpty icon={Store} title="No outlets found" hint="Try a different name, area or city." />
-                    )}
-                  </TableScroll>
-                  <TablePager page={safeStorePage} pageCount={storePageCount} onPage={setStorePage} />
-                </TableShell>
-              </section>
+              <AdminStores
+                stores={stores}
+                addStore={addStore}
+                updateStore={updateStore}
+                deleteStore={deleteStore}
+                sampleStates={sampleStates}
+                setNotice={setNotice}
+              />
             )}
 
             {section === "Expenses" && <AdminExpenses />}
             {section === "Orders" && <AdminOrders />}
 
-            {section === "Team" && (
-              <section>
-                <div className="mb-4 flex items-start gap-3">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
-                    <Shield className="size-4" />
-                  </span>
-                  <div>
-                    <h2 className="font-display text-base font-semibold">Staff access & roles</h2>
-                    <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
-                      Prepare a role and agency assignment for each staff member. Staff sign in with the phone number and password set here.
-                    </p>
-                  </div>
-                </div>
-                <TableShell>
-                  <TableSummary shown={staff.length} total={staff.length} noun={staff.length === 1 ? "team member" : "team members"} />
-                  <TableScroll>
-                    <TableHead cols={TEAM_COLS} minWidth="640px">
-                      <span>Team member</span>
-                      <span>Role</span>
-                      <span>Agency</span>
-                      <span>Status</span>
-                    </TableHead>
-                    {teamPaging.visible.length === 0 && <TableEmpty icon={UsersRound} title="No team members yet" hint="Add marketing staff and admins with their phone and password." />}
-                    {teamPaging.visible.map((person) => (
-                      <button
-                        key={person.id}
-                        type="button"
-                        onClick={() => {
-                          setEditingStaff(person);
-                          setStaffEditorOpen(true);
-                        }}
-                        className={`${ROW_CLASS} ${ROW_INTERACTIVE}`}
-                        style={{ gridTemplateColumns: TEAM_COLS, minWidth: "640px" }}
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-foreground">{person.name}</span>
-                          <span className="mt-0.5 block truncate text-xs text-muted-foreground">{person.phone || person.email || "No phone set"}</span>
-                        </span>
-                        <span className={CELL}>{person.role}</span>
-                        <span className={CELL}>{person.agency}</span>
-                        <StatusBadge on={person.status === "Active"} onLabel="Active" offLabel="Inactive" />
-                      </button>
-                    ))}
-                  </TableScroll>
-                  <TablePager page={teamPaging.page} pageCount={teamPaging.pageCount} onPage={teamPaging.setPage} />
-                </TableShell>
-                <TeamMemberEditor
-                  member={editingStaff}
-                  agencies={staffAgencyOptions}
-                  open={staffEditorOpen}
-                  onClose={() => setStaffEditorOpen(false)}
-                  onSave={(person) => {
-                    if (person.id) {
-                      updateStaff({ ...person, id: person.id });
-                      setNotice("Team member updated.");
-                    } else {
-                      addStaff(person);
-                      setNotice("Team member added.");
-                    }
-                    setStaffEditorOpen(false);
-                  }}
-                  onDelete={(id) => {
-                    deleteStaff(id);
-                    setNotice("Team member removed.");
-                    setStaffEditorOpen(false);
-                  }}
-                />
-              </section>
-            )}
+            {section === "Team" && <AdminStaff />}
           </div>
         </div>
       </div>
