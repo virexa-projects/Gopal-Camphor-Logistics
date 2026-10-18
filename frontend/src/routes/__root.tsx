@@ -11,7 +11,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
+import { reportError } from "../lib/error-reporting";
 import { WorkspaceProvider } from "@/lib/workspace-data";
 
 function NotFoundComponent() {
@@ -57,7 +57,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
         return;
       }
     }
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    reportError(error, { boundary: "tanstack_root_error_component" });
   }, [error, isStaleChunk]);
 
   return (
@@ -104,12 +104,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Gopal Karpooram Order Desk" },
       { name: "description", content: "Field order entry and catalog management for Gopal Karpooram." },
-      { name: "author", content: "Lovable" },
+      { name: "author", content: "Gopal Karpooram" },
       { property: "og:title", content: "Gopal Karpooram Order Desk" },
       { property: "og:description", content: "Field order entry and catalog management for Gopal Karpooram." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {

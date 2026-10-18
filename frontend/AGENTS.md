@@ -1,13 +1,3 @@
-<!-- LOVABLE:BEGIN -->
-> [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
-<!-- LOVABLE:END -->
 
 - Keep the catalog and administration as a browser-only prototype with clearly labeled example data; external order delivery and staff permissions require real client configuration and a secured backend.
 - Keep field order entry at `/` and its focused catalog/staff configuration at `/admin`, sharing the same preview workspace state so both screens reflect each other's edits.
