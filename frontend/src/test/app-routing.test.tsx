@@ -14,4 +14,23 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it("matches individual URLs for catalog and field team admin sections", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    const paths = [
+      "/admin/products",
+      "/admin/pricing",
+      "/admin/offers",
+      "/admin/stores",
+      "/admin/team",
+      "/admin/orders",
+      "/admin/expenses",
+    ];
+
+    for (const path of paths) {
+      const matches = router.matchRoutes(path);
+      expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
+      expect(matches.length).toBeGreaterThan(1);
+    }
+  });
 });

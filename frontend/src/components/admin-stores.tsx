@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Store, Plus, Save, MapPin } from "lucide-react";
+import { Store, Plus, Save, MapPin, Check } from "lucide-react";
 import {
   TableShell,
   TableToolbar,
@@ -16,28 +16,34 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MasterRecordActions } from "@/components/master-record-actions";
-import type { Store as StoreType } from "@/lib/workspace-data";
+import {
+  sampleStates as defaultSampleStates,
+  useWorkspaceData,
+  type Store as StoreType,
+} from "@/lib/workspace-data";
 
 const STORE_COLS = "minmax(0,1.5fr) 0.8fr 0.8fr minmax(0,1.6fr) 96px";
 const STORE_PAGE_SIZE = 12;
 
 interface AdminStoresProps {
-  stores: StoreType[];
-  addStore: (store: Omit<StoreType, "id">) => void;
-  updateStore: (store: StoreType) => void;
-  deleteStore: (id: string) => void;
-  sampleStates: readonly string[];
-  setNotice: (msg: string) => void;
+  stores?: StoreType[];
+  addStore?: (store: Omit<StoreType, "id">) => void;
+  updateStore?: (store: StoreType) => void;
+  deleteStore?: (id: string) => void;
+  sampleStates?: readonly string[];
+  setNotice?: (msg: string) => void;
 }
 
-export function AdminStores({
-  stores,
-  addStore,
-  updateStore,
-  deleteStore,
-  sampleStates,
-  setNotice,
-}: AdminStoresProps) {
+export function AdminStores(props: AdminStoresProps = {}) {
+  const ws = useWorkspaceData();
+  const stores = props.stores ?? ws.stores;
+  const addStore = props.addStore ?? ws.addStore;
+  const updateStore = props.updateStore ?? ws.updateStore;
+  const deleteStore = props.deleteStore ?? ws.deleteStore;
+  const sampleStates = props.sampleStates ?? defaultSampleStates;
+  const [internalNotice, setInternalNotice] = React.useState("");
+  const setNotice = props.setNotice ?? setInternalNotice;
+
   const [storeForm, setStoreForm] = React.useState(false);
   const [storeSearch, setStoreSearch] = React.useState("");
   const [storeCityFilter, setStoreCityFilter] = React.useState("All cities");
@@ -68,6 +74,16 @@ export function AdminStores({
 
   return (
     <section>
+      <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="mb-2 text-xs font-semibold text-primary">FIELD OPERATIONS</p>
+          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Stores</h1>
+          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+            Manage authorized retail stores, delivery outlets, and address records.
+          </p>
+        </div>
+      </div>
+
       <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div className="flex items-start gap-3">
           <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
@@ -82,6 +98,13 @@ export function AdminStores({
           <Plus className="size-4" /> Add store
         </Button>
       </div>
+
+      {internalNotice && (
+        <div role="status" className="mb-4 flex items-start gap-2 rounded-md border border-success/20 bg-success/5 px-3 py-2.5 text-xs leading-5 text-success">
+          <Check className="mt-0.5 size-3.5 shrink-0" />
+          {internalNotice}
+        </div>
+      )}
 
       {storeForm && (
         <form

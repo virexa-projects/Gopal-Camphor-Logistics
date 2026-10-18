@@ -1,8 +1,8 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, Outlet } from "@tanstack/react-router";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
 import { Shield } from "lucide-react";
-import { AdminWorkspaceContent } from "@/components/admin-workspace-content";
+import { Sidebar, Header } from "@/components/layout";
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
@@ -15,15 +15,15 @@ export const Route = createFileRoute("/admin")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: AdminWorkspace,
+  component: AdminLayout,
 });
 
 /**
  * Route component for /admin.
- * Acts as the top-level authorization boundary protecting catalog and administrative records.
- * Keeps hook count completely invariant to satisfy React's Rules of Hooks.
+ * Acts as the top-level authorization boundary and responsive layout shell for all admin modules.
+ * Renders Sidebar and Header, and injects route-specific views via TanStack Router <Outlet />.
  */
-function AdminWorkspace() {
+function AdminLayout() {
   const navigate = useNavigate();
   const { user, isAuthenticated, isLoading } = useAuthStore();
   const logoutMutation = useLogoutMutation();
@@ -93,15 +93,27 @@ function AdminWorkspace() {
     );
   }
 
-  // 3. Authenticated Admin View: mounts AdminWorkspaceContent with invariant hook structure
+  // 3. Authenticated Admin Shell: mounts Sidebar, Header, and child views via <Outlet />
   return (
-    <AdminWorkspaceContent
-      user={user}
-      onSignOut={() => {
-        logoutMutation.mutate(undefined, {
-          onSuccess: () => navigate({ to: "/login", search: { redirect: "/admin" } }),
-        });
-      }}
-    />
+    <main className="min-h-screen bg-background text-foreground">
+      <div className="mx-auto grid min-h-screen max-w-[1660px] grid-cols-1 xl:grid-cols-[248px_minmax(0,1fr)]">
+        <Sidebar
+          user={user}
+          onSignOut={() => {
+            logoutMutation.mutate(undefined, {
+              onSuccess: () => navigate({ to: "/login", search: { redirect: "/admin" } }),
+            });
+          }}
+        />
+
+        <div className="min-w-0">
+          <Header user={user} />
+
+          <div className="mx-auto max-w-[1250px] px-4 pb-12 pt-7 md:px-8 md:pt-9">
+            <Outlet />
+          </div>
+        </div>
+      </div>
+    </main>
   );
 }

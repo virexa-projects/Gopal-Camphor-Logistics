@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Package, Plus, Save, FileSpreadsheet, Eye, EyeOff } from "lucide-react";
+import { Package, Plus, Save, FileSpreadsheet, Eye, EyeOff, Check } from "lucide-react";
 import {
   TableShell,
   TableToolbar,
@@ -19,40 +19,116 @@ import { Input } from "@/components/ui/input";
 import { ProductEditor } from "@/components/product-editor";
 import { ProductPriceList } from "@/components/product-price-list";
 import { PhotoManager, type ProductPhotos } from "@/components/photo-manager";
-import type { Product, RegionalPrice } from "@/lib/workspace-data";
+import {
+  ALL_AGENCIES,
+  ALL_DISTRICTS,
+  priceDistrict,
+  sampleAgencies as defaultSampleAgencies,
+  sampleProductImages as defaultSampleProductImages,
+  sampleStates as defaultSampleStates,
+  useWorkspaceData,
+  type Product,
+  type RegionalPrice,
+} from "@/lib/workspace-data";
 import type { diffPriceRows } from "@/lib/price-rows";
 
 const PRODUCT_COLS = "minmax(0,1.8fr) 1fr 0.9fr 0.8fr 120px";
 
 interface AdminProductsProps {
-  products: Product[];
-  prices: RegionalPrice[];
-  priceStates: string[];
-  priceDistricts: string[];
-  priceAgencies: string[];
-  addProduct: (product: Omit<Product, "id">) => void;
-  updateProduct: (product: Product) => void;
-  deleteProduct: (id: string) => void;
-  applyPriceChanges: (changes: ReturnType<typeof diffPriceRows>, productName: string) => void;
-  downloadCatalog: () => void;
-  setNotice: (msg: string) => void;
-  sampleProductImages: readonly { label?: string; src: string; alt?: string }[];
+  products?: Product[];
+  prices?: RegionalPrice[];
+  priceStates?: string[];
+  priceDistricts?: string[];
+  priceAgencies?: string[];
+  addProduct?: (product: Omit<Product, "id">) => void;
+  updateProduct?: (product: Product) => void;
+  deleteProduct?: (id: string) => void;
+  applyPriceChanges?: (changes: ReturnType<typeof diffPriceRows>, productName: string) => void;
+  downloadCatalog?: () => void;
+  setNotice?: (msg: string) => void;
+  sampleProductImages?: readonly { label?: string; src: string; alt?: string }[];
 }
 
-export function AdminProducts({
-  products,
-  prices,
-  priceStates,
-  priceDistricts,
-  priceAgencies,
-  addProduct,
-  updateProduct,
-  deleteProduct,
-  applyPriceChanges,
-  downloadCatalog,
-  setNotice,
-  sampleProductImages,
-}: AdminProductsProps) {
+export function AdminProducts(props: AdminProductsProps = {}) {
+  const ws = useWorkspaceData();
+  const products = props.products ?? ws.products;
+  const prices = props.prices ?? ws.prices;
+  const stores = ws.stores;
+  const addProduct = props.addProduct ?? ws.addProduct;
+  const updateProduct = props.updateProduct ?? ws.updateProduct;
+  const deleteProduct = props.deleteProduct ?? ws.deleteProduct;
+  const addPrice = ws.addPrice;
+  const updatePrice = ws.updatePrice;
+  const deletePrice = ws.deletePrice;
+
+  const sampleProductImages = props.sampleProductImages ?? defaultSampleProductImages;
+  const [internalNotice, setInternalNotice] = React.useState("");
+  const setNotice = props.setNotice ?? setInternalNotice;
+
+  const priceStates = React.useMemo(() => {
+    if (props.priceStates) return props.priceStates;
+    const outletCount = (state: string) => stores.filter((store) => store.state === state).length;
+    return Array.from(new Set([...stores.map((store) => store.state), ...prices.map((price) => price.state), ...defaultSampleStates]))
+      .filter(Boolean)
+      .sort((a, b) => outletCount(b) - outletCount(a) || a.localeCompare(b));
+  }, [props.priceStates, stores, prices]);
+
+  const priceDistricts = React.useMemo(() => {
+    if (props.priceDistricts) return props.priceDistricts;
+    return Array.from(new Set([...stores.map((store) => store.district ?? ""), ...prices.map(priceDistrict)]))
+      .filter((item) => item && item !== ALL_DISTRICTS)
+      .sort();
+  }, [props.priceDistricts, stores, prices]);
+
+  const priceAgencies = React.useMemo(() => {
+    if (props.priceAgencies) return props.priceAgencies;
+    return Array.from(new Set([...defaultSampleAgencies, ...prices.map((price) => price.agency)]))
+      .filter((item) => item && item !== ALL_AGENCIES)
+      .sort();
+  }, [props.priceAgencies, prices]);
+
+  const applyPriceChanges = React.useCallback(
+    (changes: ReturnType<typeof diffPriceRows>, productName: string) => {
+      if (props.applyPriceChanges) {
+        props.applyPriceChanges(changes, productName);
+        return;
+      }
+      changes.added.forEach(addPrice);
+      changes.updated.forEach(updatePrice);
+      changes.deleted.forEach(deletePrice);
+      setNotice(`Prices saved for ${productName}.`);
+    },
+    [props.applyPriceChanges, addPrice, updatePrice, deletePrice, setNotice],
+  );
+
+  const downloadCatalog = React.useCallback(() => {
+    if (props.downloadCatalog) {
+      props.downloadCatalog();
+      return;
+    }
+    const rows = [
+      ["Product", "Category", "Unit", "State", "District", "Agency", "Unit price (INR)", "GST %"],
+      ...products.flatMap((product) => {
+        const rules = prices.filter((price) => price.productId === product.id);
+        return rules.map((price) => [
+          product.name,
+          product.category,
+          product.unit,
+          price.state,
+          priceDistrict(price),
+          price.agency,
+          String(price.amount),
+          String(price.gstRate),
+        ]);
+      }),
+    ];
+    const csv = rows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    URL.revokeObjectURL(url);
+    setNotice("Excel-compatible catalog CSV downloaded.");
+  }, [props.downloadCatalog, products, prices, setNotice]);
   const [productForm, setProductForm] = React.useState(false);
   const [search, setSearch] = React.useState("");
   const [productName, setProductName] = React.useState("");
@@ -73,6 +149,22 @@ export function AdminProducts({
 
   return (
     <section aria-label="Product catalog">
+      <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="mb-2 text-xs font-semibold text-primary">CATALOG CONTROL</p>
+          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Products</h1>
+          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+            Manage active product inventory, packaging units, and master catalog records.
+          </p>
+        </div>
+      </div>
+
+      {internalNotice && (
+        <div role="status" className="mb-4 flex items-start gap-2 rounded-md border border-success/20 bg-success/5 px-3 py-2.5 text-xs leading-5 text-success">
+          <Check className="mt-0.5 size-3.5 shrink-0" />
+          {internalNotice}
+        </div>
+      )}
       <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
           <h2 className="font-display text-base font-semibold">Visible catalog</h2>

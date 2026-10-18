@@ -1,0 +1,55 @@
+import * as React from "react";
+import { useRouterState } from "@tanstack/react-router";
+
+interface HeaderProps {
+  section?: string;
+  roleLabel?: string;
+  user?: { name?: string; role?: string } | null;
+  rightSlot?: React.ReactNode;
+}
+
+/**
+ * Reusable Header component for management views.
+ * Provides sticky breadcrumb navigation, live authorization badges, and user status indicators.
+ */
+export function Header({
+  section,
+  roleLabel = "Authenticated Admin",
+  user,
+  rightSlot,
+}: HeaderProps) {
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+
+  const activeSection = React.useMemo(() => {
+    if (section) return section;
+    if (pathname.includes("/pricing")) return "Pricing";
+    if (pathname.includes("/offers")) return "Offers";
+    if (pathname.includes("/stores")) return "Stores";
+    if (pathname.includes("/team")) return "Team";
+    if (pathname.includes("/orders")) return "Orders";
+    if (pathname.includes("/expenses")) return "Expenses";
+    return "Products";
+  }, [section, pathname]);
+
+  return (
+    <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur md:px-8">
+      {/* Breadcrumbs */}
+      <div className="flex min-w-0 items-center gap-3 text-sm">
+        <span className="hidden text-muted-foreground sm:inline">Admin setup</span>
+        <span className="hidden text-muted-foreground/50 sm:inline">/</span>
+        <span className="truncate font-semibold text-foreground">{activeSection}</span>
+      </div>
+
+      {/* Right User / Action Badges */}
+      <div className="flex items-center gap-3">
+        {rightSlot}
+        <span className="hidden text-xs font-medium text-muted-foreground md:inline">
+          {roleLabel}
+        </span>
+        <span className="grid size-8 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+          {user?.name ? user.name.slice(0, 2).toUpperCase() : "GK"}
+        </span>
+      </div>
+    </header>
+  );
+}

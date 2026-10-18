@@ -68,6 +68,16 @@ export function AdminOrders() {
   const COLS = "0.7fr 0.8fr 1fr minmax(0,1.6fr) 0.8fr 0.5fr 0.9fr";
   return (
     <section aria-label="Orders">
+      <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="mb-2 text-xs font-semibold text-primary">FIELD OPERATIONS</p>
+          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Orders</h1>
+          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+            Orders sent by marketing staff. View details and download reports.
+          </p>
+        </div>
+      </div>
+
       <TableShell>
         <TableToolbar>
           <TableSearch label="Search orders" placeholder="Order no., store, staff, product" value={query} onChange={(v) => reset(() => setQuery(v))} />

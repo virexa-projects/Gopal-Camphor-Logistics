@@ -5,6 +5,8 @@ import { LoginForm } from "@/components/auth/LoginForm";
 import { useAuthStatus, useCurrentUser } from "@/hooks/useAuth";
 import { useAuthStore } from "@/store/useAuthStore";
 
+import { AuthLayout } from "@/components/layout/auth-layout";
+
 export const Route = createFileRoute("/login")({
   validateSearch: (search: Record<string, unknown>): { redirect?: string } => {
     const redirect = typeof search["redirect"] === "string" ? search["redirect"] : undefined;
@@ -49,35 +51,19 @@ function LoginPage() {
   }, [isAuthenticated, user, search.redirect, navigate]);
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-secondary/30 px-4 py-8 sm:py-12">
-      <div className="w-full max-w-md">
-        {/* Brand Header */}
-        <div className="mb-6 flex flex-col items-center text-center">
-          <div className="grid size-12 place-items-center rounded-xl bg-primary text-base font-bold text-primary-foreground shadow-sm">
-            GK
-          </div>
-          <h1 className="mt-3 font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-            Gopal Karpooram Logistics
-          </h1>
+    <AuthLayout title="Gopal Karpooram Logistics">
+      {isStatusLoading ? (
+        <div className="py-12 text-center text-xs text-muted-foreground">
+          <div className="mx-auto mb-3 size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          Verifying system status...
         </div>
-
-        {/* Auth Card Container */}
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-7">
-          {/* Status Loading */}
-          {isStatusLoading ? (
-            <div className="py-12 text-center text-xs text-muted-foreground">
-              <div className="mx-auto mb-3 size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-              Verifying system status...
-            </div>
-          ) : isInitialSetup ? (
-            /* When NO admin exists in DB: Show Register directly */
-            <RegisterForm isFirstUser={true} />
-          ) : (
-            /* When admin already exists in DB: Register tab is HIDDEN; Show Login only */
-            <LoginForm redirectPath={search.redirect} />
-          )}
-        </div>
-      </div>
-    </main>
+      ) : isInitialSetup ? (
+        /* When NO admin exists in DB: Show Register directly */
+        <RegisterForm isFirstUser={true} />
+      ) : (
+        /* When admin already exists in DB: Register tab is HIDDEN; Show Login only */
+        <LoginForm redirectPath={search.redirect} />
+      )}
+    </AuthLayout>
   );
 }

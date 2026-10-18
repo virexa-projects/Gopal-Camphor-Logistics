@@ -30,6 +30,16 @@ export function AdminExpenses() {
   const COLS = "0.9fr 1fr 0.7fr minmax(0,1.4fr) 56px 0.7fr";
   return (
     <section aria-label="Expenses">
+      <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <p className="mb-2 text-xs font-semibold text-primary">FIELD OPERATIONS</p>
+          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Expenses</h1>
+          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+            Expenses logged by marketing staff. View receipts and audit records.
+          </p>
+        </div>
+      </div>
+
       <TableShell>
         <TableToolbar>
           <TableFilter label="Team member" value={person} onChange={(v) => reset(() => setPerson(v))}>

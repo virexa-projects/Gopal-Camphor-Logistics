@@ -1,25 +1,12 @@
 import { useMemo, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
 import {
-  ArrowLeft,
   Check,
-  FileSpreadsheet,
-  Eye,
-  EyeOff,
-  Package,
   Plus,
-  Save,
   Settings2,
-  Shield,
-  Store,
   TicketPercent,
-  UsersRound,
-  Wallet,
-  ClipboardList,
-  MapPin,
   Pencil,
 } from "lucide-react";
+import { Sidebar, Header, type AdminSection } from "@/components/layout";
 import { AdminExpenses } from "@/components/admin-expenses";
 import { AdminOrders } from "@/components/admin-orders";
 import { AdminStaff } from "@/components/admin-staff";
@@ -43,16 +30,10 @@ import {
   usePaged,
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { MasterRecordActions } from "@/components/master-record-actions";
-import { ProductEditor } from "@/components/product-editor";
 import { CouponEditor } from "@/components/coupon-editor";
 import { describeDiscount, describeRange, type Coupon } from "@/lib/coupons";
 import { ProductPricesPanel } from "@/components/product-prices-panel";
 import type { diffPriceRows } from "@/lib/price-rows";
-import { ProductPriceList } from "@/components/product-price-list";
-import { PhotoManager } from "@/components/photo-manager";
-import type { ProductPhotos } from "@/components/photo-manager";
 import {
   ALL_AGENCIES,
   ALL_DISTRICTS,
@@ -63,41 +44,9 @@ import {
   sampleStates,
   useWorkspaceData,
 } from "@/lib/workspace-data";
-import type { StaffMember } from "@/lib/workspace-data";
 
 const PRICE_COLS = "minmax(0,1.5fr) 0.9fr 0.9fr 1fr 0.8fr 40px";
 const OFFER_COLS = "minmax(0,1.3fr) 1.2fr 1fr 0.8fr 0.7fr";
-
-type AdminSection = "Products" | "Pricing" | "Offers" | "Stores" | "Team" | "Expenses" | "Orders";
-
-const adminGroups = [
-  {
-    label: "Catalog",
-    items: [
-      { label: "Products", icon: Package },
-      { label: "Pricing", icon: Settings2 },
-      { label: "Offers", icon: TicketPercent },
-    ],
-  },
-  {
-    label: "Field team",
-    items: [
-      { label: "Stores", icon: Store },
-      { label: "Team", icon: UsersRound },
-      { label: "Orders", icon: ClipboardList },
-      { label: "Expenses", icon: Wallet },
-    ],
-  },
-] as const;
-
-function AdminField({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block min-w-0 text-xs font-semibold text-muted-foreground">
-      <span className="mb-1.5 block">{label}</span>
-      {children}
-    </label>
-  );
-}
 
 interface AdminWorkspaceContentProps {
   user: { id?: string; phone: string; name?: string; role: string } | null;
@@ -226,83 +175,18 @@ export function AdminWorkspaceContent({ user, onSignOut }: AdminWorkspaceContent
   return (
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto grid min-h-screen max-w-[1660px] grid-cols-1 xl:grid-cols-[248px_minmax(0,1fr)]">
-        <aside className="border-b border-sidebar-border bg-sidebar px-4 py-5 xl:sticky xl:top-0 xl:flex xl:h-screen xl:flex-col xl:border-b-0 xl:border-r xl:px-3">
-          <Link to="/" className="flex items-center gap-3 rounded-lg px-2 py-1 transition-colors hover:bg-muted/60">
-            <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground">
-              <span className="font-display text-sm font-bold">GK</span>
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate font-display text-[14px] font-bold">Gopal Karpooram</span>
-              <span className="mt-0.5 block text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Admin setup</span>
-            </span>
-          </Link>
-
-          <nav aria-label="Admin sections" className="mt-8 flex flex-wrap gap-x-2 gap-y-4 xl:mt-9 xl:block">
-            {adminGroups.map((group) => (
-              <div key={group.label} className="xl:mb-7 xl:last:mb-0">
-                <p className="mb-2 hidden px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground/70 xl:block">{group.label}</p>
-                <div className="flex flex-wrap gap-2 xl:flex-col xl:gap-1">
-                  {group.items.map((item) => {
-                    const active = section === item.label;
-                    return (
-                      <button
-                        key={item.label}
-                        type="button"
-                        aria-current={active ? "page" : undefined}
-                        onClick={() => {
-                          setSection(item.label);
-                          setNotice("");
-                        }}
-                        className={`relative flex h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-sidebar-ring ${
-                          active ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                        }`}
-                      >
-                        {active && <span aria-hidden="true" className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />}
-                        <item.icon className="size-4 shrink-0" />
-                        <span>{item.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </nav>
-
-          <div className="mt-8 border-t border-sidebar-border pt-4 xl:mt-auto">
-            <Link to="/" className="flex h-10 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-              <ArrowLeft className="size-4 shrink-0" /> Back to order entry
-            </Link>
-            <div className="mt-3 hidden items-center justify-between rounded-lg bg-muted/60 px-3 py-2.5 xl:flex">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">GK</span>
-                <span className="min-w-0">
-                  <span className="block truncate text-[11px] font-semibold">{user?.name || "Admin"}</span>
-                  <span className="block truncate text-[10px] text-muted-foreground">{user?.phone}</span>
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={onSignOut}
-                className="text-[11px] font-medium text-muted-foreground hover:text-destructive"
-              >
-                Sign out
-              </button>
-            </div>
-          </div>
-        </aside>
+        <Sidebar
+          section={section}
+          onSelectSection={(s) => {
+            setSection(s);
+            setNotice("");
+          }}
+          user={user}
+          onSignOut={onSignOut}
+        />
 
         <div className="min-w-0">
-          <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur md:px-8">
-            <div className="flex min-w-0 items-center gap-3 text-sm">
-              <span className="hidden text-muted-foreground sm:inline">Admin setup</span>
-              <span className="hidden text-muted-foreground/50 sm:inline">/</span>
-              <span className="truncate font-semibold">{section}</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="hidden text-xs text-muted-foreground md:inline">Authenticated Admin</span>
-              <span className="grid size-8 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">GK</span>
-            </div>
-          </header>
+          <Header section={section} user={user} />
 
           <div className="mx-auto max-w-[1250px] px-4 pb-12 pt-7 md:px-8 md:pt-9">
             <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
