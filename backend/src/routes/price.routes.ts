@@ -17,12 +17,12 @@ import {
 
 const router = Router();
 
-// Strictly enforce authentication & Admin role for all pricing endpoints (Rule 8)
-router.use(authenticate, requireRole("admin"));
-
-// List & Filter options
+// Read operations: open pricing rules for field sales order desk (Rule 8 & Rule 10)
 router.get("/", getPrices);
 router.get("/filter-options", getPriceFilterOptions);
+
+// Price write/mutations: strictly admin only (Rule 8)
+router.use(authenticate, requireRole("admin"));
 
 // Batch save for product price changes
 router.post("/batch-save", validateBody(batchSavePricesSchema), batchSavePrices);

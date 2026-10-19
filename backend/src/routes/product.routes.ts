@@ -21,12 +21,13 @@ import {
 
 const router = Router();
 
-// Strictly enforce authentication & Admin role for catalog endpoints (Rule 8)
-router.use(authenticate, requireRole("admin"));
-
-// Category options & Product listing
+// Read operations: catalog listing and categories for field sales desk (Rule 8 & Rule 10)
 router.get("/", getProducts);
 router.get("/categories", getProductCategories);
+router.get("/:id", getProductById);
+
+// Strictly enforce authentication & Admin role for catalog mutations & uploads (Rule 8)
+router.use(authenticate, requireRole("admin"));
 
 // Single image upload converted to WebP
 router.post(
@@ -46,7 +47,6 @@ router.post(
 
 // Product CRUD & Actions
 router.post("/", validateBody(createProductSchema), createProduct);
-router.get("/:id", getProductById);
 router.put("/:id", validateBody(updateProductSchema), updateProduct);
 router.patch("/:id/toggle-active", toggleProductActive);
 router.delete("/:id", deleteProduct);

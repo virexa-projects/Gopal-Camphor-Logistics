@@ -1,0 +1,154 @@
+import React from "react";
+import { Minus, Plus, ShoppingCart, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ProductGallery } from "@/components/product-gallery";
+import { productPhotos } from "@/lib/product-photos";
+import { formatRupees, type Product, type RegionalPrice } from "@/lib/workspace-data";
+
+interface OrderProductDialogProps {
+  product: Product | null;
+  price: RegionalPrice | undefined;
+  quantity: number;
+  inCart: boolean;
+  onQuantityChange: (qty: number) => void;
+  onConfirm: () => void;
+  onClose: () => void;
+}
+
+/**
+ * Order Product Detail Modal (Rule 1 & Rule 3).
+ * Opens when a marketing user selects a product from the catalog in Step 2.
+ */
+export function OrderProductDialog({
+  product,
+  price,
+  quantity,
+  inCart,
+  onQuantityChange,
+  onConfirm,
+  onClose,
+}: OrderProductDialogProps) {
+  if (!product) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-sm"
+      role="presentation"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${product.name} details`}
+        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] w-full max-w-xl flex-col overflow-y-auto rounded-t-2xl border border-border bg-background pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl lg:inset-0 lg:m-auto lg:h-fit lg:max-h-[85vh] lg:max-w-3xl lg:flex-row lg:overflow-hidden lg:rounded-2xl lg:pb-0"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="relative lg:flex lg:w-[46%] lg:shrink-0 lg:flex-col lg:justify-center lg:border-r lg:border-border">
+          <ProductGallery key={product.id} images={productPhotos(product)} name={product.name} />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Close product details"
+            className="absolute right-3 top-3 size-9 rounded-full bg-background/90 backdrop-blur lg:hidden"
+            onClick={onClose}
+          >
+            <X className="size-4" />
+          </Button>
+          <span className="absolute left-3 top-3 rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground backdrop-blur lg:hidden">
+            {product.category}
+          </span>
+        </div>
+
+        <div className="relative px-5 pt-4 lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:justify-center lg:overflow-y-auto lg:px-8 lg:py-8">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Close product details"
+            className="absolute right-4 top-4 hidden size-9 rounded-full lg:inline-flex"
+            onClick={onClose}
+          >
+            <X className="size-4" />
+          </Button>
+          <span className="mb-3 hidden w-fit rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold text-muted-foreground lg:inline-block">
+            {product.category}
+          </span>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="font-display text-lg font-semibold leading-tight lg:text-2xl">{product.name}</h2>
+              <p className="mt-1 text-xs leading-5 text-muted-foreground">{product.description}</p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-lg font-bold tabular-nums lg:text-2xl">
+                {price ? formatRupees(price.amount) : "Price not set"}
+              </p>
+              <p className="text-[10px] text-muted-foreground">per unit</p>
+            </div>
+          </div>
+          {(price?.gstRate ?? 0) > 0 && (
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              + {price?.gstRate}% GST applies
+            </p>
+          )}
+
+          <div className="mt-4 border-t border-border pt-4">
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+              <p className="text-xs font-semibold">
+                Quantity <span className="font-normal text-muted-foreground">(units)</span>
+              </p>
+              <p className="text-[11px] text-muted-foreground">1 unit · {product.unit}</p>
+            </div>
+            <div className="mt-2.5 flex items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="size-11 shrink-0 rounded-full"
+                aria-label={`Remove one ${product.name}`}
+                onClick={() => onQuantityChange(Math.max(1, quantity - 1))}
+              >
+                <Minus className="size-4" />
+              </Button>
+              <Input
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                value={quantity}
+                aria-label={`${product.name} quantity`}
+                onChange={(event) =>
+                  onQuantityChange(Math.max(1, Number.parseInt(event.target.value, 10) || 1))
+                }
+                className="h-12 flex-1 rounded-md text-center text-lg font-bold tabular-nums"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="size-11 shrink-0 rounded-full"
+                aria-label={`Add one ${product.name}`}
+                onClick={() => onQuantityChange(quantity + 1)}
+              >
+                <Plus className="size-4" />
+              </Button>
+            </div>
+          </div>
+
+          <Button
+            className="mt-4 h-12 w-full justify-between text-sm font-semibold cursor-pointer"
+            onClick={onConfirm}
+            disabled={!price}
+          >
+            <span className="flex items-center gap-2">
+              <ShoppingCart className="size-4" />
+              {inCart ? "Update cart" : "Add to cart"}
+            </span>
+            <span className="tabular-nums">
+              {formatRupees((price?.amount ?? 0) * quantity)}
+            </span>
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

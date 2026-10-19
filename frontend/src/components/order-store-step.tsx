@@ -1,0 +1,216 @@
+import React from "react";
+import { ArrowRight, Building, Check, ChevronsUpDown, ClipboardList, MapPin, Store as StoreIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { VisitLocationPin } from "@/components/visit-location-pin";
+import { SearchableChoice } from "@/components/searchable-choice";
+import type { Store } from "@/lib/workspace-data";
+import type { AccurateLocation } from "@/lib/use-accurate-geolocation";
+
+interface OrderStoreStepProps {
+  // Cascading selections
+  state: string;
+  district: string;
+  city: string;
+  storeName: string;
+  storeId: string;
+  agency: string;
+  storeType?: ("retail" | "store") | undefined;
+
+  // Options
+  states: string[];
+  districts: string[];
+  cities: string[];
+  storeNames: string[];
+  storeOutlets: Store[];
+  agencies: string[];
+
+  // Change handlers
+  onStateChange: (state: string) => void;
+  onDistrictChange: (district: string) => void;
+  onCityChange: (city: string) => void;
+  onStoreNameChange: (storeName: string) => void;
+  onStoreIdChange: (storeId: string) => void;
+  onAgencyChange: (agency: string) => void;
+
+  // GPS Pinning
+  accurateLocation: AccurateLocation | null;
+  locating: boolean;
+  locationError: string | null;
+  onCaptureLocation: () => void;
+
+  // Navigation
+  detailsReady: boolean;
+  onContinue: () => void;
+}
+
+/**
+ * Step 1: Hierarchical Outlet Selection & GPS Verification (Rule 1, Rule 3, Rule 4, Rule 6).
+ * Follows strict geographical hierarchy: State -> District -> City -> Store -> Address -> Price List.
+ * Captures accurate GPS location without manual tampering.
+ */
+export function OrderStoreStep({
+  state,
+  district,
+  city,
+  storeName,
+  storeId,
+  agency,
+  storeType,
+  states,
+  districts,
+  cities,
+  storeNames,
+  storeOutlets,
+  agencies,
+  onStateChange,
+  onDistrictChange,
+  onCityChange,
+  onStoreNameChange,
+  onStoreIdChange,
+  onAgencyChange,
+  accurateLocation,
+  locating,
+  locationError,
+  onCaptureLocation,
+  detailsReady,
+  onContinue,
+}: OrderStoreStepProps) {
+  return (
+    <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6 lg:p-7">
+      <div className="mb-6">
+        <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
+          <StoreIcon className="size-4" /> Order Details · Step 1 of 3
+        </div>
+        <h1 className="font-display text-[23px] font-semibold leading-tight sm:text-[28px] lg:text-[32px]">
+          Select your outlet
+        </h1>
+        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+          Choose state, district, city, store, and capture live visit GPS coordinates.
+        </p>
+      </div>
+
+      <div className="min-w-0 space-y-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
+        {/* 1. STATE */}
+        <div className="min-w-0">
+          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <Building className="size-3.5 text-primary" /> STATE
+          </p>
+          <SearchableChoice
+            label="Select state"
+            value={state}
+            placeholder="Select a state"
+            options={states.map((value) => ({ value, label: value }))}
+            onChange={onStateChange}
+          />
+        </div>
+
+        {/* 2. DISTRICT */}
+        <div className="min-w-0">
+          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <MapPin className="size-3.5 text-primary" /> DISTRICT
+          </p>
+          <SearchableChoice
+            label="Select district"
+            value={district}
+            placeholder={state ? "Select a district" : "Select state first"}
+            disabled={!state || districts.length === 0}
+            options={districts.map((value) => ({ value, label: value }))}
+            onChange={onDistrictChange}
+          />
+        </div>
+
+        {/* 3. CITY */}
+        <div className="min-w-0">
+          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <MapPin className="size-3.5 text-primary" /> CITY
+          </p>
+          <SearchableChoice
+            label="Select city"
+            value={city}
+            placeholder={district ? "Select a city" : "Select district first"}
+            disabled={!district || cities.length === 0}
+            options={cities.map((value) => ({ value, label: value }))}
+            onChange={onCityChange}
+          />
+        </div>
+
+        {/* 4. STORE */}
+        <div className="min-w-0">
+          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <StoreIcon className="size-3.5 text-primary" /> STORE
+          </p>
+          <SearchableChoice
+            label="Select store"
+            value={storeName}
+            placeholder={city ? "Select a store" : "Select city first"}
+            disabled={!city || storeNames.length === 0}
+            options={storeNames.map((value) => ({ value, label: value }))}
+            onChange={onStoreNameChange}
+          />
+        </div>
+
+        {/* 5. STORE ADDRESS */}
+        <div className="min-w-0 lg:col-span-2">
+          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <MapPin className="size-3.5 text-primary" /> STORE ADDRESS / OUTLET
+          </p>
+          <SearchableChoice
+            label="Select store address"
+            value={storeId}
+            placeholder={storeName ? "Select an address" : "Select a store first"}
+            disabled={!storeName || storeOutlets.length === 0}
+            options={storeOutlets.map((outlet) => ({
+              value: outlet.id,
+              label: outlet.area || outlet.name,
+              detail: outlet.address,
+            }))}
+            onChange={onStoreIdChange}
+          />
+        </div>
+
+        {/* 6. PRICE LIST */}
+        <div className="min-w-0 lg:col-span-2">
+          <div className="mb-1.5 flex items-center justify-between gap-1.5 text-xs font-semibold text-muted-foreground">
+            <span className="flex items-center gap-1.5">
+              <ClipboardList className="size-3.5 text-primary" /> PRICE LIST (AGENCY)
+            </span>
+            {storeType && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                Auto-filled: {storeType.toLowerCase() === "retail" ? "Retail" : "Store"}
+              </span>
+            )}
+          </div>
+          <SearchableChoice
+            label="Select price list"
+            value={agency}
+            placeholder="Select a price list"
+            options={agencies.map((value) => ({ value, label: value }))}
+            onChange={onAgencyChange}
+          />
+        </div>
+
+        {/* 7. Dedicated High-Accuracy GPS Visit Location (Strictly No Manual Entry, Rule 1) */}
+        <div className="min-w-0 lg:col-span-2">
+          <VisitLocationPin
+            location={accurateLocation}
+            locating={locating}
+            error={locationError}
+            onCapture={onCaptureLocation}
+          />
+        </div>
+
+        {/* 8. Continue Button */}
+        <div className="pt-2 lg:col-span-2">
+          <Button
+            size="lg"
+            className="h-12 w-full gap-2 text-sm font-semibold cursor-pointer"
+            disabled={!detailsReady}
+            onClick={onContinue}
+          >
+            Continue to catalog <ArrowRight className="size-4" />
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}

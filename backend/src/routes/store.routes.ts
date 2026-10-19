@@ -13,17 +13,14 @@ import {
 
 const router = Router();
 
-// Strictly enforce authentication & Admin role for all store management endpoints (Rule 8)
-router.use(authenticate, requireRole("admin"));
-
-// List & Filter options
+// Read operations: open store directory and filter options for field sales desk (Rule 8 & Rule 10)
 router.get("/", getStores);
 router.get("/filter-options", getStoreFilterOptions);
-
-// Store CRUD operations
-router.post("/", validateBody(createStoreSchema), createStore);
 router.get("/:id", getStoreById);
-router.put("/:id", validateBody(updateStoreSchema), updateStore);
-router.delete("/:id", deleteStore);
+
+// Store write/mutations: strictly admin only (Rule 8)
+router.post("/", authenticate, requireRole("admin"), validateBody(createStoreSchema), createStore);
+router.put("/:id", authenticate, requireRole("admin"), validateBody(updateStoreSchema), updateStore);
+router.delete("/:id", authenticate, requireRole("admin"), deleteStore);
 
 export default router;

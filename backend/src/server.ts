@@ -10,6 +10,7 @@ import staffRoutes from "./routes/staff.routes.js";
 import storeRoutes from "./routes/store.routes.js";
 import productRoutes from "./routes/product.routes.js";
 import priceRoutes from "./routes/price.routes.js";
+import orderRoutes from "./routes/order.routes.js";
 
 dotenv.config();
 
@@ -64,6 +65,7 @@ app.use("/api/staff", staffRoutes);
 app.use("/api/stores", storeRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/prices", priceRoutes);
+app.use("/api/orders", orderRoutes);
 
 // 404 Route Handler
 app.use((_req: Request, res: Response) => {

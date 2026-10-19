@@ -23,11 +23,11 @@ export type Store = {
   name: string;
   state: string;
   /** Used for district-wise pricing. Older outlets may not have one yet. */
-  district?: string;
+  district?: string | undefined;
   city: string;
   area: string;
   address: string;
-  type?: "retail" | "store";
+  type?: ("retail" | "store") | undefined;
 };
 
 export type RegionalPrice = {
@@ -223,7 +223,7 @@ const WorkspaceContext =
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState(initialProducts);
-  const [stores, setStores] = useState(initialStores);
+  const [stores, setStores] = useState<Store[]>(initialStores);
   const [prices, setPrices] = useState(initialPrices);
   const [staff, setStaff] = useState(initialStaff);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
@@ -236,12 +236,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const saved = readWorkspace();
     if (saved) {
       setProducts(saved.products);
-      setStores(saved.stores);
+      setStores(saved.stores && saved.stores.length > 0 ? saved.stores : []);
       setPrices(saved.prices);
       setStaff(saved.staff.map(normalizeStaff));
       setCoupons(Array.isArray(saved.coupons) ? saved.coupons : []);
       setExpenses(Array.isArray(saved.expenses) ? saved.expenses : []);
       setOrders(Array.isArray(saved.orders) ? saved.orders : []);
+    } else {
+      setStores([]);
     }
     try {
       setCurrentStaffId(window.localStorage.getItem(SESSION_KEY));
@@ -249,6 +251,28 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setCurrentStaffId(null);
     }
     setHydrated(true);
+
+    // Live backend store sync via API (Rule 10)
+    fetch("/api/stores?limit=1000", { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json?.data && Array.isArray(json.data) && json.data.length > 0) {
+          const synced: Store[] = json.data.map((item: any) => ({
+            id: item.id || item._id,
+            name: item.name,
+            state: item.state,
+            district: item.district,
+            city: item.city,
+            area: item.area,
+            address: item.address || `${item.area}, ${item.city}`,
+            type: item.type,
+          }));
+          setStores(synced);
+        }
+      })
+      .catch(() => {
+        // Keep existing stores if offline or unauthenticated
+      });
   }, []);
 
   useEffect(() => {

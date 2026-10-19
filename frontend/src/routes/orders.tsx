@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Textarea } from "@/components/ui/textarea";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
+import { FieldBottomNav } from "@/components/field-bottom-nav";
 import { useRequireStaff } from "@/components/field-session";
 import { todayIso } from "@/lib/coupons";
 import { formatExpenseDate } from "@/lib/expenses";
@@ -125,7 +126,7 @@ function OrdersPage() {
           <span className="truncate text-xs text-muted-foreground">Signed in as <span className="font-semibold text-foreground">{me.name}</span></span>
         </header>
 
-        <div className="mx-auto max-w-3xl px-4 pb-12 pt-5 lg:max-w-5xl lg:px-6 lg:pt-8 xl:px-8">
+        <div className="mx-auto max-w-3xl px-4 pb-24 pt-5 lg:max-w-5xl lg:px-6 lg:pt-8 xl:px-8">
           <div className="mb-5 lg:mb-6 lg:border-b lg:border-border lg:pb-6">
             <p className="mb-1.5 text-[10px] font-semibold text-primary">FIELD SALES</p>
             <h1 className="font-display text-2xl font-semibold">Order history</h1>
@@ -223,6 +224,7 @@ function OrdersPage() {
       )}
 
       {openOrder && <OrderDetail key={openOrder.id} order={openOrder} canEdit={canEdit} onClose={() => setOpenId(null)} />}
+      <FieldBottomNav />
     </main>
   );
 }

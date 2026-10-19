@@ -12,12 +12,16 @@ export type Order = {
   area: string;
   city: string;
   agency: string;
-  visitLocation?: string;
+  visitLocation?: string | undefined;
+  latitude?: number | undefined;
+  longitude?: number | undefined;
+  accuracy?: number | undefined;
+  mapsUrl?: string | undefined;
   lines: OrderLine[];
-  couponCode?: string;
-  couponTitle?: string;
+  couponCode?: string | undefined;
+  couponTitle?: string | undefined;
   discount: number;
-  remark?: string;
+  remark?: string | undefined;
 };
 
 /** Next order number after the highest existing one, e.g. GK-0001. */
@@ -64,12 +68,17 @@ export function groupOrdersByDay(list: Order[]) {
 export function orderWhatsappText(o: Order) {
   const t = orderTotals(o);
   const r = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const gpsLine =
+    o.latitude && o.longitude
+      ? `📍 GPS Visit: ${o.latitude.toFixed(6)}°, ${o.longitude.toFixed(6)}°${o.accuracy ? ` (±${o.accuracy}m)` : ""}\n🗺️ Map: ${o.mapsUrl || `https://www.google.com/maps?q=${o.latitude},${o.longitude}`}`
+      : `Visit location: ${o.visitLocation || "Not captured"}`;
+
   return [
     `Gopal Karpooram · order ${o.number}`,
     `Store: ${o.storeName} · ${o.area}, ${o.city}`,
     `Agency: ${o.agency}`,
     `Taken by: ${o.staffName}`,
-    `Visit location: ${o.visitLocation || "Not captured"}`,
+    gpsLine,
     "",
     ...o.lines.map((l) => `${l.name} × ${l.quantity} — ${r(l.unitPrice * l.quantity)}`),
     "",
@@ -88,10 +97,33 @@ const csvCell = (v: string | number) => {
 
 /** One CSV row per product line; order details repeat so the file filters cleanly in Excel. */
 export function ordersToCsv(list: Order[]) {
-  const head = ["Order no", "Date", "Staff", "Store", "Address", "City", "Agency", "Product", "Unit", "Qty", "Unit price", "GST %", "Line amount", "Coupon", "Order discount", "Order GST", "Order total", "Remark"];
+  const head = ["Order no", "Date", "Staff", "Store", "Address", "City", "Agency", "Latitude", "Longitude", "Accuracy", "Maps URL", "Product", "Unit", "Qty", "Unit price", "GST %", "Line amount", "Coupon", "Order discount", "Order GST", "Order total", "Remark"];
   const rows = list.flatMap((o) => {
     const t = orderTotals(o);
-    return o.lines.map((l) => [o.number, o.date, o.staffName, o.storeName, o.area, o.city, o.agency, l.name, l.unit, l.quantity, l.unitPrice.toFixed(2), l.gstRate, (l.unitPrice * l.quantity).toFixed(2), o.couponCode ?? "", t.discount.toFixed(2), t.gst.toFixed(2), t.total.toFixed(2), o.remark ?? ""]);
+    return o.lines.map((l) => [
+      o.number,
+      o.date,
+      o.staffName,
+      o.storeName,
+      o.area,
+      o.city,
+      o.agency,
+      o.latitude ?? "",
+      o.longitude ?? "",
+      o.accuracy ? `±${o.accuracy}m` : "",
+      o.mapsUrl ?? "",
+      l.name,
+      l.unit,
+      l.quantity,
+      l.unitPrice.toFixed(2),
+      l.gstRate,
+      (l.unitPrice * l.quantity).toFixed(2),
+      o.couponCode ?? "",
+      t.discount.toFixed(2),
+      t.gst.toFixed(2),
+      t.total.toFixed(2),
+      o.remark ?? "",
+    ]);
   });
-  return [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
+  return [head, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
 }

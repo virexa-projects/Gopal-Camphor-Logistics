@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { Textarea } from "@/components/ui/textarea";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
+import { FieldBottomNav } from "@/components/field-bottom-nav";
 import { useRequireStaff } from "@/components/field-session";
 import { EXPENSE_TYPES, expenseTotal, filterExpenses, formatExpenseDate, groupExpensesByDay, validateExpense, type Expense, type ExpenseType } from "@/lib/expenses";
 import { todayIso } from "@/lib/coupons";
@@ -312,7 +313,7 @@ function ExpensesPage() {
           <p className="mt-6 text-center text-[11px] text-muted-foreground lg:text-left">Preview only — expenses are saved in this browser.</p>
         </div>
 
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden">
+        <div className="fixed inset-x-0 bottom-[58px] z-30 border-t border-border bg-background/95 p-3 backdrop-blur lg:hidden">
           <Button className="h-12 w-full gap-2 text-sm font-semibold" onClick={openNew}><Plus className="size-4" /> Add expense</Button>
         </div>
       </div>
@@ -353,6 +354,7 @@ function ExpensesPage() {
           </Dialog.Portal>
         </Dialog.Root>
       )}
+      <FieldBottomNav />
     </main>
   );
 }

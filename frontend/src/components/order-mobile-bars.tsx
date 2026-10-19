@@ -1,0 +1,82 @@
+import React from "react";
+import { ArrowRight, ShoppingCart, TicketPercent } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { formatRupees, type Store } from "@/lib/workspace-data";
+import type { Coupon } from "@/lib/coupons";
+
+interface OrderMobileBarsProps {
+  step: "details" | "products" | "send";
+  offers: Coupon[];
+  itemCount: number;
+  total: number;
+  hasItems: boolean;
+  selectedStore: Store | undefined;
+  onContinueToSend: () => void;
+  onSendWhatsapp: () => void;
+}
+
+/**
+ * Mobile Sticky Bottom Floating Action Bars for Step 2 and Step 3 (Rule 1 & Rule 3).
+ * Extracted to ensure all route files stay strictly below 600 lines (Rule 2).
+ */
+export function OrderMobileBars({
+  step,
+  offers,
+  itemCount,
+  total,
+  hasItems,
+  selectedStore,
+  onContinueToSend,
+  onSendWhatsapp,
+}: OrderMobileBarsProps) {
+  if (step === "details") return null;
+
+  return (
+    <>
+      {/* Mobile Sticky Bottom Floating Bar for Step 2 */}
+      {step === "products" && (
+        <div className="fixed inset-x-0 bottom-[58px] z-30 border-t border-border bg-background/95 p-3 backdrop-blur lg:hidden">
+          <div className="mx-auto max-w-3xl">
+            {offers.length > 0 && (
+              <p className="mb-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                <TicketPercent className="size-3.5" /> {offers.length} coupon(s) available
+              </p>
+            )}
+            {itemCount > 0 ? (
+              <Button
+                className="h-12 w-full justify-between text-sm font-semibold cursor-pointer"
+                onClick={onContinueToSend}
+              >
+                <span className="flex items-center gap-2">
+                  <ShoppingCart className="size-4" /> {itemCount} {itemCount === 1 ? "item" : "items"}
+                </span>
+                <span className="flex items-center gap-2">
+                  Review · {formatRupees(total)} <ArrowRight className="size-4" />
+                </span>
+              </Button>
+            ) : (
+              <p className="flex h-11 items-center justify-center gap-2 rounded-lg border border-dashed border-border text-xs text-muted-foreground">
+                Tap any product to add to cart
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Sticky Bottom Floating Bar for Step 3 */}
+      {step === "send" && (
+        <div className="fixed inset-x-0 bottom-[58px] z-30 border-t border-border bg-background/95 p-3 backdrop-blur lg:hidden">
+          <div className="mx-auto max-w-3xl">
+            <Button
+              className="h-12 w-full gap-2 text-sm font-semibold cursor-pointer"
+              disabled={!hasItems || !selectedStore}
+              onClick={onSendWhatsapp}
+            >
+              Send order in WhatsApp
+            </Button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

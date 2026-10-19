@@ -1,0 +1,144 @@
+import { Schema, model, Document } from "mongoose";
+
+export const ORDER_STATUSES = ["submitted", "processing", "completed", "cancelled"] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export interface IOrderLine {
+  productId: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  gstRate: number;
+  lineTotal: number;
+}
+
+export interface IOrder extends Document {
+  orderNumber: string;
+  staffId: string;
+  staffName: string;
+  date: string;
+  storeId: string;
+  storeName: string;
+  state: string;
+  district: string;
+  city: string;
+  area: string;
+  agency: string;
+  lines: IOrderLine[];
+  subtotal: number;
+  discount: number;
+  gst: number;
+  total: number;
+  couponCode?: string | undefined;
+  couponTitle?: string | undefined;
+  remark?: string | undefined;
+  status: OrderStatus;
+  // High accuracy GPS Proof of Visit
+  visitLocation?: string | undefined;
+  latitude?: number | undefined;
+  longitude?: number | undefined;
+  accuracy?: number | undefined;
+  mapsUrl?: string | undefined;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const orderLineSchema = new Schema<IOrderLine>(
+  {
+    productId: { type: String, required: true, trim: true },
+    name: { type: String, required: true, trim: true },
+    unit: { type: String, required: true, default: "pack" },
+    quantity: { type: Number, required: true, min: 1 },
+    unitPrice: { type: Number, required: true, min: 0 },
+    gstRate: { type: Number, required: true, min: 0, default: 0 },
+    lineTotal: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+);
+
+const orderSchema = new Schema<IOrder>(
+  {
+    orderNumber: {
+      type: String,
+      required: [true, "Order number is required"],
+      unique: true,
+      trim: true,
+      index: true, // Direct index for O(1) order lookup
+    },
+    staffId: {
+      type: String,
+      required: [true, "Staff ID is required"],
+      trim: true,
+      index: true, // Fast filter by marketing person
+    },
+    staffName: {
+      type: String,
+      required: [true, "Staff name is required"],
+      trim: true,
+    },
+    date: {
+      type: String,
+      required: [true, "Order date is required"],
+      trim: true,
+      index: true,
+    },
+    storeId: {
+      type: String,
+      required: [true, "Store ID is required"],
+      trim: true,
+      index: true,
+    },
+    storeName: {
+      type: String,
+      required: [true, "Store name is required"],
+      trim: true,
+      index: true,
+    },
+    state: { type: String, trim: true, default: "" },
+    district: { type: String, trim: true, default: "" },
+    city: { type: String, trim: true, default: "", index: true },
+    area: { type: String, trim: true, default: "" },
+    agency: { type: String, trim: true, default: "All agencies", index: true },
+    lines: {
+      type: [orderLineSchema],
+      required: [true, "At least one product line is required"],
+      validate: [(v: IOrderLine[]) => v.length > 0, "Order must contain at least one product"],
+    },
+    subtotal: { type: Number, required: true, min: 0, default: 0 },
+    discount: { type: Number, required: true, min: 0, default: 0 },
+    gst: { type: Number, required: true, min: 0, default: 0 },
+    total: { type: Number, required: true, min: 0, default: 0 },
+    couponCode: { type: String, trim: true },
+    couponTitle: { type: String, trim: true },
+    remark: { type: String, trim: true, default: "" },
+    status: {
+      type: String,
+      enum: {
+        values: ORDER_STATUSES,
+        message: "{VALUE} is not a valid order status",
+      },
+      default: "submitted",
+      index: true,
+    },
+    // GPS Visit Coordinates
+    visitLocation: { type: String, trim: true, default: "" },
+    latitude: { type: Number },
+    longitude: { type: Number },
+    accuracy: { type: Number },
+    mapsUrl: { type: String, trim: true },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+  }
+);
+
+// High-performance compound indexes for 1M+ Records Scalability (Rule 10)
+orderSchema.index({ staffId: 1, createdAt: -1 });
+orderSchema.index({ storeId: 1, createdAt: -1 });
+orderSchema.index({ status: 1, createdAt: -1 });
+orderSchema.index({ date: -1, createdAt: -1 });
+orderSchema.index({ city: 1, createdAt: -1 });
+
+export const Order = model<IOrder>("Order", orderSchema);
