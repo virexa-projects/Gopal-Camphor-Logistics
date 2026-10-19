@@ -30,7 +30,7 @@ export function LoginForm({ onSuccess, redirectPath }: LoginFormProps) {
       try {
         const result = await loginMutation.mutateAsync({
           phone: values.phone.trim(),
-          password: values.password,
+          password: values.password.trim(),
         });
 
         toast.success(result.message || "Logged in successfully!");

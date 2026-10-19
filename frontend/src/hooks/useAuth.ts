@@ -44,11 +44,11 @@ export function useCurrentUser() {
   useEffect(() => {
     if (query.isSuccess && query.data?.user) {
       setUser(query.data.user);
-    } else if (query.isError) {
+    } else if (query.isError && !query.isFetching) {
       setUser(null);
     }
     setIsLoading(query.isLoading);
-  }, [query.data, query.isSuccess, query.isError, query.isLoading, setUser, setIsLoading]);
+  }, [query.data, query.isSuccess, query.isError, query.isFetching, query.isLoading, setUser, setIsLoading]);
 
   return query;
 }
@@ -65,10 +65,9 @@ export function useRegisterMutation() {
     onSuccess: (data) => {
       if (data.user) {
         setUser(data.user);
+        queryClient.setQueryData(AUTH_KEYS.me, { success: true, user: data.user });
       }
-      // Invalidate status and user queries
       queryClient.invalidateQueries({ queryKey: AUTH_KEYS.status });
-      queryClient.invalidateQueries({ queryKey: AUTH_KEYS.me });
     },
   });
 }
@@ -85,8 +84,9 @@ export function useLoginMutation() {
     onSuccess: (data) => {
       if (data.user) {
         setUser(data.user);
+        // Immediately sync TanStack Query cache with the logged in user so other routes don't read stale error state
+        queryClient.setQueryData(AUTH_KEYS.me, { success: true, user: data.user });
       }
-      queryClient.invalidateQueries({ queryKey: AUTH_KEYS.me });
     },
   });
 }
@@ -100,10 +100,10 @@ export function useLogoutMutation() {
 
   return useMutation({
     mutationFn: logoutUser,
-    onSuccess: () => {
+    onSettled: () => {
       clearUser();
       queryClient.setQueryData(AUTH_KEYS.me, null);
-      queryClient.invalidateQueries({ queryKey: AUTH_KEYS.me });
+      queryClient.removeQueries({ queryKey: AUTH_KEYS.me });
     },
   });
 }

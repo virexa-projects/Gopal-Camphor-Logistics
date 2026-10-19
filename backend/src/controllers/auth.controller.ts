@@ -148,7 +148,11 @@ export async function login(req: Request<{}, {}, LoginInput>, res: Response): Pr
       return;
     }
 
-    const isMatch = await bcrypt.compare(password, user.password);
+    let isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch && typeof password === "string" && password.trim() !== password) {
+      isMatch = await bcrypt.compare(password.trim(), user.password);
+    }
+
     if (!isMatch) {
       res.status(401).json({
         success: false,

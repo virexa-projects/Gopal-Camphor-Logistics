@@ -33,51 +33,6 @@ async function generateNextProductCode(): Promise<string> {
   return `PRD-${candidateSeq}`;
 }
 
-/**
- * Initial sample products seeded when MongoDB collection is empty.
- */
-const DEFAULT_PRODUCTS = [
-  {
-    name: "Camphor tablets",
-    code: "PRD-1001",
-    description: "Pure camphor · devotional use",
-    category: "Camphor",
-    unit: "1 jar",
-    image: "/src/assets/camphor.webp",
-    images: [],
-    active: true,
-  },
-  {
-    name: "Incense sticks",
-    code: "PRD-1002",
-    description: "Daily pooja · assorted fragrance",
-    category: "Incense",
-    unit: "1 box",
-    image: "/src/assets/incense.webp",
-    images: [],
-    active: true,
-  },
-  {
-    name: "Pooja oil",
-    code: "PRD-1003",
-    description: "Traditional lamp oil",
-    category: "Pooja essentials",
-    unit: "500 ml",
-    image: "/src/assets/oil.webp",
-    images: [],
-    active: true,
-  },
-  {
-    name: "Cotton wicks",
-    code: "PRD-1004",
-    description: "Hand-rolled cotton · daily use",
-    category: "Pooja essentials",
-    unit: "1 pack",
-    image: "/src/assets/cotton.webp",
-    images: [],
-    active: true,
-  },
-];
 
 /**
  * GET /api/products
@@ -127,12 +82,6 @@ export async function getProducts(req: Request, res: Response) {
       Product.countDocuments(query),
     ]);
 
-    // Seed defaults if MongoDB has 0 items and no filters are applied
-    if (total === 0 && !search && !category && !status) {
-      const seeded = await Product.insertMany(DEFAULT_PRODUCTS);
-      products = seeded.map((p) => p.toObject() as any);
-      total = seeded.length;
-    }
 
     const formatted = products.map((p: any) => ({
       id: p._id.toString(),
@@ -319,35 +268,9 @@ export async function updateProduct(req: Request, res: Response) {
     }
 
     if (!product) {
-      // Legacy demo product not yet persisted to DB — create it now!
-      const code = await generateNextProductCode();
-      const created = await Product.create({
-        name: body.name?.trim() || "Product",
-        code,
-        description: body.description?.trim() || "",
-        category: body.category?.trim() || "General",
-        unit: body.unit?.trim() || "1 unit",
-        image: body.image?.trim() || "/src/assets/camphor.webp",
-        images: body.images || [],
-        active: body.active !== undefined ? body.active : true,
-      });
-
-      return res.json({
-        success: true,
-        message: `Product ${created.name} (${created.code}) saved successfully`,
-        data: {
-          id: created._id.toString(),
-          name: created.name,
-          code: created.code,
-          description: created.description,
-          category: created.category,
-          unit: created.unit,
-          image: created.image,
-          images: created.images,
-          active: created.active,
-          createdAt: created.createdAt,
-          updatedAt: created.updatedAt,
-        },
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
       });
     }
 

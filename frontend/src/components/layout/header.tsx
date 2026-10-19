@@ -1,10 +1,12 @@
 import * as React from "react";
 import { useRouterState } from "@tanstack/react-router";
+import { LogOut } from "lucide-react";
 
 interface HeaderProps {
   section?: string;
   roleLabel?: string;
   user?: { name?: string; role?: string } | null;
+  onSignOut?: () => void;
   rightSlot?: React.ReactNode;
 }
 
@@ -16,6 +18,7 @@ export function Header({
   section,
   roleLabel = "Authenticated Admin",
   user,
+  onSignOut,
   rightSlot,
 }: HeaderProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -41,7 +44,7 @@ export function Header({
       </div>
 
       {/* Right User / Action Badges */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 sm:gap-3">
         {rightSlot}
         <span className="hidden text-xs font-medium text-muted-foreground md:inline">
           {roleLabel}
@@ -49,6 +52,18 @@ export function Header({
         <span className="grid size-8 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">
           {user?.name ? user.name.slice(0, 2).toUpperCase() : "GK"}
         </span>
+        {onSignOut && (
+          <button
+            type="button"
+            onClick={onSignOut}
+            title="Sign out"
+            aria-label="Sign out"
+            className="flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
+          >
+            <LogOut className="size-3.5" />
+            <span className="hidden sm:inline">Sign out</span>
+          </button>
+        )}
       </div>
     </header>
   );

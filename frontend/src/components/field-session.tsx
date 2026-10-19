@@ -3,7 +3,8 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ClipboardList, LogOut, Wallet } from "lucide-react";
 import { useWorkspaceData, type StaffMember } from "@/lib/workspace-data";
 import { useAuthStore } from "@/store/useAuthStore";
-import { useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
+import { useQueryClient } from "@tanstack/react-query";
+import { AUTH_KEYS, useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
 
 /** Returns the signed-in staff member, supporting both real backend auth and workspace sessions. */
 export function useRequireStaff(): StaffMember | null {
@@ -38,14 +39,30 @@ export function useRequireStaff(): StaffMember | null {
 export function useSignOut() {
   const { signOut } = useWorkspaceData();
   const logoutMutation = useLogoutMutation();
+  const clearUser = useAuthStore((s) => s.clearUser);
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
-  return () => {
+
+  return async () => {
+    // 1. Immediately clear workspace staff session
     signOut();
-    logoutMutation.mutate(undefined, {
-      onSettled: () => {
-        navigate({ to: "/login", replace: true });
-      },
-    });
+    // 2. Clear client-side Zustand auth state
+    clearUser();
+    // 3. Reset TanStack Query cache for me query so login page doesn't auto-redirect back
+    queryClient.setQueryData(AUTH_KEYS.me, null);
+    queryClient.removeQueries({ queryKey: AUTH_KEYS.me });
+
+    // 4. Request backend to clear HTTP-only cookie
+    try {
+      await logoutMutation.mutateAsync();
+    } catch {
+      // Backend may be offline or already unauthenticated, continue cleanly
+    } finally {
+      clearUser();
+      queryClient.setQueryData(AUTH_KEYS.me, null);
+      queryClient.removeQueries({ queryKey: AUTH_KEYS.me });
+      window.location.href = "/login";
+    }
   };
 }
 

@@ -30,7 +30,7 @@ interface OrderStoreStepProps {
   onCityChange: (city: string) => void;
   onStoreNameChange: (storeName: string) => void;
   onStoreIdChange: (storeId: string) => void;
-  onAgencyChange: (agency: string) => void;
+  onAgencyChange?: (agency: string) => void;
 
   // GPS Pinning
   accurateLocation: AccurateLocation | null;
@@ -170,23 +170,19 @@ export function OrderStoreStep({
 
         {/* 6. PRICE LIST */}
         <div className="min-w-0 lg:col-span-2">
-          <div className="mb-1.5 flex items-center justify-between gap-1.5 text-xs font-semibold text-muted-foreground">
-            <span className="flex items-center gap-1.5">
-              <ClipboardList className="size-3.5 text-primary" /> PRICE LIST (AGENCY)
+          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <ClipboardList className="size-3.5 text-primary" /> PRICE LIST (AGENCY)
+          </p>
+          <div className="flex h-12 w-full items-center justify-between rounded-md border border-input bg-muted/40 px-3 py-3 text-sm font-medium text-foreground select-none">
+            <span className={agency ? "text-foreground font-semibold" : "text-muted-foreground"}>
+              {agency || (storeId ? "Standard Price List" : "Auto-assigned after outlet selection")}
             </span>
-            {storeType && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                Auto-filled: {storeType.toLowerCase() === "retail" ? "Retail" : "Store"}
+            {agency && (
+              <span className="inline-flex items-center rounded-md bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
+                {agency}
               </span>
             )}
           </div>
-          <SearchableChoice
-            label="Select price list"
-            value={agency}
-            placeholder="Select a price list"
-            options={agencies.map((value) => ({ value, label: value }))}
-            onChange={onAgencyChange}
-          />
         </div>
 
         {/* 7. Dedicated High-Accuracy GPS Visit Location (Strictly No Manual Entry, Rule 1) */}
@@ -199,7 +195,7 @@ export function OrderStoreStep({
           />
         </div>
 
-        {/* 8. Continue Button */}
+        {/* 8. Continue Button (Requires both store selection and GPS pin) */}
         <div className="pt-2 lg:col-span-2">
           <Button
             size="lg"
@@ -209,6 +205,15 @@ export function OrderStoreStep({
           >
             Continue to catalog <ArrowRight className="size-4" />
           </Button>
+          {!detailsReady && (
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              {!storeId
+                ? "Please select store outlet first."
+                : !accurateLocation?.latitude
+                ? "Please tap \"Pin GPS Location\" above to enable catalog."
+                : "Please complete outlet selection."}
+            </p>
+          )}
         </div>
       </div>
     </section>

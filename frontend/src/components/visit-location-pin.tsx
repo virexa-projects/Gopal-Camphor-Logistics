@@ -35,27 +35,48 @@ export function VisitLocationPin({
 
   return (
     <div
-      className={`rounded-xl border border-border bg-card p-4 transition-all shadow-xs ${className}`}
+      className={`rounded-2xl border transition-all ${
+        hasCoordinates
+          ? "border-emerald-500/30 bg-emerald-500/[0.03] dark:bg-emerald-500/[0.05]"
+          : "border-border bg-card"
+      } p-3.5 sm:p-4 shadow-xs ${className}`}
     >
-      {/* Header Info Block - Full width to prevent mobile text squishing */}
+      {/* Mobile-first Header Info Block */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0 flex-1">
-          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary mt-0.5">
-            <Navigation className="size-4" />
+          <span
+            className={`grid size-9 shrink-0 place-items-center rounded-xl transition-colors ${
+              hasCoordinates
+                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                : "bg-primary/10 text-primary"
+            }`}
+          >
+            {hasCoordinates ? (
+              <CheckCircle2 className="size-4.5" />
+            ) : (
+              <Navigation className={`size-4.5 ${locating ? "animate-spin" : ""}`} />
+            )}
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">
-                Store Visit GPS Location
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">
+                STORE VISIT GPS LOCATION
               </h4>
-              {hasCoordinates && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  <CheckCircle2 className="size-3" /> Pinned
+              {hasCoordinates ? (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                  <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Verified
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                  Required
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
-              Accurate satellite coordinates proving physical shop visit
+            <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground truncate">
+              {hasCoordinates
+                ? location?.address || "Accurate coordinates pinned"
+                : "Accurate satellite coordinates proving physical shop visit"}
             </p>
           </div>
         </div>
@@ -68,7 +89,7 @@ export function VisitLocationPin({
             size="sm"
             onClick={onCapture}
             disabled={locating}
-            className="hidden sm:inline-flex h-8 gap-1.5 text-xs font-semibold cursor-pointer shrink-0"
+            className="hidden sm:inline-flex h-8 gap-1.5 text-xs font-semibold cursor-pointer shrink-0 rounded-lg"
           >
             {locating ? (
               <>
@@ -87,10 +108,10 @@ export function VisitLocationPin({
 
       {/* Captured Location Display Card */}
       {hasCoordinates && location && (
-        <div className="mt-3.5 rounded-lg border border-border/80 bg-muted/40 p-3 space-y-2">
+        <div className="mt-3 rounded-xl border border-border/70 bg-background/80 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-1.5 font-mono font-semibold text-foreground">
-              <MapPin className="size-3.5 text-primary shrink-0" />
+              <MapPin className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
               <span>
                 {location.latitude.toFixed(6)}°, {location.longitude.toFixed(6)}°
               </span>
@@ -98,8 +119,8 @@ export function VisitLocationPin({
 
             <div className="flex items-center gap-2">
               {location.accuracy > 0 && (
-                <span className="rounded-md border border-border bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                  Accuracy: ±{location.accuracy}m
+                <span className="rounded-md border border-border/80 bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  ±{location.accuracy}m accuracy
                 </span>
               )}
 
@@ -117,47 +138,37 @@ export function VisitLocationPin({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs text-foreground/90 font-medium">
-            <div className="min-w-0 truncate">
-              <span className="font-normal text-muted-foreground">Locality: </span>
-              {location.address || "Live coordinates recorded"}
-            </div>
-
-            {/* Mobile-only compact update button */}
-            <Button
+          <div className="flex items-center justify-between pt-1 border-t border-border/40 sm:hidden text-xs">
+            <span className="text-[11px] text-muted-foreground truncate max-w-[190px]">
+              {location.address || "Verified shop coordinates"}
+            </span>
+            <button
               type="button"
-              variant="ghost"
-              size="sm"
               onClick={onCapture}
               disabled={locating}
-              className="sm:hidden h-7 gap-1 px-2 text-[11px] text-primary hover:bg-primary/10 cursor-pointer ml-auto"
+              className="text-[11px] font-semibold text-primary hover:underline cursor-pointer shrink-0"
             >
-              {locating ? (
-                <RotateCw className="size-3 animate-spin" />
-              ) : (
-                <Crosshair className="size-3" />
-              )}
-              <span>{locating ? "Acquiring..." : "Update GPS"}</span>
-            </Button>
+              {locating ? "Acquiring..." : "Update GPS"}
+            </button>
           </div>
         </div>
       )}
 
-      {/* Action Button When NOT Yet Pinned (Full-width clean mobile layout) */}
+      {/* Action Button When NOT Yet Pinned (Mobile-First Touch Target) */}
       {!hasCoordinates && (
-        <div className="mt-3.5 space-y-2">
+        <div className="mt-3 space-y-1.5">
           <Button
             type="button"
             variant="default"
-            size="default"
+            size="lg"
             onClick={onCapture}
             disabled={locating}
-            className="h-10 w-full gap-2 text-xs font-semibold cursor-pointer shadow-xs"
+            className="h-11 sm:h-12 w-full gap-2 text-sm font-semibold cursor-pointer rounded-xl shadow-xs active:scale-[0.99] transition-transform"
           >
             {locating ? (
               <>
                 <RotateCw className="size-4 animate-spin" />
-                <span>Acquiring high-accuracy GPS coordinates...</span>
+                <span>Acquiring high-accuracy GPS...</span>
               </>
             ) : (
               <>
@@ -169,7 +180,7 @@ export function VisitLocationPin({
 
           {!locating && !error && (
             <p className="text-center text-[11px] text-muted-foreground">
-              Tap when at the store before proceeding to catalog.
+              Tap when at the store to unlock the product catalog.
             </p>
           )}
         </div>
@@ -177,10 +188,10 @@ export function VisitLocationPin({
 
       {/* Error / Warning Notice */}
       {error && !locating && (
-        <div className="mt-3 flex items-start justify-between gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">
+        <div className="mt-3 flex items-start justify-between gap-2 rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive">
           <div className="flex items-start gap-2">
             <AlertCircle className="size-4 shrink-0 mt-0.5" />
-            <p>{error}</p>
+            <p className="leading-tight">{error}</p>
           </div>
           <Button
             type="button"

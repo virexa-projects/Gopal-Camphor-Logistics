@@ -128,57 +128,30 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     if (filterOptionsQuery.data?.states?.length) return filterOptionsQuery.data.states;
     return statesFromStores(stores);
   }, [filterOptionsQuery.data?.states, stores]);
-  const [state, setState] = useState(() => states[0] || "Tamil Nadu");
+  const [state, setState] = useState("");
 
-  useEffect(() => {
-    if ((!state || !states.includes(state)) && states.length > 0) {
-      setState(states[0] || "Tamil Nadu");
-    }
-  }, [states, state]);
+  const districts = useMemo(() => (state ? districtsForState(stores, state) : []), [stores, state]);
+  const [district, setDistrict] = useState("");
 
-  const districts = useMemo(() => districtsForState(stores, state), [stores, state]);
-  const [district, setDistrict] = useState(() => districts[0] || "Coimbatore");
-
-  useEffect(() => {
-    if (districts.length > 0 && !districts.includes(district)) {
-      setDistrict(districts[0] || "");
-    }
-  }, [districts, district]);
-
-  const cities = useMemo(() => citiesForDistrict(stores, state, district), [stores, state, district]);
-  const [city, setCity] = useState(() => cities[0] || "Coimbatore");
-
-  useEffect(() => {
-    if (cities.length > 0 && !cities.includes(city)) {
-      setCity(cities[0] || "");
-    }
-  }, [cities, city]);
+  const cities = useMemo(() => (state && district ? citiesForDistrict(stores, state, district) : []), [stores, state, district]);
+  const [city, setCity] = useState("");
 
   const storeNames = useMemo(
-    () => storeNamesForHierarchy(stores, state, district, city),
+    () => (state && district && city ? storeNamesForHierarchy(stores, state, district, city) : []),
     [stores, state, district, city],
   );
-  const [storeName, setStoreName] = useState(() => storeNames[0] || "");
-
-  useEffect(() => {
-    if (storeNames.length > 0 && !storeNames.includes(storeName)) {
-      setStoreName(storeNames[0] || "");
-    }
-  }, [storeNames, storeName]);
+  const [storeName, setStoreName] = useState("");
 
   const storeOutlets = useMemo(
-    () => outletsForHierarchy(stores, state, district, city, storeName),
+    () => (state && district && city && storeName ? outletsForHierarchy(stores, state, district, city, storeName) : []),
     [stores, state, district, city, storeName],
   );
-  const [storeId, setStoreId] = useState(() => storeOutlets[0]?.id || "");
+  const [storeId, setStoreId] = useState("");
 
-  useEffect(() => {
-    if (storeOutlets.length > 0 && (!storeId || !storeOutlets.some((o) => o.id === storeId))) {
-      setStoreId(storeOutlets[0]?.id || "");
-    }
-  }, [storeOutlets, storeId]);
-
-  const selectedStore = stores.find((store) => store.id === storeId) || storeOutlets.find((store) => store.id === storeId);
+  const selectedStore = useMemo(() => {
+    if (!storeId) return undefined;
+    return stores.find((store) => store.id === storeId) || storeOutlets.find((store) => store.id === storeId);
+  }, [storeId, stores, storeOutlets]);
 
   // Agency options including "Retail", "Store", "All agencies" and custom price agencies
   const agencies = useMemo(() => {
@@ -192,19 +165,16 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     return Array.from(list);
   }, [prices]);
 
-  const [agency, setAgency] = useState(() =>
-    selectedStore?.type?.toLowerCase() === "store" ? "Store" : "Retail"
-  );
+  const [agency, setAgency] = useState("");
 
-  // Auto-fill Price List (Agency) based on store type (retail / store) (Rule 1 & Rule 9)
+  // Read-only auto-assignment of Price List (Agency) strictly driven by outlet type
   useEffect(() => {
-    if (!selectedStore?.type) return;
-    const typeLower = selectedStore.type.toLowerCase();
-    if (typeLower === "retail") {
-      setAgency("Retail");
-    } else if (typeLower === "store") {
-      setAgency("Store");
+    if (!selectedStore?.type) {
+      setAgency("");
+      return;
     }
+    const typeLower = selectedStore.type.toLowerCase();
+    setAgency(typeLower === "store" ? "Store" : "Retail");
   }, [selectedStore?.id, selectedStore?.type]);
 
   const navigate = Route.useNavigate();
@@ -401,7 +371,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     setShareNote("Saved to your order history. WhatsApp opened with the details for you to send.");
   }
 
-  const detailsReady = Boolean(selectedStore) && (agencies.length === 0 || agencies.includes(agency));
+  const hasPinnedLocation = Boolean(accurateLocation?.latitude && accurateLocation?.longitude);
+  const detailsReady = Boolean(selectedStore) && hasPinnedLocation && (agencies.length === 0 || agencies.includes(agency));
 
   return (
     <main className="min-h-screen bg-background text-foreground pb-24">
@@ -432,44 +403,36 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 agencies={agencies}
                 onStateChange={(nextState) => {
                   setState(nextState);
-                  const d = districtsForState(stores, nextState)[0] || "";
-                  setDistrict(d);
-                  const c = citiesForDistrict(stores, nextState, d)[0] || "";
-                  setCity(c);
-                  const s = storeNamesForHierarchy(stores, nextState, d, c)[0] || "";
-                  setStoreName(s);
-                  const o = outletsForHierarchy(stores, nextState, d, c, s)[0];
-                  setStoreId(o?.id || "");
-                  if (o?.type) setAgency(o.type.toLowerCase() === "retail" ? "Retail" : "Store");
+                  setDistrict("");
+                  setCity("");
+                  setStoreName("");
+                  setStoreId("");
+                  setAgency("");
                 }}
                 onDistrictChange={(nextDist) => {
                   setDistrict(nextDist);
-                  const c = citiesForDistrict(stores, state, nextDist)[0] || "";
-                  setCity(c);
-                  const s = storeNamesForHierarchy(stores, state, nextDist, c)[0] || "";
-                  setStoreName(s);
-                  const o = outletsForHierarchy(stores, state, nextDist, c, s)[0];
-                  setStoreId(o?.id || "");
-                  if (o?.type) setAgency(o.type.toLowerCase() === "retail" ? "Retail" : "Store");
+                  setCity("");
+                  setStoreName("");
+                  setStoreId("");
+                  setAgency("");
                 }}
                 onCityChange={(nextCity) => {
                   setCity(nextCity);
-                  const s = storeNamesForHierarchy(stores, state, district, nextCity)[0] || "";
-                  setStoreName(s);
-                  const o = outletsForHierarchy(stores, state, district, nextCity, s)[0];
-                  setStoreId(o?.id || "");
-                  if (o?.type) setAgency(o.type.toLowerCase() === "retail" ? "Retail" : "Store");
+                  setStoreName("");
+                  setStoreId("");
+                  setAgency("");
                 }}
                 onStoreNameChange={(nextStore) => {
                   setStoreName(nextStore);
-                  const o = outletsForHierarchy(stores, state, district, city, nextStore)[0];
-                  setStoreId(o?.id || "");
-                  if (o?.type) setAgency(o.type.toLowerCase() === "retail" ? "Retail" : "Store");
+                  setStoreId("");
+                  setAgency("");
                 }}
                 onStoreIdChange={(nextId) => {
                   setStoreId(nextId);
                   const matched = stores.find((s) => s.id === nextId) || storeOutlets.find((s) => s.id === nextId);
-                  if (matched?.type) setAgency(matched.type.toLowerCase() === "retail" ? "Retail" : "Store");
+                  if (matched?.type) {
+                    setAgency(matched.type.toLowerCase() === "store" ? "Store" : "Retail");
+                  }
                 }}
                 onAgencyChange={setAgency}
                 accurateLocation={accurateLocation}

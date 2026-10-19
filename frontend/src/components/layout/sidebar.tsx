@@ -126,7 +126,7 @@ export function Sidebar({ section, onSelectSection, user, onSignOut }: SidebarPr
           <ArrowLeft className="size-4 shrink-0" /> Back to order entry
         </Link>
 
-        <div className="mt-3 hidden items-center justify-between rounded-lg bg-muted/60 px-3 py-2.5 xl:flex">
+        <div className="mt-3 flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
               GK
@@ -139,7 +139,7 @@ export function Sidebar({ section, onSelectSection, user, onSignOut }: SidebarPr
           <button
             type="button"
             onClick={onSignOut}
-            className="text-[11px] font-medium text-muted-foreground hover:text-destructive transition-colors"
+            className="text-[11px] font-medium text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
           >
             Sign out
           </button>

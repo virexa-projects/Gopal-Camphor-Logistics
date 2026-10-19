@@ -67,69 +67,62 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
     setError(null);
 
     if (typeof window === "undefined" || !navigator.geolocation) {
-      const err = "GPS hardware not available in this browser. Please enter location manually.";
-      setError(err);
+      alert("Geolocation is not supported");
+      setError("Geolocation is not supported");
       return null;
     }
 
     setLocating(true);
 
     return new Promise<AccurateLocation | null>((resolve) => {
-      // High-accuracy GPS request: forces GPS satellite hardware fix on smartphones
-      const gpsOptions: PositionOptions = {
-        enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 0, // No cached positions, must be live
-      };
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const { latitude, longitude, accuracy } = position.coords;
 
-      const handleSuccess = async (pos: GeolocationPosition) => {
-        const { latitude, longitude, accuracy } = pos.coords;
-        const mapsUrl = `https://www.google.com/maps?q=${latitude.toFixed(6)},${longitude.toFixed(6)}`;
+          console.log("Latitude:", latitude);
+          console.log("Longitude:", longitude);
+          console.log("Accuracy:", accuracy, "meters");
 
-        const address = await reverseGeocode(latitude, longitude);
+          alert(`Lat: ${latitude}\nLong: ${longitude}\nAccuracy: ±${accuracy}m`);
 
-        const accurateLoc: AccurateLocation = {
-          latitude: Number(latitude.toFixed(6)),
-          longitude: Number(longitude.toFixed(6)),
-          accuracy: Math.round(accuracy),
-          mapsUrl,
-          address,
-          timestamp: new Date().toISOString(),
-        };
+          const mapsUrl = `https://www.google.com/maps?q=${latitude.toFixed(6)},${longitude.toFixed(6)}`;
 
-        setLocation(accurateLoc);
-        setLocating(false);
-        resolve(accurateLoc);
-      };
+          const accurateLoc: AccurateLocation = {
+            latitude: Number(latitude.toFixed(6)),
+            longitude: Number(longitude.toFixed(6)),
+            accuracy: Math.round(accuracy),
+            mapsUrl,
+            address: `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`,
+            timestamp: new Date().toISOString(),
+          };
 
-      const handleError = (geoErr: GeolocationPositionError) => {
-        // If high accuracy times out (e.g. indoor deadzone), attempt secondary fallback
-        if (geoErr.code === geoErr.TIMEOUT) {
-          navigator.geolocation.getCurrentPosition(
-            handleSuccess,
-            (fallbackErr) => {
-              setLocating(false);
-              const msg =
-                fallbackErr.code === fallbackErr.PERMISSION_DENIED
-                  ? "Location permission was denied. Please allow location in browser settings."
-                  : "GPS signal weak or unavailable. You can enter location manually.";
-              setError(msg);
-              resolve(null);
-            },
-            { enableHighAccuracy: false, timeout: 8000, maximumAge: 30000 },
-          );
-        } else {
+          setLocation(accurateLoc);
           setLocating(false);
-          const msg =
-            geoErr.code === geoErr.PERMISSION_DENIED
-              ? "Location permission was denied. Please allow location in browser settings."
-              : "Unable to acquire GPS position. You can enter location manually.";
-          setError(msg);
-          resolve(null);
-        }
-      };
+          resolve(accurateLoc);
 
-      navigator.geolocation.getCurrentPosition(handleSuccess, handleError, gpsOptions);
+          // Asynchronously resolve human-readable locality without blocking coordinate display
+          try {
+            const address = await reverseGeocode(latitude, longitude);
+            if (address) {
+              setLocation((prev) => (prev ? { ...prev, address } : prev));
+            }
+          } catch {
+            // Keep coordinates as fallback address
+          }
+        },
+        (error) => {
+          console.error("Location error:", error);
+          alert(`Location error: ${error.message}`);
+          setLocating(false);
+          setError(`Location error: ${error.message}`);
+          resolve(null);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 20000,
+          maximumAge: 0,
+        },
+      );
     });
   }, []);
 
