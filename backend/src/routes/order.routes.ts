@@ -6,6 +6,7 @@ import {
   createOrder,
   getOrders,
   getOrderById,
+  getOrderInvoice,
 } from "../controllers/order.controller.js";
 
 const router = Router();
@@ -15,6 +16,9 @@ router.post("/", authenticate, validateBody(createOrderSchema), createOrder);
 
 // List orders with pagination and filtering (Rule 10)
 router.get("/", authenticate, getOrders);
+
+// Public Sales Invoice route for WhatsApp shared links (Rule 8)
+router.get("/:id/invoice", getOrderInvoice);
 
 // Get single order details
 router.get("/:id", authenticate, getOrderById);

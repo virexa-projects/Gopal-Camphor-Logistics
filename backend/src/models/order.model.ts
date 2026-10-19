@@ -5,6 +5,7 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export interface IOrderLine {
   productId: string;
+  code?: string | undefined;
   name: string;
   unit: string;
   quantity: number;
@@ -47,6 +48,7 @@ export interface IOrder extends Document {
 const orderLineSchema = new Schema<IOrderLine>(
   {
     productId: { type: String, required: true, trim: true },
+    code: { type: String, trim: true, default: "" },
     name: { type: String, required: true, trim: true },
     unit: { type: String, required: true, default: "pack" },
     quantity: { type: Number, required: true, min: 1 },

@@ -2,6 +2,8 @@ import { Request, Response } from "express";
 import { Order, IOrderLine } from "../models/order.model.js";
 import { User } from "../models/user.model.js";
 import { CreateOrderInput, OrderQueryInput, orderQuerySchema } from "../schemas/order.schema.js";
+import { broadcastNewOrder } from "../websocket.js";
+import { renderInvoiceHtml } from "../utils/invoice-template.js";
 
 /**
  * Generate next sequential order number (e.g. GK-0001, GK-0002).
@@ -49,6 +51,7 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
       const lineTotal = Math.round(l.unitPrice * l.quantity * 100) / 100;
       return {
         productId: l.productId,
+        code: l.code || "",
         name: l.name,
         unit: l.unit || "pack",
         quantity: l.quantity,
@@ -99,6 +102,13 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
       accuracy: input.accuracy,
       mapsUrl: input.mapsUrl,
     });
+
+    // Realtime notification to all active Admin dashboards via WebSocket
+    try {
+      broadcastNewOrder(newOrder);
+    } catch (wsErr) {
+      console.warn("[Order Controller] WebSocket broadcast notice:", wsErr);
+    }
 
     res.status(201).json({
       success: true,
@@ -213,3 +223,39 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
     res.status(500).json({ success: false, message: "Failed to retrieve order" });
   }
 }
+
+/**
+ * GET /api/orders/:id/invoice
+ * Public sales tax invoice endpoint designed to be opened from WhatsApp links and downloaded/printed as PDF.
+ */
+export async function getOrderInvoice(req: Request, res: Response): Promise<void> {
+  try {
+    const idStr = Array.isArray(req.params.id) ? req.params.id[0] || "" : req.params.id || "";
+    const isObjectId = /^[0-9a-fA-F]{24}$/.test(idStr);
+    const order = await Order.findOne({
+      $or: isObjectId ? [{ _id: idStr }, { orderNumber: idStr }] : [{ orderNumber: idStr }],
+    }).lean();
+
+    if (!order) {
+      res.status(404).send(`
+        <!DOCTYPE html>
+        <html>
+        <head><title>Invoice Not Found</title></head>
+        <body style="font-family: -apple-system, sans-serif; text-align: center; padding: 60px 20px; color: #475569;">
+          <h2 style="color: #e11d48; margin-bottom: 8px;">Order Invoice Not Found</h2>
+          <p>The requested order "${idStr}" could not be located in our records.</p>
+        </body>
+        </html>
+      `);
+      return;
+    }
+
+    const html = renderInvoiceHtml(order as any);
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.send(html);
+  } catch (error) {
+    console.error("[Order Controller] getOrderInvoice error:", error);
+    res.status(500).send("Failed to render invoice");
+  }
+}
+

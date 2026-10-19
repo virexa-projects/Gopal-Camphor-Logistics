@@ -1,4 +1,14 @@
-export type OrderLine = { productId: string; name: string; unit: string; quantity: number; unitPrice: number; gstRate: number };
+import { APP_CONFIG } from "@/lib/config";
+
+export type OrderLine = {
+  productId: string;
+  code?: string | undefined;
+  name: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  gstRate: number;
+};
 
 export type Order = {
   id: string;
@@ -87,6 +97,9 @@ export function orderWhatsappText(o: Order) {
     `GST: ${r(t.gst)}`,
     `Total: ${r(t.total)}`,
     ...(o.remark ? ["", `Remark: ${o.remark}`] : []),
+    "",
+    `📄 Download Sales Invoice:`,
+    `${APP_CONFIG.publicAppUrl || (typeof window !== "undefined" && window.location.hostname === "localhost" ? `${window.location.protocol}//127.0.0.1:${window.location.port}` : typeof window !== "undefined" ? window.location.origin : "")}/api/orders/${o.number}/invoice`,
   ].join("\n");
 }
 

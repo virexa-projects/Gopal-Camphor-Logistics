@@ -5,6 +5,7 @@ import { z } from "zod";
  */
 export const clientOrderLineSchema = z.object({
   productId: z.string().min(1, "Product ID is required"),
+  code: z.string().optional(),
   name: z.string().min(1, "Product name is required"),
   unit: z.string().default("pack"),
   quantity: z.number().int().positive("Quantity must be greater than 0"),
@@ -53,6 +54,7 @@ export interface OrderItem {
   agency: string;
   lines: Array<{
     productId: string;
+    code?: string;
     name: string;
     unit: string;
     quantity: number;
@@ -87,7 +89,9 @@ export interface OrderListResponse {
   };
 }
 
-const API_BASE = (import.meta.env["VITE_API_URL"] as string | undefined) || "";
+import { APP_CONFIG } from "@/lib/config";
+
+const API_BASE = APP_CONFIG.apiUrl;
 
 async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(`${API_BASE}${endpoint}`, {

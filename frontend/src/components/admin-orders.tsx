@@ -1,12 +1,15 @@
 import { useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ClipboardList, Download, X } from "lucide-react";
+import { ClipboardList, Download, ExternalLink, FileText, Radio, X } from "lucide-react";
 import { CELL, MONEY, PAGE_SIZE, ROW_CLASS, ROW_INTERACTIVE, TableEmpty, TableFilter, TableHead, TablePager, TableScroll, TableSearch, TableShell, TableSummary, TableToolbar } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatExpenseDate } from "@/lib/expenses";
 import { filterOrders, orderTotals, ordersToCsv, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
+import { useOrdersQuery } from "@/hooks/useOrders";
+import { useProductsQuery } from "@/hooks/useProducts";
+import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 
 function isoOffset(days: number) {
   const d = new Date();
@@ -28,7 +31,10 @@ function downloadCsv(list: Order[], filename: string) {
 
 /** View-only list of all orders sent by field staff, with CSV download. */
 export function AdminOrders() {
-  const { orders } = useWorkspaceData();
+  const { orders: localOrders, stores: allStores } = useWorkspaceData();
+  const { isConnected } = useRealtimeOrders();
+  const ordersQuery = useOrdersQuery({ limit: 1000 });
+
   const [query, setQuery] = useState("");
   const [staffId, setStaffId] = useState("All");
   const [city, setCity] = useState("All");
@@ -38,6 +44,44 @@ export function AdminOrders() {
   const [to, setTo] = useState("");
   const [page, setPage] = useState(0);
   const [viewing, setViewing] = useState<Order | null>(null);
+
+  // Merge live database orders from backend with realtime WebSocket updates (Rule 7 & Rule 10)
+  const orders: Order[] = useMemo(() => {
+    const apiData = ordersQuery.data?.data;
+    if (apiData && Array.isArray(apiData) && apiData.length > 0) {
+      return apiData.map((o) => ({
+        id: o.id || (o as any)._id || o.orderNumber,
+        number: o.orderNumber,
+        staffId: o.staffId,
+        staffName: o.staffName,
+        createdAt: (o as any).createdAt || o.date,
+        date: o.date,
+        storeId: o.storeId,
+        storeName: o.storeName,
+        area: o.area || "",
+        city: o.city,
+        agency: o.agency,
+        visitLocation: (o as any).visitLocation,
+        latitude: (o as any).latitude,
+        longitude: (o as any).longitude,
+        accuracy: (o as any).accuracy,
+        mapsUrl: (o as any).mapsUrl,
+        lines: o.lines.map((l) => ({
+          productId: l.productId,
+          name: l.name,
+          unit: l.unit,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          gstRate: l.gstRate,
+        })),
+        couponCode: (o as any).couponCode,
+        couponTitle: (o as any).couponTitle,
+        discount: o.discount || 0,
+        remark: (o as any).remark,
+      }));
+    }
+    return localOrders;
+  }, [ordersQuery.data?.data, localOrders]);
 
   const today = isoOffset(0);
   const staffOptions = useMemo(() => [...new Map(orders.map((o) => [o.staffId, o.staffName])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [orders]);
@@ -70,10 +114,16 @@ export function AdminOrders() {
     <section aria-label="Orders">
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="mb-2 text-xs font-semibold text-primary">FIELD OPERATIONS</p>
+          <div className="mb-2 flex items-center gap-2">
+            <p className="text-xs font-semibold text-primary">FIELD OPERATIONS</p>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className={`size-1.5 rounded-full ${isConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
+              {isConnected ? "Live WebSocket Stream" : "Connecting stream..."}
+            </span>
+          </div>
           <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Orders</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-            Orders sent by marketing staff. View details and download reports.
+            Realtime orders sent by field sales staff with GPS proof &amp; invoice tracking.
           </p>
         </div>
       </div>
@@ -134,15 +184,30 @@ export function AdminOrders() {
   );
 }
 
+const PRODUCT_CODE_FALLBACKS: Record<string, string> = {
+  "Camphor Tablets (Pure Ritual Jar)": "PRD-1001",
+  "Pure Bhimseni Camphor Crystals": "PRD-1002",
+  "Gopal Premium Camphor Cubes": "PRD-1003",
+  "Sandalwood Incense Sticks (Chandan)": "PRD-1004",
+  "Rose & Jasmine Agarbatti Combo": "PRD-1005",
+  "Traditional Pancha Deepam Pooja Oil": "PRD-1006",
+  "Handmade Round Cotton Wicks": "PRD-1007",
+  "Long Akhand Jyot Braided Wicks": "PRD-1008",
+  "Sambrani Herbal Dhoop Cups": "PRD-1009",
+};
+
 function OrderPanel({ order: o, onClose }: { order: Order; onClose: () => void }) {
-  const { stores } = useWorkspaceData();
+  const { stores, products } = useWorkspaceData();
+  const { data: dbRes } = useProductsQuery({ limit: 100 });
+  const dbProducts = dbRes?.data;
+  const allCatalog = dbProducts && dbProducts.length > 0 ? dbProducts : products;
   const matchedStore = stores.find((s) => s.id === o.storeId || s.name === o.storeName);
   const t = orderTotals(o);
   return (
     <Dialog.Root open onOpenChange={(next) => { if (!next) onClose(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-foreground/40" />
-        <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 right-0 z-50 flex w-full max-w-lg flex-col border-l border-border bg-background outline-none">
+        <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 right-0 z-50 flex w-full max-w-2xl flex-col border-l border-border bg-background outline-none shadow-2xl">
           <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-4">
             <div className="min-w-0">
               <Dialog.Title className="font-display text-lg font-semibold">Order {o.number}</Dialog.Title>
@@ -162,15 +227,61 @@ function OrderPanel({ order: o, onClose }: { order: Order; onClose: () => void }
               <dt className="text-muted-foreground">Visit location</dt><dd>{o.visitLocation || "Not captured"}</dd>
             </dl>
             <div>
-              <h3 className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">Products</h3>
-              <ul className="divide-y divide-border rounded-lg border border-border">
-                {o.lines.map((l) => (
-                  <li key={l.productId + l.name} className="flex items-center justify-between gap-3 px-4 py-3">
-                    <div className="min-w-0"><p className="truncate font-medium">{l.name}</p><p className="text-xs text-muted-foreground">{l.quantity} × {formatRupees(l.unitPrice)} · {l.unit} · GST {l.gstRate}%</p></div>
-                    <span className="shrink-0 font-semibold tabular-nums">{formatRupees(l.unitPrice * l.quantity)}</span>
-                  </li>
-                ))}
-              </ul>
+              <div className="mb-2.5 flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">Products ({o.lines.length})</h3>
+              </div>
+              <div className="overflow-x-auto rounded-lg border border-border bg-card">
+                <table className="w-full min-w-[560px] text-left text-xs">
+                  <thead className="border-b border-border bg-muted/40 font-semibold uppercase tracking-wider text-muted-foreground">
+                    <tr>
+                      <th className="px-3.5 py-2.5">Item Details</th>
+                      <th className="px-2.5 py-2.5">Code</th>
+                      <th className="px-2.5 py-2.5">Unit</th>
+                      <th className="px-2.5 py-2.5 text-right">Qty</th>
+                      <th className="px-2.5 py-2.5 text-right">Rate</th>
+                      <th className="px-2.5 py-2.5 text-right">GST</th>
+                      <th className="px-3.5 py-2.5 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {o.lines.map((l, idx) => {
+                      const matchedProd = allCatalog.find(
+                        (p: any) => p.id === l.productId || p._id === l.productId || p.name.trim().toLowerCase() === l.name.trim().toLowerCase()
+                      );
+                      const code = l.code || matchedProd?.code || PRODUCT_CODE_FALLBACKS[l.name.trim()] || "PRD";
+                      const unit = l.unit || matchedProd?.unit || "pack";
+                      const lineAmt = l.unitPrice * l.quantity;
+                      return (
+                        <tr key={l.productId + idx} className="hover:bg-muted/30 transition-colors">
+                          <td className="px-3.5 py-2.5 align-middle">
+                            <span className="font-medium text-foreground leading-snug">{l.name}</span>
+                          </td>
+                          <td className="px-2.5 py-2.5 align-middle whitespace-nowrap">
+                            <span className="inline-flex items-center rounded border border-border bg-muted/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                              {code}
+                            </span>
+                          </td>
+                          <td className="px-2.5 py-2.5 align-middle text-muted-foreground whitespace-nowrap">
+                            {unit}
+                          </td>
+                          <td className="px-2.5 py-2.5 align-middle text-right font-semibold tabular-nums text-foreground">
+                            {l.quantity}
+                          </td>
+                          <td className="px-2.5 py-2.5 align-middle text-right tabular-nums text-muted-foreground whitespace-nowrap">
+                            {formatRupees(l.unitPrice)}
+                          </td>
+                          <td className="px-2.5 py-2.5 align-middle text-right tabular-nums text-muted-foreground whitespace-nowrap">
+                            {l.gstRate}%
+                          </td>
+                          <td className="px-3.5 py-2.5 align-middle text-right font-semibold tabular-nums text-foreground whitespace-nowrap">
+                            {formatRupees(lineAmt)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
             <dl className="space-y-1.5">
               <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{formatRupees(t.subtotal)}</dd></div>
@@ -180,8 +291,18 @@ function OrderPanel({ order: o, onClose }: { order: Order; onClose: () => void }
             </dl>
             {o.remark && <div><h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">Remark</h3><p>{o.remark}</p></div>}
           </div>
-          <div className="border-t border-border px-6 py-4">
-            <Button className="h-11 w-full gap-2" onClick={() => downloadCsv([o], `order-${o.number}.csv`)}><Download className="size-4" /> Download CSV</Button>
+          <div className="border-t border-border px-6 py-4 flex flex-col sm:flex-row gap-3">
+            <a
+              href={`/api/orders/${o.number}/invoice`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+            >
+              <FileText className="size-3.5" /> View / Print Tax Invoice <ExternalLink className="size-3" />
+            </a>
+            <Button variant="outline" className="h-10 flex-1 gap-2 text-xs font-semibold cursor-pointer" onClick={() => downloadCsv([o], `order-${o.number}.csv`)}>
+              <Download className="size-3.5" /> Download CSV
+            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

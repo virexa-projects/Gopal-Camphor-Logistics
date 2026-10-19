@@ -55,9 +55,16 @@ export function OrderProductDialog({
           >
             <X className="size-4" />
           </Button>
-          <span className="absolute left-3 top-3 rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground backdrop-blur lg:hidden">
-            {product.category}
-          </span>
+          <div className="absolute left-3 top-3 flex items-center gap-1.5 lg:hidden">
+            <span className="rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground backdrop-blur">
+              {product.category}
+            </span>
+            {product.code && (
+              <span className="rounded-full border border-border/60 bg-background/90 px-2 py-0.5 text-[10px] font-mono font-bold text-foreground backdrop-blur">
+                {product.code}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="relative px-5 pt-4 lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:justify-center lg:overflow-y-auto lg:px-8 lg:py-8">
@@ -70,9 +77,16 @@ export function OrderProductDialog({
           >
             <X className="size-4" />
           </Button>
-          <span className="mb-3 hidden w-fit rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold text-muted-foreground lg:inline-block">
-            {product.category}
-          </span>
+          <div className="mb-3 hidden w-fit items-center gap-2 lg:flex">
+            <span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">
+              {product.category}
+            </span>
+            {product.code && (
+              <span className="rounded-full border border-border/60 bg-muted/60 px-2.5 py-0.5 text-[10px] font-mono font-bold text-foreground">
+                {product.code}
+              </span>
+            )}
+          </div>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 className="font-display text-lg font-semibold leading-tight lg:text-2xl">{product.name}</h2>

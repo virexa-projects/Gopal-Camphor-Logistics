@@ -10,11 +10,12 @@ import { createContext, useContext, useEffect, useMemo, useState, type Context, 
 export type Product = {
   id: string;
   name: string;
+  code?: string | undefined;
   description: string;
   category: string;
   unit: string;
   image: string;
-  images?: string[];
+  images?: string[] | undefined;
   active: boolean;
 };
 

@@ -1,11 +1,12 @@
 import mongoose from "mongoose";
+import { ENV } from "./env.js";
 
 /**
  * Connect to MongoDB with auto-retry and index creation enabled.
  * Uses high-performance connection pool settings.
  */
 export async function connectDB(): Promise<void> {
-  const uri = process.env.MONGO_URI || "mongodb://127.0.0.1:27017/gopal_camphor_logistics";
+  const uri = ENV.MONGO_URI;
 
   try {
     mongoose.set("strictQuery", true);
@@ -17,7 +18,7 @@ export async function connectDB(): Promise<void> {
   } catch (error) {
     console.error("[MongoDB] Connection failure:", error);
     // Do not crash server in development if MongoDB isn't running yet, allowing developers to see friendly API responses
-    if (process.env.NODE_ENV === "production") {
+    if (ENV.isProduction) {
       process.exit(1);
     }
   }

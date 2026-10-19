@@ -6,6 +6,7 @@ import { ORDER_STATUSES } from "../models/order.model.js";
  */
 export const orderLineSchema = z.object({
   productId: z.string({ required_error: "Product ID is required" }).trim().min(1),
+  code: z.string().trim().optional(),
   name: z.string({ required_error: "Product name is required" }).trim().min(1),
   unit: z.string().trim().default("pack"),
   quantity: z

@@ -13,6 +13,7 @@ import { todayIso } from "@/lib/coupons";
 import { formatExpenseDate } from "@/lib/expenses";
 import { filterOrders, groupOrdersByDay, orderTotals, orderWhatsappText, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
+import { APP_CONFIG } from "@/lib/config";
 
 export const Route = createFileRoute("/orders")({
   head: () => ({
@@ -327,7 +328,7 @@ function OrderDetail({ order, canEdit, onClose }: { order: Order; canEdit: boole
                 <div className="flex gap-2">
                   {canEdit && <Button variant="outline" size="icon" className="size-12 shrink-0" aria-label="Edit order" onClick={() => setEditing(true)}><Pencil className="size-4" /></Button>}
                   {canEdit && <Button variant="outline" size="icon" className="size-12 shrink-0 text-destructive" aria-label="Delete order" onClick={() => setConfirmDelete(true)}><Trash2 className="size-4" /></Button>}
-                  <Button className="h-12 flex-1 gap-2" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(orderWhatsappText(order))}`, "_blank", "noopener,noreferrer")}><Send className="size-4" /> Send again in WhatsApp</Button>
+                  <Button className="h-12 flex-1 gap-2" onClick={() => window.open(`https://wa.me/${APP_CONFIG.whatsappTargetPhone}?text=${encodeURIComponent(orderWhatsappText(order))}`, "_blank", "noopener,noreferrer")}><Send className="size-4" /> Send again in WhatsApp</Button>
                 </div>
               )}
             </div>

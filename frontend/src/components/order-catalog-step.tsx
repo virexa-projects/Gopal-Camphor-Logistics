@@ -141,14 +141,21 @@ export function OrderCatalogStep({
                     height={1024}
                     className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                   />
-                  <span className="absolute left-2 top-2 rounded-full bg-background/90 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground backdrop-blur">
+                  <span className="absolute left-2 top-2 rounded-full bg-background/90 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground backdrop-blur shadow-xs">
                     {product.category}
                   </span>
-                  {quantity > 0 && (
-                    <span className="absolute right-2 top-2 grid min-w-6 place-items-center rounded-full bg-primary px-1.5 py-1 text-[11px] font-bold text-primary-foreground">
-                      {quantity}
-                    </span>
-                  )}
+                  <div className="absolute right-2 top-2 flex items-center gap-1.5">
+                    {product.code && (
+                      <span className="rounded-full border border-border/60 bg-background/90 px-2 py-0.5 text-[10px] font-mono font-bold tracking-tight text-foreground backdrop-blur shadow-xs">
+                        {product.code}
+                      </span>
+                    )}
+                    {quantity > 0 && (
+                      <span className="grid min-w-5 place-items-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow-xs">
+                        {quantity}
+                      </span>
+                    )}
+                  </div>
                 </button>
 
                 {/* Card Content */}

@@ -20,6 +20,7 @@ export default defineConfig(({ command }) => ({
     ],
   },
   server: {
+    host: true,
     proxy: {
       "/api": {
         target: "http://localhost:5000",
@@ -30,6 +31,11 @@ export default defineConfig(({ command }) => ({
         target: "http://localhost:5000",
         changeOrigin: true,
         secure: false,
+      },
+      "/ws": {
+        target: "ws://localhost:5000",
+        ws: true,
+        changeOrigin: true,
       },
     },
   },

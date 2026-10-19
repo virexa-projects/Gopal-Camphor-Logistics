@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { User, UserRole } from "../models/user.model.js";
+import { ENV } from "../config/env.js";
 
 export interface AuthUserPayload {
   id: string;
@@ -22,7 +23,7 @@ declare global {
  */
 export async function authenticate(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const token = req.cookies?.token;
+    const token = req.cookies?.[ENV.COOKIE_NAME];
 
     if (!token) {
       res.status(401).json({
@@ -32,13 +33,18 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
       return;
     }
 
-    const secret = process.env.JWT_SECRET || "gopal_camphor_super_secure_jwt_secret_key_2026_xyz";
-    const decoded = jwt.verify(token, secret) as AuthUserPayload;
+    const decoded = jwt.verify(token, ENV.JWT_SECRET) as AuthUserPayload;
 
     // Fast check: verify user still exists in database
     const user = await User.findById(decoded.id).select("role phone").lean();
     if (!user) {
-      res.clearCookie("token");
+      res.clearCookie(ENV.COOKIE_NAME, {
+        httpOnly: true,
+        secure: ENV.COOKIE_SECURE,
+        sameSite: ENV.COOKIE_SAME_SITE,
+        path: "/",
+        domain: ENV.COOKIE_DOMAIN,
+      });
       res.status(401).json({
         success: false,
         message: "User account no longer exists. Please sign in again.",
@@ -54,7 +60,13 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
 
     next();
   } catch (error) {
-    res.clearCookie("token");
+    res.clearCookie(ENV.COOKIE_NAME, {
+      httpOnly: true,
+      secure: ENV.COOKIE_SECURE,
+      sameSite: ENV.COOKIE_SAME_SITE,
+      path: "/",
+      domain: ENV.COOKIE_DOMAIN,
+    });
     res.status(401).json({
       success: false,
       message: "Session expired or invalid token. Please sign in again.",

@@ -116,16 +116,21 @@ export async function getProducts(req: Request, res: Response) {
   }
 }
 
+const MASTER_CATEGORIES = ["Camphor", "Incense", "Pooja essentials", "Dhoop", "Oils"];
+
 /**
  * GET /api/products/categories
- * Distinct categories for filtering dropdown.
+ * Distinct categories for filtering dropdown, matching master categories and active products.
  */
 export async function getProductCategories(_req: Request, res: Response) {
   try {
-    const categories = await Product.distinct("category");
+    const dbCategories = await Product.distinct("category");
+    const merged = Array.from(
+      new Set([...MASTER_CATEGORIES, ...dbCategories.filter(Boolean)])
+    );
     res.json({
       success: true,
-      data: categories.filter(Boolean).sort(),
+      data: merged,
     });
   } catch (error: any) {
     res.status(500).json({

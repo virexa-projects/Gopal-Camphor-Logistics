@@ -3,29 +3,28 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { User, UserRole } from "../models/user.model.js";
 import { RegisterInput, LoginInput } from "../schemas/auth.schema.js";
+import { ENV } from "../config/env.js";
 
-const COOKIE_NAME = "token";
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Helper to generate JWT token
  */
 function createToken(payload: { id: string; phone: string; role: UserRole }): string {
-  const secret = process.env.JWT_SECRET || "gopal_camphor_super_secure_jwt_secret_key_2026_xyz";
-  return jwt.sign(payload, secret, { expiresIn: "7d" });
+  return jwt.sign(payload, ENV.JWT_SECRET, { expiresIn: "7d" });
 }
 
 /**
  * Helper to set secure HTTP-only cookie
  */
 function setAuthCookie(res: Response, token: string): void {
-  const isProduction = process.env.NODE_ENV === "production";
-  res.cookie(COOKIE_NAME, token, {
+  res.cookie(ENV.COOKIE_NAME, token, {
     httpOnly: true,
-    secure: isProduction,
-    sameSite: isProduction ? "none" : "lax",
+    secure: ENV.COOKIE_SECURE,
+    sameSite: ENV.COOKIE_SAME_SITE,
     maxAge: SEVEN_DAYS_MS,
     path: "/",
+    domain: ENV.COOKIE_DOMAIN,
   });
 }
 
@@ -193,10 +192,12 @@ export async function login(req: Request<{}, {}, LoginInput>, res: Response): Pr
  * Clears the HTTP-only authentication cookie.
  */
 export function logout(_req: Request, res: Response): void {
-  res.clearCookie(COOKIE_NAME, {
+  res.clearCookie(ENV.COOKIE_NAME, {
     httpOnly: true,
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+    secure: ENV.COOKIE_SECURE,
+    sameSite: ENV.COOKIE_SAME_SITE,
     path: "/",
+    domain: ENV.COOKIE_DOMAIN,
   });
 
   res.json({

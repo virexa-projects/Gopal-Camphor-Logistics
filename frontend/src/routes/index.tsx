@@ -27,7 +27,8 @@ import {
 } from "@/lib/workspace-data";
 import { useCreateOrderMutation } from "@/hooks/useOrders";
 import { useStoresQuery, useStoreFilterOptionsQuery } from "@/hooks/useStores";
-import { useProductsQuery } from "@/hooks/useProducts";
+import { useProductsQuery, useProductCategoriesQuery } from "@/hooks/useProducts";
+import { APP_CONFIG } from "@/lib/config";
 import { usePricesQuery } from "@/hooks/usePrices";
 import type { ClientCreateOrderInput } from "@/lib/order-api";
 
@@ -66,9 +67,10 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const [savedOrderNumber, setSavedOrderNumber] = useState("");
   const { products, prices, coupons, currentStaff, addOrder } = useWorkspaceData();
 
-  // TanStack Query: Live products & regional prices from backend API (Rule 7 & Rule 10 - Pure Live API)
+  // TanStack Query: Live products & regional prices & categories from backend API (Rule 7 & Rule 10 - Pure Live API)
   const productsQuery = useProductsQuery({ limit: 1000, status: "active" });
   const pricesQuery = usePricesQuery({ limit: 1000 });
+  const categoriesQuery = useProductCategoriesQuery();
 
   const availableProducts: Product[] = useMemo(() => {
     const list = productsQuery.data?.data;
@@ -76,6 +78,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       return list.map((item) => ({
         id: item.id,
         name: item.name,
+        code: item.code,
         description: item.description,
         category: item.category,
         unit: item.unit,
@@ -203,7 +206,13 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   } = useAccurateGeolocation();
 
   const visitLocation = accurateLocation?.address || "";
-  const categories = Array.from(new Set(availableProducts.map((product) => product.category)));
+  const categories = useMemo(() => {
+    const apiCategories = categoriesQuery.data?.data;
+    if (apiCategories && Array.isArray(apiCategories) && apiCategories.length > 0) {
+      return apiCategories;
+    }
+    return ["Camphor", "Incense", "Pooja essentials", "Dhoop", "Oils"];
+  }, [categoriesQuery.data?.data]);
   const filteredProducts = availableProducts.filter((product) => {
     const searchMatch = `${product.name} ${product.description} ${product.category}`
       .toLowerCase()
@@ -280,8 +289,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const createOrderMutation = useCreateOrderMutation();
 
   async function openWhatsapp() {
+    let orderNum = savedOrderNumber;
     if (!savedOrderNumber && selectedStore && cartDetails.length > 0) {
-      let orderNum = "";
       try {
         const payload: ClientCreateOrderInput = {
           storeId: selectedStore.id,
@@ -293,6 +302,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
           agency,
           lines: cartDetails.map((l) => ({
             productId: l.product.id,
+            code: l.product.code,
             name: l.product.name,
             unit: l.product.unit,
             quantity: l.quantity,
@@ -333,6 +343,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         mapsUrl: accurateLocation?.mapsUrl,
         lines: cartDetails.map((l) => ({
           productId: l.product.id,
+          code: l.product.code,
           name: l.product.name,
           unit: l.product.unit,
           quantity: l.quantity,
@@ -347,28 +358,54 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       setSavedOrderNumber(orderNum || saved.number);
     }
 
+    const effectiveOrderNum = orderNum || savedOrderNumber || "GK-0001";
+    // WhatsApp link regex requires dots (like 127.0.0.1 or domain.com) to render clickable blue hyperlinks
+    const origin =
+      APP_CONFIG.publicAppUrl ||
+      (typeof window !== "undefined" && window.location.hostname === "localhost"
+        ? `${window.location.protocol}//127.0.0.1${window.location.port ? `:${window.location.port}` : ""}`
+        : typeof window !== "undefined" ? window.location.origin : "");
+    const invoiceUrl = `${origin}/api/orders/${effectiveOrderNum}/invoice`;
+    const locationUrl =
+      accurateLocation?.mapsUrl ||
+      (accurateLocation?.latitude && accurateLocation?.longitude
+        ? `https://www.google.com/maps?q=${accurateLocation.latitude},${accurateLocation.longitude}`
+        : "");
+
     const lines = [
-      "Gopal Karpooram · new order draft",
-      `Store: ${selectedStore?.name ?? ""} · ${[selectedStore?.state, selectedStore?.district, city, selectedStore?.area].filter(Boolean).join(", ")}`,
-      `Agency: ${agency}`,
-      `Taken by: ${staffName}`,
-      accurateLocation?.latitude && accurateLocation?.longitude
-        ? `📍 GPS Coordinates: ${accurateLocation.latitude.toFixed(6)}°, ${accurateLocation.longitude.toFixed(6)}° (±${accurateLocation.accuracy}m accuracy)\n🗺️ Google Map: ${accurateLocation.mapsUrl}`
-        : `Visit location: ${visitLocation || "Not captured"}`,
+      `*GOPAL KARPOORAM — SALES ORDER CONFIRMATION*`,
+      `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+      `📦 *Order No:* ${effectiveOrderNum}`,
+      `🏪 *Store:* ${selectedStore?.name ?? ""} (${[selectedStore?.state, selectedStore?.district, city, selectedStore?.area].filter(Boolean).join(", ")})`,
+      `🏷️ *Price Category:* ${agency}`,
+      `👤 *Taken by:* ${staffName}`,
       "",
+      locationUrl ? `📍 *Verified Store Visit GPS Proof:*\n${locationUrl}` : `📍 *Visit Location:*\n${visitLocation || "Recorded"}`,
+      "",
+      `📄 *Download Official Sales Invoice:*\n${invoiceUrl}`,
+      `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+      `*ITEMS ORDERED:*`,
       ...cartDetails.map(
-        (line) => `${line.product.name} × ${line.quantity} — ${formatRupees(line.lineTotal)}`,
+        (line) => `• ${line.product.name} × ${line.quantity} — ${formatRupees(line.lineTotal)}`,
       ),
-      "",
+      `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
       `Subtotal: ${formatRupees(subtotal)}`,
       ...(appliedCoupon ? [`Coupon ${appliedCoupon.code} (${appliedCoupon.title}): -${formatRupees(discount)}`] : []),
-      `GST: ${formatRupees(gstAfterDiscount)}`,
-      `Total: ${formatRupees(total)}`,
-      ...(remark.trim() ? ["", `Remark: ${remark.trim()}`] : []),
+      `GST Tax: ${formatRupees(gstAfterDiscount)}`,
+      `*TOTAL AMOUNT: ${formatRupees(total)}*`,
+      ...(remark.trim() ? ["", `*Remark:* ${remark.trim()}`] : []),
+      "",
+      `_Tap to download/print official invoice:_`,
+      invoiceUrl,
     ];
 
-    window.open(`https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`, "_blank", "noopener,noreferrer");
-    setShareNote("Saved to your order history. WhatsApp opened with the details for you to send.");
+    const targetWhatsApp = APP_CONFIG.whatsappTargetPhone;
+    window.open(
+      `https://wa.me/${targetWhatsApp}?text=${encodeURIComponent(lines.join("\n"))}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+    setShareNote(`Order ${effectiveOrderNum} saved to database. WhatsApp opened for +91 99449 43245 with invoice link & GPS location.`);
   }
 
   const hasPinnedLocation = Boolean(accurateLocation?.latitude && accurateLocation?.longitude);
