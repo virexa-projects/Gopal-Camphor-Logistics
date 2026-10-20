@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, ClipboardList, Download, ExternalLink, FileText, Radio, X } from "lucide-react";
+import { Check, ClipboardList, Download, ExternalLink, FileText, MapPin, Radio, X } from "lucide-react";
 import { CELL, MONEY, PAGE_SIZE, ROW_CLASS, ROW_INTERACTIVE, TableEmpty, TableFilter, TableHead, TablePager, TableScroll, TableSearch, TableShell, TableSummary, TableToolbar } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,7 @@ import { useProductsQuery } from "@/hooks/useProducts";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { OrderStatusBadge } from "@/components/order-status-badge";
 import { AdminOrderRejectionModal } from "@/components/admin-order-rejection-modal";
+import { downloadOrdersCsv } from "@/lib/order-export";
 
 function isoOffset(days: number) {
   const d = new Date();
@@ -365,6 +366,7 @@ function OrderPanel({
   const allCatalog = dbProducts && dbProducts.length > 0 ? dbProducts : products;
   const matchedStore = stores.find((s) => s.id === o.storeId || s.name === o.storeName);
   const t = orderTotals(o);
+  const googleMapsUrl = o.mapsUrl || (o.latitude && o.longitude ? `https://www.google.com/maps?q=${o.latitude},${o.longitude}` : null);
   return (
     <Dialog.Root open onOpenChange={(next) => { if (!next) onClose(); }}>
       <Dialog.Portal>
@@ -457,7 +459,32 @@ function OrderPanel({
               <dt className="text-muted-foreground">Address</dt><dd>{o.area}</dd>
               <dt className="text-muted-foreground">Agency</dt><dd>{o.agency}</dd>
               <dt className="text-muted-foreground">Taken by</dt><dd>{o.staffName}</dd>
-              <dt className="text-muted-foreground">Visit location</dt><dd>{o.visitLocation || "Not captured"}</dd>
+              <dt className="text-muted-foreground">Visit location</dt>
+              <dd className="break-words">
+                {googleMapsUrl ? (
+                  <a href={googleMapsUrl} target="_blank" rel="noopener noreferrer" className="group inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary hover:underline transition-colors" title="Click to view in Google Maps">
+                    <span>{o.visitLocation || "Open in Google Maps"}</span>
+                    <ExternalLink className="size-3 text-muted-foreground shrink-0 group-hover:text-primary" />
+                  </a>
+                ) : (<span>{o.visitLocation || "Not captured"}</span>)}
+              </dd>
+              <dt className="text-muted-foreground">Lat / Long</dt>
+              <dd>
+                {o.latitude && o.longitude ? (
+                  <a href={googleMapsUrl || `https://www.google.com/maps?q=${o.latitude},${o.longitude}`} target="_blank" rel="noopener noreferrer" className="group inline-flex flex-wrap items-center gap-1.5 rounded-md border border-primary/25 bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/10 transition-colors" title="Click to view location in Google Maps">
+                    <MapPin className="size-3.5 shrink-0 text-primary transition-transform group-hover:scale-110" />
+                    <span className="font-mono font-semibold">{o.latitude.toFixed(6)}, {o.longitude.toFixed(6)}</span>
+                    {o.accuracy ? <span className="text-[11px] text-muted-foreground">(±{Math.round(o.accuracy)}m)</span> : null}
+                    <ExternalLink className="size-3 shrink-0 opacity-70 group-hover:opacity-100" />
+                  </a>
+                ) : googleMapsUrl ? (
+                  <a href={googleMapsUrl} target="_blank" rel="noopener noreferrer" className="group inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline" title="Click to view in Google Maps">
+                    <MapPin className="size-3.5 shrink-0 text-primary" />
+                    <span>View on Google Maps</span>
+                    <ExternalLink className="size-3 shrink-0" />
+                  </a>
+                ) : (<span className="text-xs text-muted-foreground">Not recorded</span>)}
+              </dd>
             </dl>
             <div>
               <div className="mb-2.5 flex items-center justify-between">
@@ -533,7 +560,7 @@ function OrderPanel({
             >
               <FileText className="size-3.5" /> View / Print Tax Invoice <ExternalLink className="size-3" />
             </a>
-            <Button variant="outline" className="h-10 flex-1 gap-2 text-xs font-semibold cursor-pointer" onClick={() => downloadCsv([o], `order-${o.number}.csv`)}>
+            <Button variant="outline" className="h-10 flex-1 gap-2 text-xs font-semibold cursor-pointer" onClick={() => downloadOrdersCsv([o], `order-${o.number}.csv`)}>
               <Download className="size-3.5" /> Download CSV
             </Button>
           </div>
