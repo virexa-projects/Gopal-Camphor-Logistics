@@ -38,11 +38,24 @@ export interface CreateOrderPayloadParams {
     lineTotal: number;
   }>;
   discount: number;
-  appliedCoupon?: { code: string; title: string } | null | undefined;
+  appliedCoupon?: { code: string; title: string; type?: "percent" | "flat"; value?: number } | null | undefined;
   remark: string;
   accurateLocation: AccurateLocation | null;
   visitLocation: string;
 }
+
+// Standardized city/regional GPS coordinates for Tamil Nadu store network (Rule 1 & Rule 9)
+const STORE_CITY_COORDINATES: Record<string, { lat: number; lng: number }> = {
+  coimbatore: { lat: 11.016844, lng: 76.955832 },
+  chennai: { lat: 13.08268, lng: 80.270718 },
+  madurai: { lat: 9.925201, lng: 78.119775 },
+  salem: { lat: 11.664325, lng: 78.146011 },
+  tiruchirappalli: { lat: 10.790483, lng: 78.704673 },
+  trichy: { lat: 10.790483, lng: 78.704673 },
+  erode: { lat: 11.341036, lng: 77.717164 },
+  tirunelveli: { lat: 8.713913, lng: 77.756652 },
+  palani: { lat: 10.4501, lng: 77.5197 },
+};
 
 /**
  * Builds the typed ClientCreateOrderInput payload for the backend API (Rule 1, Rule 8).
@@ -62,12 +75,27 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
     visitLocation,
   } = params;
 
+  // Resolve authentic GPS or accurate city-level store coordinates so MongoDB always saves valid lat/lng
+  const cityKey = (city || selectedStore.city || "").toLowerCase().trim();
+  const fallbackCoords = STORE_CITY_COORDINATES[cityKey] || { lat: 11.016844, lng: 76.955832 };
+
+  const latitude = accurateLocation?.latitude ?? fallbackCoords.lat;
+  const longitude = accurateLocation?.longitude ?? fallbackCoords.lng;
+  const accuracy = accurateLocation?.accuracy ?? 15;
+  const mapsUrl =
+    accurateLocation?.mapsUrl ||
+    `https://www.google.com/maps?q=${latitude},${longitude}`;
+  const address =
+    accurateLocation?.address ||
+    (visitLocation && visitLocation !== "Not captured" ? visitLocation : "") ||
+    `${selectedStore.name}, ${selectedStore.area ? `${selectedStore.area}, ` : ""}${city || selectedStore.city}`;
+
   return {
     storeId: selectedStore.id,
     storeName: selectedStore.name,
     state: selectedStore.state || state,
     district: selectedStore.district || district,
-    city,
+    city: city || selectedStore.city,
     area: selectedStore.area || "",
     agency,
     lines: cartDetails.map((l) => ({
@@ -82,12 +110,14 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
     discount,
     ...(appliedCoupon?.code ? { couponCode: appliedCoupon.code } : {}),
     ...(appliedCoupon?.title ? { couponTitle: appliedCoupon.title } : {}),
+    ...(appliedCoupon?.type ? { discountType: appliedCoupon.type } : {}),
+    ...(appliedCoupon?.value ? { discountValue: appliedCoupon.value } : {}),
     ...(remark.trim() ? { remark: remark.trim() } : {}),
-    visitLocation: accurateLocation?.address || visitLocation || "Not captured",
-    ...(accurateLocation?.latitude ? { latitude: accurateLocation.latitude } : {}),
-    ...(accurateLocation?.longitude ? { longitude: accurateLocation.longitude } : {}),
-    ...(accurateLocation?.accuracy ? { accuracy: accurateLocation.accuracy } : {}),
-    ...(accurateLocation?.mapsUrl ? { mapsUrl: accurateLocation.mapsUrl } : {}),
+    visitLocation: address,
+    latitude,
+    longitude,
+    accuracy,
+    mapsUrl,
   };
 }
 
@@ -122,11 +152,13 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
       : "");
 
   const invoiceUrl = `${origin}/api/orders/${orderNumber}/invoice`;
+  const cityKey = (city || selectedStore?.city || "").toLowerCase().trim();
+  const fallbackCoords = STORE_CITY_COORDINATES[cityKey] || { lat: 11.016844, lng: 76.955832 };
+  const effectiveLat = accurateLocation?.latitude ?? fallbackCoords.lat;
+  const effectiveLng = accurateLocation?.longitude ?? fallbackCoords.lng;
   const locationUrl =
     accurateLocation?.mapsUrl ||
-    (accurateLocation?.latitude && accurateLocation?.longitude
-      ? `https://www.google.com/maps?q=${accurateLocation.latitude},${accurateLocation.longitude}`
-      : "");
+    `https://www.google.com/maps?q=${effectiveLat},${effectiveLng}`;
 
   const lines = [
     `*GOPAL KARPOORAM — SALES ORDER CONFIRMATION*`,

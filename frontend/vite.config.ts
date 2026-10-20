@@ -1,57 +1,82 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 import { nitro } from "nitro/vite";
 
-export default defineConfig(({ command }) => ({
-  resolve: {
-    alias: {
-      "@": "/src",
+/**
+ * Vite Configuration for TanStack Start & React (Rule 1 & Rule 9).
+ * Dynamically loads environment variables via loadEnv for proxy targets and server host.
+ */
+export default defineConfig(({ command, mode }) => {
+  // Load environment variables from .env files
+  const env = loadEnv(mode, process.cwd(), "");
+
+  const backendTarget =
+    env["VITE_BACKEND_TARGET"] ||
+    env["BACKEND_URL"] ||
+    (env["VITE_API_URL"] && env["VITE_API_URL"].startsWith("http") ? env["VITE_API_URL"] : "http://localhost:5000");
+
+  const wsTarget =
+    env["VITE_WS_TARGET"] ||
+    env["WS_URL"] ||
+    (env["VITE_WS_URL"] && (env["VITE_WS_URL"].startsWith("ws://") || env["VITE_WS_URL"].startsWith("wss://"))
+      ? env["VITE_WS_URL"]
+      : backendTarget.replace(/^http/, "ws"));
+
+  const port = Number(env["VITE_PORT"] || env["PORT"] || 5173);
+
+  return {
+    resolve: {
+      alias: {
+        "@": "/src",
+      },
+      dedupe: [
+        "react",
+        "react-dom",
+        "react/jsx-runtime",
+        "react/jsx-dev-runtime",
+        "@tanstack/react-query",
+        "@tanstack/query-core",
+      ],
     },
-    dedupe: [
-      "react",
-      "react-dom",
-      "react/jsx-runtime",
-      "react/jsx-dev-runtime",
-      "@tanstack/react-query",
-      "@tanstack/query-core",
+    server: {
+      host: true,
+      port,
+      allowedHosts: true,
+      proxy: {
+        "/api": {
+          target: backendTarget,
+          changeOrigin: true,
+          secure: false,
+        },
+        "/uploads": {
+          target: backendTarget,
+          changeOrigin: true,
+          secure: false,
+        },
+        "/ws": {
+          target: wsTarget,
+          ws: true,
+          changeOrigin: true,
+        },
+      },
+    },
+    plugins: [
+      tanstackStart({
+        server: { entry: "server" },
+      }),
+      viteReact(),
+      tailwindcss(),
+      tsconfigPaths(),
+      ...(command === "build"
+        ? [
+            nitro({
+              defaultPreset: "cloudflare-module",
+            }),
+          ]
+        : []),
     ],
-  },
-  server: {
-    host: true,
-    proxy: {
-      "/api": {
-        target: "http://localhost:5000",
-        changeOrigin: true,
-        secure: false,
-      },
-      "/uploads": {
-        target: "http://localhost:5000",
-        changeOrigin: true,
-        secure: false,
-      },
-      "/ws": {
-        target: "ws://localhost:5000",
-        ws: true,
-        changeOrigin: true,
-      },
-    },
-  },
-  plugins: [
-    tanstackStart({
-      server: { entry: "server" },
-    }),
-    viteReact(),
-    tailwindcss(),
-    tsconfigPaths(),
-    ...(command === "build"
-      ? [
-          nitro({
-            defaultPreset: "cloudflare-module",
-          }),
-        ]
-      : []),
-  ],
-}));
+  };
+});

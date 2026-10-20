@@ -28,6 +28,8 @@ export const clientCreateOrderSchema = z.object({
   discount: z.number().nonnegative().optional(),
   couponCode: z.string().optional(),
   couponTitle: z.string().optional(),
+  discountType: z.enum(["percent", "flat"]).optional(),
+  discountValue: z.number().nonnegative().optional(),
   remark: z.string().max(500).optional(),
   visitLocation: z.string().optional(),
   latitude: z.number().optional(),

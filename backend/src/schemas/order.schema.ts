@@ -34,13 +34,15 @@ export const createOrderSchema = z.object({
   discount: z.number().nonnegative().optional().default(0),
   couponCode: z.string().trim().optional(),
   couponTitle: z.string().trim().optional(),
+  discountType: z.enum(["percent", "flat"]).optional(),
+  discountValue: z.number().nonnegative().optional(),
   remark: z.string().trim().max(500, "Remark cannot exceed 500 characters").optional().default(""),
   // High-accuracy GPS Proof
   visitLocation: z.string().trim().optional().default(""),
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
   accuracy: z.number().nonnegative().optional(),
-  mapsUrl: z.string().url("Invalid Google Maps link").optional(),
+  mapsUrl: z.string().trim().optional(),
 });
 
 /**

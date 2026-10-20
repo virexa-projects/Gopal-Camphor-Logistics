@@ -5,11 +5,11 @@ export type Coupon = {
   /** Order subtotal (before GST) must be at least this. */
   minOrder: number;
   /** Optional upper end of the range; above it this coupon is not shown. */
-  maxOrder?: number | null;
+  maxOrder?: number | null | undefined;
   type: "percent" | "flat";
   value: number;
   /** Cap for percent discounts. */
-  maxDiscount?: number | null;
+  maxDiscount?: number | null | undefined;
   validFrom?: string | undefined; // YYYY-MM-DD
   validTill?: string | undefined;
   /** Empty means all agencies. */

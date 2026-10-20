@@ -13,6 +13,7 @@ import productRoutes from "./routes/product.routes.js";
 import priceRoutes from "./routes/price.routes.js";
 import orderRoutes from "./routes/order.routes.js";
 import expenseRoutes from "./routes/expense.routes.js";
+import couponRoutes from "./routes/coupon.routes.js";
 import { initWebSocket } from "./websocket.js";
 import { ENV } from "./config/env.js";
 
@@ -31,7 +32,20 @@ app.use(
 );
 app.use(
   cors({
-    origin: [...ENV.CORS_ORIGINS],
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      const isAllowed =
+        ENV.CORS_ORIGINS.includes(origin) ||
+        origin.endsWith(".trycloudflare.com") ||
+        origin.endsWith(".loca.lt") ||
+        origin.includes("localhost") ||
+        origin.includes("127.0.0.1") ||
+        /^https?:\/\/(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)/.test(origin);
+      if (isAllowed || !ENV.isProduction) {
+        return callback(null, true);
+      }
+      return callback(new Error(`CORS origin not allowed: ${origin}`));
+    },
     credentials: true, // Allow HTTP-only cookies across requests
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
@@ -69,6 +83,7 @@ app.use("/api/products", productRoutes);
 app.use("/api/prices", priceRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/expenses", expenseRoutes);
+app.use("/api/coupons", couponRoutes);
 
 // 404 Route Handler
 app.use((_req: Request, res: Response) => {

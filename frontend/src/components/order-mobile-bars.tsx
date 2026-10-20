@@ -1,5 +1,5 @@
 import React from "react";
-import { ArrowRight, ShoppingCart, TicketPercent } from "lucide-react";
+import { ArrowRight, Send, ShoppingCart, TicketPercent } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatRupees, type Store } from "@/lib/workspace-data";
 import type { Coupon } from "@/lib/coupons";
@@ -11,6 +11,7 @@ interface OrderMobileBarsProps {
   total: number;
   hasItems: boolean;
   selectedStore: Store | undefined;
+  isSaved?: boolean;
   onContinueToSend: () => void;
   onSendWhatsapp: () => void;
 }
@@ -26,6 +27,7 @@ export function OrderMobileBars({
   total,
   hasItems,
   selectedStore,
+  isSaved,
   onContinueToSend,
   onSendWhatsapp,
 }: OrderMobileBarsProps) {
@@ -72,7 +74,7 @@ export function OrderMobileBars({
               disabled={!hasItems || !selectedStore}
               onClick={onSendWhatsapp}
             >
-              Send order in WhatsApp
+              <Send className="size-4" /> {isSaved ? "Send again in WhatsApp" : "Send order in WhatsApp"}
             </Button>
           </div>
         </div>

@@ -153,6 +153,21 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
       };
 
       try {
+        // 1. Immediate fast-fix via getCurrentPosition (fast network/GPS cache)
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (!bestPosition || pos.coords.accuracy < bestPosition.coords.accuracy) {
+              bestPosition = pos;
+            }
+            if (!finished && pos.coords.accuracy <= 40) {
+              void finish(pos);
+            }
+          },
+          () => {},
+          { enableHighAccuracy: true, timeout: 5000, maximumAge: 30000 }
+        );
+
+        // 2. Continuous watchPosition for precision refinement
         activeWatchIdRef.current = navigator.geolocation.watchPosition(
           (position) => {
             if (!bestPosition || position.coords.accuracy < bestPosition.coords.accuracy) {

@@ -1,7 +1,6 @@
 import React from "react";
 import {
   ArrowLeft,
-  CheckCircle2,
   MapPin,
   Navigation,
   Plus,
@@ -35,6 +34,7 @@ interface OrderSendStepProps {
   cartDetails: CartDetailItem[];
   itemCount: number;
   offers: Coupon[];
+  allCoupons?: Coupon[] | undefined;
   appliedCoupon: Coupon | null;
   offerNote: string;
   subtotal: number;
@@ -43,6 +43,8 @@ interface OrderSendStepProps {
   total: number;
   remark: string;
   shareNote: string;
+  savedOrderNumber?: string | undefined;
+  isSaved?: boolean | undefined;
   onSetRemark: (remark: string) => void;
   onApplyCoupon: (code: string) => void;
   onSetOfferNote: (note: string) => void;
@@ -65,6 +67,7 @@ export function OrderSendStep({
   cartDetails,
   itemCount,
   offers,
+  allCoupons,
   appliedCoupon,
   offerNote,
   subtotal,
@@ -73,6 +76,8 @@ export function OrderSendStep({
   total,
   remark,
   shareNote,
+  savedOrderNumber,
+  isSaved,
   onSetRemark,
   onApplyCoupon,
   onSetOfferNote,
@@ -81,6 +86,7 @@ export function OrderSendStep({
   onBackToDetails,
   onSendWhatsapp,
 }: OrderSendStepProps) {
+  const isOrderSaved = Boolean(isSaved || savedOrderNumber || shareNote);
   const hasCoordinates = Boolean(location?.latitude && location?.longitude);
 
   return (
@@ -207,6 +213,7 @@ export function OrderSendStep({
             <div className="border-t border-border px-4 py-4 lg:hidden">
               <OffersCard
                 offers={offers}
+                allCoupons={allCoupons}
                 subtotal={subtotal}
                 appliedCode={appliedCoupon?.code ?? ""}
                 note={offerNote}
@@ -248,6 +255,7 @@ export function OrderSendStep({
         <div className="hidden lg:block">
           <OffersCard
             offers={offers}
+            allCoupons={allCoupons}
             subtotal={subtotal}
             appliedCode={appliedCoupon?.code ?? ""}
             note={offerNote}
@@ -266,23 +274,13 @@ export function OrderSendStep({
           />
         </div>
 
-        <p className="mt-4 rounded-md border border-warning/20 bg-warning/5 px-3 py-2.5 text-xs leading-5 text-muted-foreground">
-          Confirming saves the order with verified GPS coordinates and opens WhatsApp for instant sharing.
-        </p>
-
-        {shareNote && (
-          <p role="status" className="mt-3 flex items-start gap-2 rounded-md bg-emerald-500/10 px-3 py-2.5 text-xs leading-5 text-emerald-600 dark:text-emerald-400">
-            <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" /> {shareNote}
-          </p>
-        )}
-
         <div className="mt-5 space-y-2.5">
           <Button
             className="hidden h-12 w-full gap-2 text-sm font-semibold lg:flex cursor-pointer"
             disabled={!cartDetails.length || !selectedStore}
             onClick={onSendWhatsapp}
           >
-            <Send className="size-4" /> Send order in WhatsApp
+            <Send className="size-4" /> {isOrderSaved ? "Send again in WhatsApp" : "Send order in WhatsApp"}
           </Button>
         </div>
       </div>

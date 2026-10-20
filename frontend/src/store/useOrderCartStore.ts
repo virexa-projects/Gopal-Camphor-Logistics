@@ -1,0 +1,59 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+
+export interface CartLine {
+  productId: string;
+  quantity: number;
+}
+
+interface OrderCartState {
+  cart: CartLine[];
+  remark: string;
+  appliedCode: string;
+  activeStoreId: string | null;
+  updateQuantity: (productId: string, quantity: number) => void;
+  setCart: (cart: CartLine[]) => void;
+  setRemark: (remark: string) => void;
+  setAppliedCode: (code: string) => void;
+  setActiveStoreId: (storeId: string | null) => void;
+  clearCart: () => void;
+}
+
+/**
+ * Zustand global store with local persistence for field sales cart (Rule 1, Rule 3, Rule 7).
+ * Prevents cart and coupon loss on page refresh or browser reload.
+ */
+export const useOrderCartStore = create<OrderCartState>()(
+  persist(
+    (set) => ({
+      cart: [],
+      remark: "",
+      appliedCode: "",
+      activeStoreId: null,
+
+      updateQuantity: (productId, quantity) =>
+        set((state) => {
+          if (quantity <= 0) {
+            return { cart: state.cart.filter((item) => item.productId !== productId) };
+          }
+          const exists = state.cart.some((item) => item.productId === productId);
+          return {
+            cart: exists
+              ? state.cart.map((item) =>
+                  item.productId === productId ? { ...item, quantity } : item
+                )
+              : [...state.cart, { productId, quantity }],
+          };
+        }),
+
+      setCart: (cart) => set({ cart }),
+      setRemark: (remark) => set({ remark }),
+      setAppliedCode: (appliedCode) => set({ appliedCode }),
+      setActiveStoreId: (activeStoreId) => set({ activeStoreId }),
+      clearCart: () => set({ cart: [], remark: "", appliedCode: "" }),
+    }),
+    {
+      name: "gopal_camphor_order_cart_v1",
+    }
+  )
+);

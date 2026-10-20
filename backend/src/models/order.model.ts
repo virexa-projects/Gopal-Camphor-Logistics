@@ -33,6 +33,18 @@ export interface IOrder extends Document {
   total: number;
   couponCode?: string | undefined;
   couponTitle?: string | undefined;
+  discountType?: "percent" | "flat" | undefined;
+  discountValue?: number | undefined;
+  discountDetails?: {
+    code?: string | undefined;
+    title?: string | undefined;
+    type?: "percent" | "flat" | undefined;
+    value?: number | undefined;
+    amount: number;
+    subtotalBeforeDiscount: number;
+    netSubtotal: number;
+    appliedAt?: string | undefined;
+  } | undefined;
   remark?: string | undefined;
   status: OrderStatus;
   approvedBy?: string | undefined;
@@ -116,6 +128,18 @@ const orderSchema = new Schema<IOrder>(
     total: { type: Number, required: true, min: 0, default: 0 },
     couponCode: { type: String, trim: true },
     couponTitle: { type: String, trim: true },
+    discountType: { type: String, enum: ["percent", "flat"] },
+    discountValue: { type: Number, min: 0 },
+    discountDetails: {
+      code: { type: String, trim: true },
+      title: { type: String, trim: true },
+      type: { type: String, enum: ["percent", "flat"] },
+      value: { type: Number, min: 0 },
+      amount: { type: Number, min: 0 },
+      subtotalBeforeDiscount: { type: Number, min: 0 },
+      netSubtotal: { type: Number, min: 0 },
+      appliedAt: { type: String },
+    },
     remark: { type: String, trim: true, default: "" },
     status: {
       type: String,

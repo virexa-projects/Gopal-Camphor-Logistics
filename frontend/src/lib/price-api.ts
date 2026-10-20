@@ -1,4 +1,6 @@
-const API_BASE = "http://localhost:5000";
+import { APP_CONFIG } from "@/lib/config";
+
+const API_BASE = APP_CONFIG.apiUrl;
 
 export interface PriceItem {
   id: string;

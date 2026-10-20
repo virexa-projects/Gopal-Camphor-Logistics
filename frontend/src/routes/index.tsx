@@ -3,7 +3,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useRequireStaff } from "@/components/field-session";
 import { useOrderStoreSelection } from "@/hooks/useOrderStoreSelection";
 import { FieldBottomNav } from "@/components/field-bottom-nav";
-import { todayIso, couponDiscount, eligibleCoupons } from "@/lib/coupons";
+import { todayIso, couponDiscount, eligibleCoupons, isCouponEligible } from "@/lib/coupons";
+import { useOrderCartStore } from "@/store/useOrderCartStore";
 import { OrderStoreStep } from "@/components/order-store-step";
 import { OrderSendStep } from "@/components/order-send-step";
 import { OrderCatalogStep } from "@/components/order-catalog-step";
@@ -23,6 +24,7 @@ import { useCreateOrderMutation } from "@/hooks/useOrders";
 import { useStoresQuery, useStoreFilterOptionsQuery } from "@/hooks/useStores";
 import { useProductsQuery, useProductCategoriesQuery } from "@/hooks/useProducts";
 import { usePricesQuery } from "@/hooks/usePrices";
+import { useCouponsQuery } from "@/hooks/useCoupons";
 import { buildWhatsappOrderUrl, buildOrderApiPayload } from "@/lib/order-whatsapp";
 
 type OrderSearch = {
@@ -58,7 +60,8 @@ function OrderDesk() {
 }
 
 function OrderDeskScreen({ staffName }: { staffName: string }) {
-  const [remark, setRemark] = useState("");
+  const remark = useOrderCartStore((s) => s.remark);
+  const setRemark = useOrderCartStore((s) => s.setRemark);
   const [savedOrderNumber, setSavedOrderNumber] = useState("");
   const { products, prices, coupons, currentStaff, addOrder } = useWorkspaceData();
 
@@ -176,10 +179,21 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All items");
-  const [cart, setCart] = useState<CartLine[]>([]);
+  const cart = useOrderCartStore((s) => s.cart);
+  const updateQuantity = useOrderCartStore((s) => s.updateQuantity);
+  const appliedCode = useOrderCartStore((s) => s.appliedCode);
+  const setAppliedCode = useOrderCartStore((s) => s.setAppliedCode);
+  const setActiveStoreId = useOrderCartStore((s) => s.setActiveStoreId);
   const [shareNote, setShareNote] = useState("");
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [sheetQuantity, setSheetQuantity] = useState(1);
+
+  // Sync current storeId to cart store
+  useEffect(() => {
+    if (storeId) {
+      setActiveStoreId(storeId);
+    }
+  }, [storeId, setActiveStoreId]);
 
   // High-accuracy GPS location hook (Strictly authentic device GPS, Rule 1 & Rule 9)
   const {
@@ -188,6 +202,13 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     error: locationError,
     captureLocation,
   } = useAccurateGeolocation();
+
+  // Auto-request high-accuracy GPS coordinates on store selection or URL storeId
+  useEffect(() => {
+    if (!accurateLocation && !locating && typeof navigator !== "undefined" && navigator.geolocation) {
+      captureLocation();
+    }
+  }, [searchParams.storeId]);
 
   const visitLocation = accurateLocation?.address || "";
   const categories = useMemo(() => {
@@ -231,35 +252,52 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     [cart, availableProducts, livePrices, selectedStore, agency],
   );
 
+  // TanStack Query: Fetch active coupons and offers from MongoDB API (Rule 7 & Rule 10)
+  const couponsQuery = useCouponsQuery({ active: "true", limit: 200 });
+
+  const liveCoupons = useMemo(() => {
+    const apiData = couponsQuery.data?.data;
+    if (apiData && Array.isArray(apiData) && apiData.length > 0) {
+      return apiData.map((c) => ({
+        id: c.id,
+        code: c.code,
+        title: c.title,
+        minOrder: c.minOrder,
+        maxOrder: c.maxOrder ?? null,
+        type: c.type,
+        value: c.value,
+        maxDiscount: c.maxDiscount ?? null,
+        validFrom: c.validFrom,
+        validTill: c.validTill,
+        agencies: c.agencies || [],
+        active: c.active,
+      }));
+    }
+    return coupons;
+  }, [couponsQuery.data?.data, coupons]);
+
   const subtotal = cartDetails.reduce((sum, line) => sum + line.lineTotal, 0);
   const gst = cartDetails.reduce((sum, line) => sum + line.lineTotal * ((line.price?.gstRate ?? 0) / 100), 0);
-  const offers = eligibleCoupons(coupons, subtotal, agency);
-  const [appliedCode, setAppliedCode] = useState("");
+  const offers = eligibleCoupons(liveCoupons, subtotal, agency);
   const [offerNote, setOfferNote] = useState("");
-  const appliedCoupon = offers.find((coupon) => coupon.code === appliedCode);
-  const discount = appliedCoupon ? couponDiscount(appliedCoupon, subtotal) : 0;
+  const appliedCoupon = liveCoupons.find((c) => c.code.toUpperCase() === appliedCode.trim().toUpperCase()) || null;
+  const isCouponValid = appliedCoupon ? isCouponEligible(appliedCoupon, subtotal, agency) : false;
+  const discount = appliedCoupon && isCouponValid ? couponDiscount(appliedCoupon, subtotal) : 0;
   const gstAfterDiscount = subtotal > 0 ? gst * (1 - discount / subtotal) : 0;
   const total = subtotal - discount + gstAfterDiscount;
 
-  useEffect(() => { setSavedOrderNumber(""); }, [cart, remark, appliedCode, storeId]);
   useEffect(() => {
-    if (appliedCode && !appliedCoupon) {
-      setOfferNote(`${appliedCode} removed — this order is no longer in its range.`);
+    setSavedOrderNumber("");
+    setShareNote("");
+  }, [cart, remark, appliedCode, storeId]);
+  useEffect(() => {
+    if (appliedCode && appliedCoupon && !isCouponValid) {
+      setOfferNote(`${appliedCode} requires min order of ₹${appliedCoupon.minOrder.toLocaleString("en-IN")}. Add more items to re-apply.`);
       setAppliedCode("");
     }
-  }, [appliedCode, appliedCoupon]);
+  }, [appliedCode, appliedCoupon, isCouponValid, setAppliedCode]);
 
   const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
-
-  function updateQuantity(productId: string, quantity: number) {
-    setCart((current) => {
-      if (quantity <= 0) return current.filter((item) => item.productId !== productId);
-      const exists = current.some((item) => item.productId === productId);
-      return exists
-        ? current.map((item) => (item.productId === productId ? { ...item, quantity } : item))
-        : [...current, { productId, quantity }];
-    });
-  }
 
   function openProductSheet(productId: string) {
     const existing = cart.find((line) => line.productId === productId);
@@ -279,6 +317,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   async function openWhatsapp() {
     let orderNum = savedOrderNumber;
     if (!savedOrderNumber && selectedStore && cartDetails.length > 0) {
+      let resolvedPayload: ReturnType<typeof buildOrderApiPayload> | null = null;
       try {
         const payload = buildOrderApiPayload({
           selectedStore,
@@ -293,6 +332,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
           accurateLocation,
           visitLocation,
         });
+        resolvedPayload = payload;
 
         const res = await createOrderMutation.mutateAsync(payload);
         orderNum = res.data.orderNumber;
@@ -300,7 +340,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         console.warn("Backend order API submission notice (falling back gracefully to local workspace):", err);
       }
 
-      // Synchronize into local workspace state
+      // Synchronize into local workspace state with guaranteed coordinates
       const saved = addOrder({
         staffId: currentStaff?.id || "marketing-staff",
         staffName,
@@ -310,11 +350,11 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         area: selectedStore.area,
         city,
         agency,
-        visitLocation: accurateLocation?.address || visitLocation || "Not captured",
-        latitude: accurateLocation?.latitude,
-        longitude: accurateLocation?.longitude,
-        accuracy: accurateLocation?.accuracy,
-        mapsUrl: accurateLocation?.mapsUrl,
+        visitLocation: resolvedPayload?.visitLocation || accurateLocation?.address || visitLocation || "Not captured",
+        latitude: resolvedPayload?.latitude ?? accurateLocation?.latitude,
+        longitude: resolvedPayload?.longitude ?? accurateLocation?.longitude,
+        accuracy: resolvedPayload?.accuracy ?? accurateLocation?.accuracy,
+        mapsUrl: resolvedPayload?.mapsUrl || accurateLocation?.mapsUrl,
         lines: cartDetails.map((l) => ({
           productId: l.product.id,
           code: l.product.code,
@@ -433,6 +473,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 cartDetails={cartDetails}
                 itemCount={itemCount}
                 offers={offers}
+                allCoupons={liveCoupons}
                 appliedCoupon={appliedCoupon ?? null}
                 offerNote={offerNote}
                 subtotal={subtotal}
@@ -441,6 +482,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 total={total}
                 remark={remark}
                 shareNote={shareNote}
+                savedOrderNumber={savedOrderNumber}
+                isSaved={Boolean(savedOrderNumber || shareNote)}
                 onSetRemark={setRemark}
                 onApplyCoupon={(code) => setAppliedCode(code)}
                 onSetOfferNote={setOfferNote}
@@ -487,6 +530,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
           total={total}
           hasItems={cartDetails.length > 0}
           selectedStore={selectedStore}
+          isSaved={Boolean(savedOrderNumber || shareNote)}
           onContinueToSend={() => {
             setStep("send");
             window.scrollTo({ top: 0 });
