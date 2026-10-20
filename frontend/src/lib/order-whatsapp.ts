@@ -2,6 +2,7 @@ import { APP_CONFIG } from "@/lib/config";
 import { formatRupees, type Store } from "@/lib/workspace-data";
 import type { AccurateLocation } from "@/lib/use-accurate-geolocation";
 import type { ClientCreateOrderInput } from "@/lib/order-api";
+import { orderTotals, type Order } from "@/lib/orders";
 
 export interface WhatsappOrderParams {
   orderNumber: string;
@@ -157,3 +158,61 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
   const targetWhatsApp = APP_CONFIG.whatsappTargetPhone;
   return `https://wa.me/${targetWhatsApp}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
+
+/**
+ * Builds the official sales confirmation WhatsApp link directly from an existing Order record (Rule 1, Rule 9).
+ */
+export function buildWhatsappUrlFromOrder(
+  order: Order,
+  matchedStore?: Store | { state?: string | undefined; district?: string | undefined; name?: string | undefined; area?: string | undefined }
+): string {
+  const t = orderTotals(order);
+  const state = matchedStore?.state || "Tamil Nadu";
+  const district = matchedStore?.district || order.city;
+
+  const storeInfo: Store = {
+    id: order.storeId,
+    name: order.storeName,
+    state,
+    district,
+    city: order.city,
+    area: order.area,
+    address: "",
+  };
+
+  const accurateLocation: AccurateLocation | null =
+    order.latitude && order.longitude
+      ? {
+          latitude: order.latitude,
+          longitude: order.longitude,
+          accuracy: order.accuracy ?? 0,
+          mapsUrl: order.mapsUrl || `https://www.google.com/maps?q=${order.latitude},${order.longitude}`,
+          address: order.visitLocation || "Recorded",
+          timestamp: order.createdAt || new Date().toISOString(),
+        }
+      : null;
+
+  return buildWhatsappOrderUrl({
+    orderNumber: order.number,
+    selectedStore: storeInfo,
+    city: order.city,
+    agency: order.agency,
+    staffName: order.staffName,
+    accurateLocation,
+    visitLocation: order.visitLocation || "Recorded",
+    cartDetails: order.lines.map((l) => ({
+      product: { name: l.name },
+      quantity: l.quantity,
+      lineTotal: l.unitPrice * l.quantity,
+    })),
+    subtotal: t.subtotal,
+    discount: t.discount,
+    gstAfterDiscount: t.gst,
+    total: t.total,
+    appliedCoupon: order.couponCode
+      ? { code: order.couponCode, title: order.couponTitle || order.couponCode }
+      : null,
+    remark: order.remark || "",
+  });
+}
+

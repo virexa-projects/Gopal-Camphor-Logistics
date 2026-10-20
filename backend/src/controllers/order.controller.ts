@@ -1,8 +1,8 @@
 import { Request, Response } from "express";
 import { Order, IOrderLine } from "../models/order.model.js";
 import { User } from "../models/user.model.js";
-import { CreateOrderInput, OrderQueryInput, orderQuerySchema } from "../schemas/order.schema.js";
-import { broadcastNewOrder } from "../websocket.js";
+import { CreateOrderInput, OrderQueryInput, orderQuerySchema, UpdateOrderStatusInput } from "../schemas/order.schema.js";
+import { broadcastNewOrder, broadcastOrderStatusUpdated } from "../websocket.js";
 import { renderInvoiceHtml } from "../utils/invoice-template.js";
 
 /**
@@ -94,7 +94,7 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
       couponCode: input.couponCode,
       couponTitle: input.couponTitle,
       remark: input.remark || "",
-      status: "submitted",
+      status: "pending",
       // GPS Coordinates
       visitLocation: input.visitLocation || "",
       latitude: input.latitude,
@@ -258,4 +258,79 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
     res.status(500).send("Failed to render invoice");
   }
 }
+
+/**
+ * PATCH /api/orders/:id/status
+ * Admin-only approval or rejection of a sales order (Rule 8 & Rule 9).
+ * Broadcasts status update via WebSocket so marketing staff see it in real-time.
+ */
+export async function updateOrderStatus(req: Request, res: Response): Promise<void> {
+  try {
+    const authUser = req.user;
+    if (!authUser || authUser.role !== "admin") {
+      res.status(403).json({ success: false, message: "Forbidden: Admin authorization required" });
+      return;
+    }
+
+    const idStr = Array.isArray(req.params.id) ? req.params.id[0] || "" : req.params.id || "";
+    const { status, rejectionReason } = req.body as UpdateOrderStatusInput;
+
+    const isObjectId = /^[0-9a-fA-F]{24}$/.test(idStr);
+    const query = isObjectId ? { $or: [{ _id: idStr }, { orderNumber: idStr }] } : { orderNumber: idStr };
+
+    const adminDoc = await User.findById(authUser.id).select("name phone").lean();
+    const adminName = adminDoc?.name || authUser.phone || "Admin";
+
+    const setFields: Record<string, unknown> = {
+      status,
+    };
+    const unsetFields: Record<string, unknown> = {};
+
+    if (status === "approved") {
+      setFields["approvedBy"] = adminName;
+      setFields["approvedAt"] = new Date();
+      unsetFields["rejectionReason"] = 1;
+    } else if (status === "rejected") {
+      setFields["rejectionReason"] = rejectionReason || "Rejected by admin";
+      unsetFields["approvedBy"] = 1;
+      unsetFields["approvedAt"] = 1;
+    }
+
+    const updateDoc: Record<string, unknown> = { $set: setFields };
+    if (Object.keys(unsetFields).length > 0) {
+      updateDoc["$unset"] = unsetFields;
+    }
+
+    const updatedOrder = await Order.findOneAndUpdate(
+      query,
+      updateDoc,
+      { new: true }
+    ).lean();
+
+    if (!updatedOrder) {
+      res.status(404).json({ success: false, message: "Order not found" });
+      return;
+    }
+
+    // Broadcast status change immediately to both marketing staff and admin dashboards
+    try {
+      broadcastOrderStatusUpdated(updatedOrder);
+    } catch (wsErr) {
+      console.warn("[Order Controller] WebSocket broadcast notice:", wsErr);
+    }
+
+    res.json({
+      success: true,
+      message: `Order marked as ${status}`,
+      data: updatedOrder,
+    });
+  } catch (error) {
+    console.error("[Order Controller] updateOrderStatus error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to update order status",
+    });
+  }
+}
+
 

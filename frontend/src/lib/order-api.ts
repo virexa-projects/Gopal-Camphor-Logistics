@@ -69,7 +69,10 @@ export interface OrderItem {
   couponCode?: string;
   couponTitle?: string;
   remark?: string;
-  status: "submitted" | "processing" | "completed" | "cancelled";
+  status: "pending" | "approved" | "rejected" | "submitted" | "processing" | "completed" | "cancelled";
+  approvedBy?: string;
+  approvedAt?: string;
+  rejectionReason?: string;
   visitLocation?: string;
   latitude?: number;
   longitude?: number;
@@ -161,4 +164,25 @@ export async function getOrders(params: {
 
   const queryStr = qs.toString();
   return apiFetch<OrderListResponse>(`/api/orders${queryStr ? `?${queryStr}` : ""}`);
+}
+
+/**
+ * Update order status (Admin accept / reject) with reason note (Rule 8 & Rule 9).
+ */
+export async function updateOrderStatus(
+  id: string,
+  status: "approved" | "rejected" | "pending",
+  rejectionReason?: string
+): Promise<{
+  success: boolean;
+  message: string;
+  data: OrderItem;
+}> {
+  return apiFetch(`/api/orders/${id}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      status,
+      rejectionReason: rejectionReason?.trim() || undefined,
+    }),
+  });
 }

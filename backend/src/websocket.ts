@@ -127,3 +127,30 @@ export function broadcastExpenseStatusUpdated(expense: any): void {
 
   console.log(`[WebSocket] Broadcasted EXPENSE_STATUS_UPDATED (${expense._id} -> ${expense.status}) to ${sentCount} client(s).`);
 }
+
+/**
+ * Broadcast order status update (approved/rejected) to both admin panel and marketing staff in real-time.
+ */
+export function broadcastOrderStatusUpdated(order: any): void {
+  if (!wss) {
+    console.warn("[WebSocket] Cannot broadcast order status update: WebSocket server is not initialized.");
+    return;
+  }
+
+  const payload = JSON.stringify({
+    type: "ORDER_STATUS_UPDATED",
+    timestamp: new Date().toISOString(),
+    data: order,
+  });
+
+  let sentCount = 0;
+  wss.clients.forEach((client) => {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(payload);
+      sentCount++;
+    }
+  });
+
+  console.log(`[WebSocket] Broadcasted ORDER_STATUS_UPDATED (${order.orderNumber || order._id} -> ${order.status}) to ${sentCount} client(s).`);
+}
+

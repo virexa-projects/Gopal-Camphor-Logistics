@@ -59,5 +59,11 @@ export const orderQuerySchema = z.object({
   to: z.string().trim().optional(),
 });
 
+export const updateOrderStatusSchema = z.object({
+  status: z.enum(ORDER_STATUSES, { required_error: "Status is required" }),
+  rejectionReason: z.string().trim().max(500, "Rejection reason cannot exceed 500 characters").optional(),
+});
+
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type OrderQueryInput = z.infer<typeof orderQuerySchema>;
+export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;

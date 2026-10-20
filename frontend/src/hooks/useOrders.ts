@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   createOrder,
   getOrders,
+  updateOrderStatus,
   type ClientCreateOrderInput,
   type OrderItem,
 } from "@/lib/order-api";
@@ -49,3 +50,37 @@ export function useCreateOrderMutation() {
     },
   });
 }
+
+/**
+ * Hook to update order status (Accept / Reject) with reason note (Rule 7 & Rule 8).
+ */
+export function useUpdateOrderStatusMutation() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({
+      id,
+      status,
+      rejectionReason,
+    }: {
+      id: string;
+      status: "approved" | "rejected" | "pending";
+      rejectionReason?: string;
+    }) => updateOrderStatus(id, status, rejectionReason),
+    onSuccess: (response, variables) => {
+      queryClient.invalidateQueries({ queryKey: ORDERS_QUERY_KEY });
+      if (variables.status === "approved") {
+        toast.success(`Order ${response.data?.orderNumber || "GK"} accepted & approved!`);
+      } else if (variables.status === "rejected") {
+        toast.error(`Order ${response.data?.orderNumber || "GK"} rejected`);
+      } else {
+        toast.info(`Order status updated`);
+      }
+    },
+    onError: (error: any) => {
+      const msg = error?.message || "Failed to update order status";
+      toast.error(msg);
+    },
+  });
+}
+

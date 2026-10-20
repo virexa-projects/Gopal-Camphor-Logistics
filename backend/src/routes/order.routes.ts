@@ -1,12 +1,13 @@
 import { Router } from "express";
 import { authenticate } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
-import { createOrderSchema } from "../schemas/order.schema.js";
+import { createOrderSchema, updateOrderStatusSchema } from "../schemas/order.schema.js";
 import {
   createOrder,
   getOrders,
   getOrderById,
   getOrderInvoice,
+  updateOrderStatus,
 } from "../controllers/order.controller.js";
 
 const router = Router();
@@ -19,6 +20,14 @@ router.get("/", authenticate, getOrders);
 
 // Public Sales Invoice route for WhatsApp shared links (Rule 8)
 router.get("/:id/invoice", getOrderInvoice);
+
+// Update order status (Admin accept / reject) (Rule 8)
+router.patch(
+  "/:id/status",
+  authenticate,
+  validateBody(updateOrderStatusSchema),
+  updateOrderStatus
+);
 
 // Get single order details
 router.get("/:id", authenticate, getOrderById);

@@ -1,6 +1,6 @@
 import { Schema, model, Document } from "mongoose";
 
-export const ORDER_STATUSES = ["submitted", "processing", "completed", "cancelled"] as const;
+export const ORDER_STATUSES = ["pending", "approved", "rejected", "submitted", "processing", "completed", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export interface IOrderLine {
@@ -35,6 +35,9 @@ export interface IOrder extends Document {
   couponTitle?: string | undefined;
   remark?: string | undefined;
   status: OrderStatus;
+  approvedBy?: string | undefined;
+  approvedAt?: Date | undefined;
+  rejectionReason?: string | undefined;
   // High accuracy GPS Proof of Visit
   visitLocation?: string | undefined;
   latitude?: number | undefined;
@@ -120,9 +123,12 @@ const orderSchema = new Schema<IOrder>(
         values: ORDER_STATUSES,
         message: "{VALUE} is not a valid order status",
       },
-      default: "submitted",
+      default: "pending",
       index: true,
     },
+    approvedBy: { type: String, trim: true },
+    approvedAt: { type: Date },
+    rejectionReason: { type: String, trim: true },
     // GPS Visit Coordinates
     visitLocation: { type: String, trim: true, default: "" },
     latitude: { type: Number },
