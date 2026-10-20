@@ -23,7 +23,9 @@ declare global {
  */
 export async function authenticate(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const token = req.cookies?.[ENV.COOKIE_NAME];
+    const token =
+      req.cookies?.[ENV.COOKIE_NAME] ||
+      req.headers.authorization?.replace(/^Bearer\s+/i, "");
 
     if (!token) {
       res.status(401).json({
@@ -38,13 +40,16 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     // Fast check: verify user still exists in database
     const user = await User.findById(decoded.id).select("role phone").lean();
     if (!user) {
-      res.clearCookie(ENV.COOKIE_NAME, {
+      const clearOptions: Record<string, unknown> = {
         httpOnly: true,
         secure: ENV.COOKIE_SECURE,
         sameSite: ENV.COOKIE_SAME_SITE,
         path: "/",
-        domain: ENV.COOKIE_DOMAIN,
-      });
+      };
+      if (ENV.COOKIE_DOMAIN) {
+        clearOptions["domain"] = ENV.COOKIE_DOMAIN;
+      }
+      res.clearCookie(ENV.COOKIE_NAME, clearOptions);
       res.status(401).json({
         success: false,
         message: "User account no longer exists. Please sign in again.",
@@ -60,13 +65,16 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
 
     next();
   } catch (error) {
-    res.clearCookie(ENV.COOKIE_NAME, {
+    const clearOptions: Record<string, unknown> = {
       httpOnly: true,
       secure: ENV.COOKIE_SECURE,
       sameSite: ENV.COOKIE_SAME_SITE,
       path: "/",
-      domain: ENV.COOKIE_DOMAIN,
-    });
+    };
+    if (ENV.COOKIE_DOMAIN) {
+      clearOptions["domain"] = ENV.COOKIE_DOMAIN;
+    }
+    res.clearCookie(ENV.COOKIE_NAME, clearOptions);
     res.status(401).json({
       success: false,
       message: "Session expired or invalid token. Please sign in again.",

@@ -119,8 +119,15 @@ export function VisitLocationPin({
 
             <div className="flex items-center gap-2">
               {location.accuracy > 0 && (
-                <span className="rounded-md border border-border/80 bg-background px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                  ±{location.accuracy}m accuracy
+                <span
+                  className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
+                    location.accuracy <= 50
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                      : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                  }`}
+                >
+                  ±{location.accuracy >= 1000 ? `${Math.round(location.accuracy / 1000)}km` : `${location.accuracy}m`}{" "}
+                  {location.accuracy <= 50 ? "GPS" : "Approx."}
                 </span>
               )}
 
@@ -137,6 +144,15 @@ export function VisitLocationPin({
               )}
             </div>
           </div>
+
+          {location.accuracy > 100 && (
+            <div className="flex items-start gap-1.5 rounded-lg bg-amber-500/10 p-2 text-[11px] leading-tight text-amber-700 dark:text-amber-400">
+              <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
+              <span>
+                Desktop / Wi-Fi IP location detected (±{Math.round(location.accuracy / 1000)}km). To capture exact shop coordinates (±5m), open on a mobile phone with GPS enabled.
+              </span>
+            </div>
+          )}
 
           <div className="flex items-center justify-between pt-1 border-t border-border/40 sm:hidden text-xs">
             <span className="text-[11px] text-muted-foreground truncate max-w-[190px]">

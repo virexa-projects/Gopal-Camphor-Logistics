@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useRouterState } from "@tanstack/react-router";
-import { LogOut } from "lucide-react";
+import { LogOut, Menu } from "lucide-react";
 
 interface HeaderProps {
   section?: string;
@@ -8,6 +8,7 @@ interface HeaderProps {
   user?: { name?: string; role?: string } | null;
   onSignOut?: () => void;
   rightSlot?: React.ReactNode;
+  onToggleMobileSidebar?: () => void;
 }
 
 /**
@@ -20,6 +21,7 @@ export function Header({
   user,
   onSignOut,
   rightSlot,
+  onToggleMobileSidebar,
 }: HeaderProps) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
@@ -36,8 +38,22 @@ export function Header({
 
   return (
     <header className="sticky top-0 z-20 flex min-h-[66px] items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur md:px-8">
-      {/* Breadcrumbs */}
-      <div className="flex min-w-0 items-center gap-3 text-sm">
+      {/* Breadcrumbs & Mobile Menu Toggle */}
+      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3 text-sm">
+        {onToggleMobileSidebar && (
+          <button
+            type="button"
+            onClick={onToggleMobileSidebar}
+            title="Open menu"
+            aria-label="Open navigation menu"
+            className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground xl:hidden cursor-pointer"
+          >
+            <Menu className="size-4" />
+          </button>
+        )}
+        <span className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-[10px] font-bold text-primary-foreground xl:hidden">
+          GK
+        </span>
         <span className="hidden text-muted-foreground sm:inline">Admin setup</span>
         <span className="hidden text-muted-foreground/50 sm:inline">/</span>
         <span className="truncate font-semibold text-foreground">{activeSection}</span>

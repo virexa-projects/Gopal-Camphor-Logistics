@@ -116,10 +116,7 @@ export function AdminOrders() {
         <div>
           <div className="mb-2 flex items-center gap-2">
             <p className="text-xs font-semibold text-primary">FIELD OPERATIONS</p>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-              <span className={`size-1.5 rounded-full ${isConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
-              {isConnected ? "Live WebSocket Stream" : "Connecting stream..."}
-            </span>
+           
           </div>
           <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Orders</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">

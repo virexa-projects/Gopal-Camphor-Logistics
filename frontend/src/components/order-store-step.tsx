@@ -151,9 +151,16 @@ export function OrderStoreStep({
 
         {/* 5. STORE ADDRESS */}
         <div className="min-w-0 lg:col-span-2">
-          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-            <MapPin className="size-3.5 text-primary" /> STORE ADDRESS / OUTLET
-          </p>
+          <div className="mb-1.5 flex items-center justify-between">
+            <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+              <MapPin className="size-3.5 text-primary" /> STORE ADDRESS / OUTLET
+            </p>
+            {storeId && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                <Check className="size-3" /> Auto-filled
+              </span>
+            )}
+          </div>
           <SearchableChoice
             label="Select store address"
             value={storeId}
@@ -161,8 +168,8 @@ export function OrderStoreStep({
             disabled={!storeName || storeOutlets.length === 0}
             options={storeOutlets.map((outlet) => ({
               value: outlet.id,
-              label: outlet.area || outlet.name,
-              detail: outlet.address,
+              label: outlet.address || outlet.area || outlet.name,
+              detail: outlet.area && outlet.address && outlet.address !== outlet.area ? `Area: ${outlet.area}` : undefined,
             }))}
             onChange={onStoreIdChange}
           />

@@ -75,6 +75,7 @@ function AdminLayout() {
   const handleSignOut = useSignOut();
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   // Combine auth sources (Zustand store + TanStack Query cache) to prevent race conditions on direct navigation
   const currentUser = user || userQuery.data?.user;
@@ -119,7 +120,7 @@ function AdminLayout() {
           <div className="mx-auto grid size-12 place-items-center rounded-xl bg-destructive/10 text-destructive">
             <Shield className="size-6" />
           </div>
-          <h1 className="mt-4 font-display text-lg font-bold text-foreground">
+          <h1 className="font-display text-lg font-bold text-foreground">
             Admin Privileges Required
           </h1>
           <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
@@ -180,7 +181,7 @@ function AdminLayout() {
     );
   }
 
-  // 3. Authenticated Admin Shell: mounts Sidebar, Header, and child views via <Outlet />
+  // 5. Authenticated Admin Shell: mounts Sidebar, Header, and child views via <Outlet />
   return (
     <>
       <main className="min-h-screen bg-background text-foreground">
@@ -188,12 +189,15 @@ function AdminLayout() {
           <Sidebar
             user={currentUser || null}
             onSignOut={() => setShowSignOutConfirm(true)}
+            isMobileOpen={isMobileSidebarOpen}
+            onCloseMobile={() => setIsMobileSidebarOpen(false)}
           />
 
           <div className="min-w-0">
             <Header
               user={currentUser || null}
               onSignOut={() => setShowSignOutConfirm(true)}
+              onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
             />
 
             <div className="mx-auto max-w-[1250px] px-4 pb-12 pt-7 md:px-8 md:pt-9">

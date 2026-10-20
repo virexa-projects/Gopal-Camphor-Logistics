@@ -48,9 +48,8 @@ export function useSignOut() {
     signOut();
     // 2. Clear client-side Zustand auth state
     clearUser();
-    // 3. Reset TanStack Query cache for me query so login page doesn't auto-redirect back
-    queryClient.setQueryData(AUTH_KEYS.me, null);
-    queryClient.removeQueries({ queryKey: AUTH_KEYS.me });
+    // 3. Clear all cached TanStack queries (including auth and admin queries)
+    queryClient.clear();
 
     // 4. Request backend to clear HTTP-only cookie
     try {
@@ -59,9 +58,8 @@ export function useSignOut() {
       // Backend may be offline or already unauthenticated, continue cleanly
     } finally {
       clearUser();
-      queryClient.setQueryData(AUTH_KEYS.me, null);
-      queryClient.removeQueries({ queryKey: AUTH_KEYS.me });
-      window.location.href = "/login";
+      queryClient.clear();
+      window.location.replace("/login");
     }
   };
 }

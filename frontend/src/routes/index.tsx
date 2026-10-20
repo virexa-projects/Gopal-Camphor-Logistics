@@ -1,13 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  statesFromStores,
-  districtsForState,
-  citiesForDistrict,
-  storeNamesForHierarchy,
-  outletsForHierarchy,
-} from "@/lib/store-selection";
 import { useRequireStaff } from "@/components/field-session";
+import { useOrderStoreSelection } from "@/hooks/useOrderStoreSelection";
 import { FieldBottomNav } from "@/components/field-bottom-nav";
 import { todayIso, couponDiscount, eligibleCoupons } from "@/lib/coupons";
 import { OrderStoreStep } from "@/components/order-store-step";
@@ -28,21 +22,22 @@ import {
 import { useCreateOrderMutation } from "@/hooks/useOrders";
 import { useStoresQuery, useStoreFilterOptionsQuery } from "@/hooks/useStores";
 import { useProductsQuery, useProductCategoriesQuery } from "@/hooks/useProducts";
-import { APP_CONFIG } from "@/lib/config";
 import { usePricesQuery } from "@/hooks/usePrices";
-import type { ClientCreateOrderInput } from "@/lib/order-api";
+import { buildWhatsappOrderUrl, buildOrderApiPayload } from "@/lib/order-whatsapp";
 
 type OrderSearch = {
   step?: "details" | "products" | "send";
+  storeId?: string;
 };
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): OrderSearch => {
     const rawStep = search["step"];
-    if (rawStep === "products" || rawStep === "send") {
-      return { step: rawStep };
-    }
-    return {};
+    const rawStoreId = search["storeId"];
+    return {
+      ...(rawStep === "products" || rawStep === "send" ? { step: rawStep } : {}),
+      ...(typeof rawStoreId === "string" && rawStoreId.trim() ? { storeId: rawStoreId.trim() } : {}),
+    };
   },
   head: () => ({
     meta: [
@@ -92,18 +87,16 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   const livePrices: RegionalPrice[] = useMemo(() => {
     const list = pricesQuery.data?.data;
-    if (list && Array.isArray(list) && list.length > 0) {
-      return list.map((item) => ({
-        id: item.id,
-        productId: item.productId,
-        state: item.state,
-        district: item.district,
-        agency: item.agency,
-        amount: item.amount,
-        gstRate: item.gstRate,
-      }));
-    }
-    return prices;
+    if (!list || !Array.isArray(list) || !list.length) return prices;
+    return list.map((item) => ({
+      id: item.id,
+      productId: item.productId,
+      state: item.state,
+      district: item.district,
+      agency: item.agency,
+      amount: item.amount,
+      gstRate: item.gstRate,
+    }));
   }, [pricesQuery.data?.data, prices]);
 
   // TanStack Query: Fetch live stores & filter options directly from backend API (Rule 7 & Rule 10 - No Mock Data)
@@ -126,67 +119,58 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     }));
   }, [storesQuery.data?.data]);
 
-  // States directly from backend API filter options or stores (Rule 10)
-  const states = useMemo(() => {
-    if (filterOptionsQuery.data?.states?.length) return filterOptionsQuery.data.states;
-    return statesFromStores(stores);
-  }, [filterOptionsQuery.data?.states, stores]);
-  const [state, setState] = useState("");
-
-  const districts = useMemo(() => (state ? districtsForState(stores, state) : []), [stores, state]);
-  const [district, setDistrict] = useState("");
-
-  const cities = useMemo(() => (state && district ? citiesForDistrict(stores, state, district) : []), [stores, state, district]);
-  const [city, setCity] = useState("");
-
-  const storeNames = useMemo(
-    () => (state && district && city ? storeNamesForHierarchy(stores, state, district, city) : []),
-    [stores, state, district, city],
-  );
-  const [storeName, setStoreName] = useState("");
-
-  const storeOutlets = useMemo(
-    () => (state && district && city && storeName ? outletsForHierarchy(stores, state, district, city, storeName) : []),
-    [stores, state, district, city, storeName],
-  );
-  const [storeId, setStoreId] = useState("");
-
-  const selectedStore = useMemo(() => {
-    if (!storeId) return undefined;
-    return stores.find((store) => store.id === storeId) || storeOutlets.find((store) => store.id === storeId);
-  }, [storeId, stores, storeOutlets]);
-
-  // Agency options including "Retail", "Store", "All agencies" and custom price agencies
-  const agencies = useMemo(() => {
-    const list = new Set<string>();
-    list.add("Retail");
-    list.add("Store");
-    list.add("All agencies");
-    for (const p of prices) {
-      if (p.agency) list.add(p.agency);
-    }
-    return Array.from(list);
-  }, [prices]);
-
-  const [agency, setAgency] = useState("");
-
-  // Read-only auto-assignment of Price List (Agency) strictly driven by outlet type
-  useEffect(() => {
-    if (!selectedStore?.type) {
-      setAgency("");
-      return;
-    }
-    const typeLower = selectedStore.type.toLowerCase();
-    setAgency(typeLower === "store" ? "Store" : "Retail");
-  }, [selectedStore?.id, selectedStore?.type]);
-
   const navigate = Route.useNavigate();
   const searchParams = Route.useSearch();
   const step: Step = searchParams.step || "details";
 
+  const {
+    state,
+    district,
+    city,
+    storeName,
+    storeId,
+    agency,
+    states,
+    districts,
+    cities,
+    storeNames,
+    storeOutlets,
+    selectedStore,
+    agencies,
+    onStateChange,
+    onDistrictChange,
+    onCityChange,
+    onStoreNameChange,
+    onStoreIdChange,
+    onAgencyChange,
+  } = useOrderStoreSelection({
+    stores,
+    prices,
+    filterStates: filterOptionsQuery.data?.states,
+    urlStoreId: searchParams.storeId,
+    onSyncStoreId: (newStoreId) => {
+      navigate({
+        search: (prev) => {
+          if (prev.storeId === newStoreId) return prev;
+          const next: { step?: Step; storeId?: string } = {};
+          if (prev.step) next.step = prev.step;
+          if (newStoreId) next.storeId = newStoreId;
+          return next;
+        },
+        replace: true,
+      });
+    },
+  });
+
   const setStep = (nextStep: Step) => {
     navigate({
-      search: () => (nextStep === "details" ? {} : { step: nextStep }),
+      search: (prev) => {
+        const next: { step?: Step; storeId?: string } = {};
+        if (nextStep !== "details") next.step = nextStep;
+        const activeStoreId = storeId || prev.storeId;
+        if (activeStoreId) next.storeId = activeStoreId;
+        return next;
+      },
     });
   };
 
@@ -223,7 +207,15 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const activeProduct = availableProducts.find((product) => product.id === activeProductId) ?? null;
 
   function priceFor(product: Product, outlet: Store | undefined) {
-    return outlet ? resolveProductPrice(livePrices, product.id, outlet.state, outlet.district, agency) : undefined;
+    if (outlet?.state) {
+      const targetAgency = agency || (outlet.type?.toLowerCase() === "store" ? "Store" : "Retail");
+      const match = resolveProductPrice(livePrices, product.id, outlet.state, outlet.district, targetAgency);
+      if (match) return match;
+      const stateMatch = resolveProductPrice(livePrices, product.id, outlet.state, undefined, "All agencies");
+      if (stateMatch) return stateMatch;
+    }
+    const fallback = resolveProductPrice(livePrices, product.id, state || "Tamil Nadu", undefined, "All agencies");
+    return fallback || livePrices.find((p) => p.productId === product.id) || prices.find((p) => p.productId === product.id);
   }
 
   const cartDetails = useMemo(
@@ -240,10 +232,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   );
 
   const subtotal = cartDetails.reduce((sum, line) => sum + line.lineTotal, 0);
-  const gst = cartDetails.reduce(
-    (sum, line) => sum + line.lineTotal * ((line.price?.gstRate ?? 0) / 100),
-    0,
-  );
+  const gst = cartDetails.reduce((sum, line) => sum + line.lineTotal * ((line.price?.gstRate ?? 0) / 100), 0);
   const offers = eligibleCoupons(coupons, subtotal, agency);
   const [appliedCode, setAppliedCode] = useState("");
   const [offerNote, setOfferNote] = useState("");
@@ -266,10 +255,9 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     setCart((current) => {
       if (quantity <= 0) return current.filter((item) => item.productId !== productId);
       const exists = current.some((item) => item.productId === productId);
-      if (exists) {
-        return current.map((item) => (item.productId === productId ? { ...item, quantity } : item));
-      }
-      return [...current, { productId, quantity }];
+      return exists
+        ? current.map((item) => (item.productId === productId ? { ...item, quantity } : item))
+        : [...current, { productId, quantity }];
     });
   }
 
@@ -292,33 +280,19 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     let orderNum = savedOrderNumber;
     if (!savedOrderNumber && selectedStore && cartDetails.length > 0) {
       try {
-        const payload: ClientCreateOrderInput = {
-          storeId: selectedStore.id,
-          storeName: selectedStore.name,
-          state: selectedStore.state || state,
-          district: selectedStore.district || district,
+        const payload = buildOrderApiPayload({
+          selectedStore,
+          state,
+          district,
           city,
-          area: selectedStore.area || "",
           agency,
-          lines: cartDetails.map((l) => ({
-            productId: l.product.id,
-            code: l.product.code,
-            name: l.product.name,
-            unit: l.product.unit,
-            quantity: l.quantity,
-            unitPrice: l.price?.amount ?? 0,
-            gstRate: l.price?.gstRate ?? 0,
-          })),
+          cartDetails,
           discount,
-          couponCode: appliedCoupon?.code,
-          couponTitle: appliedCoupon?.title,
-          remark: remark.trim() || undefined,
-          visitLocation: accurateLocation?.address || visitLocation || "Not captured",
-          latitude: accurateLocation?.latitude,
-          longitude: accurateLocation?.longitude,
-          accuracy: accurateLocation?.accuracy,
-          mapsUrl: accurateLocation?.mapsUrl,
-        };
+          appliedCoupon,
+          remark,
+          accurateLocation,
+          visitLocation,
+        });
 
         const res = await createOrderMutation.mutateAsync(payload);
         orderNum = res.data.orderNumber;
@@ -359,52 +333,24 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     }
 
     const effectiveOrderNum = orderNum || savedOrderNumber || "GK-0001";
-    // WhatsApp link regex requires dots (like 127.0.0.1 or domain.com) to render clickable blue hyperlinks
-    const origin =
-      APP_CONFIG.publicAppUrl ||
-      (typeof window !== "undefined" && window.location.hostname === "localhost"
-        ? `${window.location.protocol}//127.0.0.1${window.location.port ? `:${window.location.port}` : ""}`
-        : typeof window !== "undefined" ? window.location.origin : "");
-    const invoiceUrl = `${origin}/api/orders/${effectiveOrderNum}/invoice`;
-    const locationUrl =
-      accurateLocation?.mapsUrl ||
-      (accurateLocation?.latitude && accurateLocation?.longitude
-        ? `https://www.google.com/maps?q=${accurateLocation.latitude},${accurateLocation.longitude}`
-        : "");
+    const whatsappUrl = buildWhatsappOrderUrl({
+      orderNumber: effectiveOrderNum,
+      selectedStore,
+      city,
+      agency,
+      staffName,
+      accurateLocation,
+      visitLocation,
+      cartDetails,
+      subtotal,
+      discount,
+      gstAfterDiscount,
+      total,
+      appliedCoupon: appliedCoupon ? { code: appliedCoupon.code, title: appliedCoupon.title } : undefined,
+      remark,
+    });
 
-    const lines = [
-      `*GOPAL KARPOORAM — SALES ORDER CONFIRMATION*`,
-      `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-      `📦 *Order No:* ${effectiveOrderNum}`,
-      `🏪 *Store:* ${selectedStore?.name ?? ""} (${[selectedStore?.state, selectedStore?.district, city, selectedStore?.area].filter(Boolean).join(", ")})`,
-      `🏷️ *Price Category:* ${agency}`,
-      `👤 *Taken by:* ${staffName}`,
-      "",
-      locationUrl ? `📍 *Verified Store Visit GPS Proof:*\n${locationUrl}` : `📍 *Visit Location:*\n${visitLocation || "Recorded"}`,
-      "",
-      `📄 *Download Official Sales Invoice:*\n${invoiceUrl}`,
-      `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-      `*ITEMS ORDERED:*`,
-      ...cartDetails.map(
-        (line) => `• ${line.product.name} × ${line.quantity} — ${formatRupees(line.lineTotal)}`,
-      ),
-      `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-      `Subtotal: ${formatRupees(subtotal)}`,
-      ...(appliedCoupon ? [`Coupon ${appliedCoupon.code} (${appliedCoupon.title}): -${formatRupees(discount)}`] : []),
-      `GST Tax: ${formatRupees(gstAfterDiscount)}`,
-      `*TOTAL AMOUNT: ${formatRupees(total)}*`,
-      ...(remark.trim() ? ["", `*Remark:* ${remark.trim()}`] : []),
-      "",
-      `_Tap to download/print official invoice:_`,
-      invoiceUrl,
-    ];
-
-    const targetWhatsApp = APP_CONFIG.whatsappTargetPhone;
-    window.open(
-      `https://wa.me/${targetWhatsApp}?text=${encodeURIComponent(lines.join("\n"))}`,
-      "_blank",
-      "noopener,noreferrer"
-    );
+    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
     setShareNote(`Order ${effectiveOrderNum} saved to database. WhatsApp opened for +91 99449 43245 with invoice link & GPS location.`);
   }
 
@@ -438,40 +384,12 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 storeNames={storeNames}
                 storeOutlets={storeOutlets}
                 agencies={agencies}
-                onStateChange={(nextState) => {
-                  setState(nextState);
-                  setDistrict("");
-                  setCity("");
-                  setStoreName("");
-                  setStoreId("");
-                  setAgency("");
-                }}
-                onDistrictChange={(nextDist) => {
-                  setDistrict(nextDist);
-                  setCity("");
-                  setStoreName("");
-                  setStoreId("");
-                  setAgency("");
-                }}
-                onCityChange={(nextCity) => {
-                  setCity(nextCity);
-                  setStoreName("");
-                  setStoreId("");
-                  setAgency("");
-                }}
-                onStoreNameChange={(nextStore) => {
-                  setStoreName(nextStore);
-                  setStoreId("");
-                  setAgency("");
-                }}
-                onStoreIdChange={(nextId) => {
-                  setStoreId(nextId);
-                  const matched = stores.find((s) => s.id === nextId) || storeOutlets.find((s) => s.id === nextId);
-                  if (matched?.type) {
-                    setAgency(matched.type.toLowerCase() === "store" ? "Store" : "Retail");
-                  }
-                }}
-                onAgencyChange={setAgency}
+                onStateChange={onStateChange}
+                onDistrictChange={onDistrictChange}
+                onCityChange={onCityChange}
+                onStoreNameChange={onStoreNameChange}
+                onStoreIdChange={onStoreIdChange}
+                onAgencyChange={onAgencyChange}
                 accurateLocation={accurateLocation}
                 locating={locating}
                 locationError={locationError}

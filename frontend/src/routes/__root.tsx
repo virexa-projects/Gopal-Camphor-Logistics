@@ -13,6 +13,8 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportError } from "../lib/error-reporting";
 import { WorkspaceProvider } from "@/lib/workspace-data";
+import { Toaster } from "@/components/ui/sonner";
+import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 
 function NotFoundComponent() {
   return (
@@ -144,15 +146,23 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+function RealtimeListener() {
+  useRealtimeOrders();
+  return null;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   return (
     <QueryClientProvider client={queryClient}>
       <WorkspaceProvider>
+        <RealtimeListener />
+        <Toaster richColors position="top-right" />
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
         <Outlet />
       </WorkspaceProvider>
     </QueryClientProvider>
   );
 }
+

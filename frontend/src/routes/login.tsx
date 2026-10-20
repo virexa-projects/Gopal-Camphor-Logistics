@@ -30,12 +30,12 @@ function LoginPage() {
   const search = useSearch({ from: "/login" });
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuthStore();
-  const { data: statusData, isLoading: isStatusLoading } = useAuthStatus();
+  const { data: statusData } = useAuthStatus();
   useCurrentUser(); // Hydrate session from HTTP-only cookie
 
-  // Check if an admin already exists in the database
-  const hasAdmin = statusData?.hasAdmin ?? false;
-  const isInitialSetup = !isStatusLoading && !hasAdmin;
+  // Only show first-time registration if status query explicitly confirms 0 admins in DB.
+  // Defaults to false so the login form renders instantly on refresh with zero loading screen flicker.
+  const isInitialSetup = statusData !== undefined && statusData?.hasAdmin === false;
 
   // If already logged in, redirect away from /login based on role
   React.useEffect(() => {
@@ -52,16 +52,11 @@ function LoginPage() {
 
   return (
     <AuthLayout title="Gopal Karpooram Logistics">
-      {isStatusLoading ? (
-        <div className="py-12 text-center text-xs text-muted-foreground">
-          <div className="mx-auto mb-3 size-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          Verifying system status...
-        </div>
-      ) : isInitialSetup ? (
+      {isInitialSetup ? (
         /* When NO admin exists in DB: Show Register directly */
         <RegisterForm isFirstUser={true} />
       ) : (
-        /* When admin already exists in DB: Register tab is HIDDEN; Show Login only */
+        /* Show Login directly without any blocking loading screen */
         <LoginForm redirectPath={search.redirect} />
       )}
     </AuthLayout>

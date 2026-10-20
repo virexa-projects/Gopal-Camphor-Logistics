@@ -4,7 +4,7 @@ import { CheckCircle2, ChevronDown, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export type ChoiceOption = { value: string; label: string; detail?: string };
+export type ChoiceOption = { value: string; label: string; detail?: string | undefined };
 
 export function SearchableChoice({ label, value, options, placeholder, disabled, onChange }: {
   label: string; value: string; options: ChoiceOption[]; placeholder: string; disabled?: boolean;

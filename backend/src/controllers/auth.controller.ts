@@ -18,14 +18,17 @@ function createToken(payload: { id: string; phone: string; role: UserRole }): st
  * Helper to set secure HTTP-only cookie
  */
 function setAuthCookie(res: Response, token: string): void {
-  res.cookie(ENV.COOKIE_NAME, token, {
+  const cookieOptions: Record<string, unknown> = {
     httpOnly: true,
     secure: ENV.COOKIE_SECURE,
     sameSite: ENV.COOKIE_SAME_SITE,
     maxAge: SEVEN_DAYS_MS,
     path: "/",
-    domain: ENV.COOKIE_DOMAIN,
-  });
+  };
+  if (ENV.COOKIE_DOMAIN) {
+    cookieOptions["domain"] = ENV.COOKIE_DOMAIN;
+  }
+  res.cookie(ENV.COOKIE_NAME, token, cookieOptions);
 }
 
 /**
@@ -192,12 +195,21 @@ export async function login(req: Request<{}, {}, LoginInput>, res: Response): Pr
  * Clears the HTTP-only authentication cookie.
  */
 export function logout(_req: Request, res: Response): void {
-  res.clearCookie(ENV.COOKIE_NAME, {
+  const cookieOptions: Record<string, unknown> = {
     httpOnly: true,
     secure: ENV.COOKIE_SECURE,
     sameSite: ENV.COOKIE_SAME_SITE,
     path: "/",
-    domain: ENV.COOKIE_DOMAIN,
+  };
+  if (ENV.COOKIE_DOMAIN) {
+    cookieOptions["domain"] = ENV.COOKIE_DOMAIN;
+  }
+
+  res.clearCookie(ENV.COOKIE_NAME, cookieOptions);
+  res.cookie(ENV.COOKIE_NAME, "", {
+    ...cookieOptions,
+    expires: new Date(0),
+    maxAge: 0,
   });
 
   res.json({

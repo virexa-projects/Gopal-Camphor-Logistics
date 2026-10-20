@@ -12,6 +12,7 @@ import storeRoutes from "./routes/store.routes.js";
 import productRoutes from "./routes/product.routes.js";
 import priceRoutes from "./routes/price.routes.js";
 import orderRoutes from "./routes/order.routes.js";
+import expenseRoutes from "./routes/expense.routes.js";
 import { initWebSocket } from "./websocket.js";
 import { ENV } from "./config/env.js";
 
@@ -67,6 +68,7 @@ app.use("/api/stores", storeRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/prices", priceRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/expenses", expenseRoutes);
 
 // 404 Route Handler
 app.use((_req: Request, res: Response) => {

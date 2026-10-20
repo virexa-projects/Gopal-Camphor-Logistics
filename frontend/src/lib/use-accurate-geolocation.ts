@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 
 export interface AccurateLocation {
   latitude: number;
@@ -20,13 +20,31 @@ export interface UseAccurateGeolocationResult {
 
 /**
  * High-Accuracy Geolocation Hook for Field Marketing Sales (Rule 1 & Rule 9).
- * Uses hardware GPS sensors (enableHighAccuracy) with 0 maximumAge to prevent stale cached fixes.
- * Generates accurate decimal coordinates (up to 6 decimals) and direct Google Maps links.
+ * Continuously tracks satellite fixes via watchPosition with enableHighAccuracy.
+ * - Stops immediately when high precision (accuracy <= 15m) is acquired.
+ * - Samples up to 30s to allow hardware GPS chip to lock satellites.
+ * - Cleans up active watch on completion or component unmount.
  */
 export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeolocationResult {
   const [location, setLocation] = useState<AccurateLocation | null>(null);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Active watch ID reference to prevent background leaks on unmount
+  const activeWatchIdRef = useRef<number | null>(null);
+  const timeoutIdRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Clean up any pending watch or timer on unmount
+  useEffect(() => {
+    return () => {
+      if (activeWatchIdRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {
+        navigator.geolocation.clearWatch(activeWatchIdRef.current);
+      }
+      if (timeoutIdRef.current !== null) {
+        clearTimeout(timeoutIdRef.current);
+      }
+    };
+  }, []);
 
   // Reverse geocode lat/lng to readable locality name using Nominatim API
   const reverseGeocode = async (lat: number, lon: number): Promise<string> => {
@@ -56,73 +74,124 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
         addr.state,
       ].filter((val, idx, all) => Boolean(val) && all.indexOf(val) === idx);
 
-      return parts.slice(0, 3).join(", ") || `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+      return parts.slice(0, 3).join(", ") || `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
     } catch {
-      // Graceful fallback to formatted coordinate string
-      return `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+      return `${lat.toFixed(6)}, ${lon.toFixed(6)}`;
     }
   };
 
   const captureLocation = useCallback(async (): Promise<AccurateLocation | null> => {
-    setError(null);
-
     if (typeof window === "undefined" || !navigator.geolocation) {
-      alert("Geolocation is not supported");
-      setError("Geolocation is not supported");
+      const err = "Geolocation is not supported by your browser";
+      setError(err);
       return null;
     }
 
+    // Clean up any previously running watch
+    if (activeWatchIdRef.current !== null) {
+      navigator.geolocation.clearWatch(activeWatchIdRef.current);
+      activeWatchIdRef.current = null;
+    }
+    if (timeoutIdRef.current !== null) {
+      clearTimeout(timeoutIdRef.current);
+      timeoutIdRef.current = null;
+    }
+
+    setError(null);
     setLocating(true);
 
     return new Promise<AccurateLocation | null>((resolve) => {
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          const { latitude, longitude, accuracy } = position.coords;
+      let bestPosition: GeolocationPosition | null = null;
+      let finished = false;
 
-          console.log("Latitude:", latitude);
-          console.log("Longitude:", longitude);
-          console.log("Accuracy:", accuracy, "meters");
+      const finish = async (position: GeolocationPosition | null) => {
+        if (finished) return;
+        finished = true;
 
-          alert(`Lat: ${latitude}\nLong: ${longitude}\nAccuracy: ±${accuracy}m`);
+        if (activeWatchIdRef.current !== null) {
+          navigator.geolocation.clearWatch(activeWatchIdRef.current);
+          activeWatchIdRef.current = null;
+        }
+        if (timeoutIdRef.current !== null) {
+          clearTimeout(timeoutIdRef.current);
+          timeoutIdRef.current = null;
+        }
 
-          const mapsUrl = `https://www.google.com/maps?q=${latitude.toFixed(6)},${longitude.toFixed(6)}`;
-
-          const accurateLoc: AccurateLocation = {
-            latitude: Number(latitude.toFixed(6)),
-            longitude: Number(longitude.toFixed(6)),
-            accuracy: Math.round(accuracy),
-            mapsUrl,
-            address: `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`,
-            timestamp: new Date().toISOString(),
-          };
-
-          setLocation(accurateLoc);
+        if (!position) {
+          setError("Location unavailable. Check device GPS and permissions.");
           setLocating(false);
-          resolve(accurateLoc);
-
-          // Asynchronously resolve human-readable locality without blocking coordinate display
-          try {
-            const address = await reverseGeocode(latitude, longitude);
-            if (address) {
-              setLocation((prev) => (prev ? { ...prev, address } : prev));
-            }
-          } catch {
-            // Keep coordinates as fallback address
-          }
-        },
-        (error) => {
-          console.error("Location error:", error);
-          alert(`Location error: ${error.message}`);
-          setLocating(false);
-          setError(`Location error: ${error.message}`);
           resolve(null);
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 20000,
-          maximumAge: 0,
-        },
-      );
+          return;
+        }
+
+        const { latitude, longitude, accuracy } = position.coords;
+        const roundedAccuracy = Math.round(accuracy);
+        const mapsUrl = `https://www.google.com/maps?q=${latitude.toFixed(6)},${longitude.toFixed(6)}`;
+
+        const result: AccurateLocation = {
+          latitude: Number(latitude.toFixed(6)),
+          longitude: Number(longitude.toFixed(6)),
+          accuracy: roundedAccuracy,
+          mapsUrl,
+          address: `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`,
+          timestamp: new Date(position.timestamp).toISOString(),
+        };
+
+        setLocation(result);
+        setLocating(false);
+        resolve(result);
+
+        // Resolve human-readable address asynchronously without blocking coordinate storage
+        try {
+          const address = await reverseGeocode(latitude, longitude);
+          if (address) {
+            setLocation((prev) => (prev ? { ...prev, address } : prev));
+          }
+        } catch {
+          // Keep coordinates as fallback address
+        }
+      };
+
+      try {
+        activeWatchIdRef.current = navigator.geolocation.watchPosition(
+          (position) => {
+            if (!bestPosition || position.coords.accuracy < bestPosition.coords.accuracy) {
+              bestPosition = position;
+            }
+
+            // Stop early when the reported accuracy is 15m or better (true satellite GPS fix)
+            if (position.coords.accuracy <= 15) {
+              void finish(position);
+            }
+          },
+          (err) => {
+            if (finished) return;
+            console.error("Geolocation error:", err.code, err.message);
+            const errMsg =
+              err.code === 1
+                ? "Location permission denied. Please allow precise location access."
+                : err.code === 2
+                  ? "Location unavailable. Please turn on device GPS."
+                  : "Location request timed out. Please try again.";
+            setError(errMsg);
+            void finish(bestPosition);
+          },
+          {
+            enableHighAccuracy: true,
+            maximumAge: 0,
+            timeout: 30000,
+          },
+        );
+
+        // 30 seconds progressive window to allow GPS chip to acquire satellite lock
+        timeoutIdRef.current = setTimeout(() => {
+          void finish(bestPosition);
+        }, 30000);
+      } catch (err) {
+        setLocating(false);
+        setError("Error initializing geolocation service.");
+        resolve(null);
+      }
     });
   }, []);
 
