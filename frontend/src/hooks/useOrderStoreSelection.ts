@@ -57,24 +57,7 @@ export function useOrderStoreSelection({
   );
   const [storeId, setStoreId] = useState(() => urlStoreId || "");
 
-  // Automatically auto-fill store address whenever storeName is chosen or store outlets update
-  useEffect(() => {
-    // Never wipe storeId while still hydrating initial store from URL
-    if (isHydratingRef.current) return;
-
-    if (storeName && storeOutlets.length > 0) {
-      const exists = storeOutlets.some((outlet) => outlet.id === storeId);
-      if (!exists) {
-        const defaultOutlet = storeOutlets[0];
-        if (defaultOutlet) {
-          setStoreId(defaultOutlet.id);
-          if (defaultOutlet.type) {
-            setAgency(defaultOutlet.type.toLowerCase() === "store" ? "Store" : "Retail");
-          }
-        }
-      }
-    }
-  }, [storeName, storeOutlets, storeId]);
+  // Manual outlet selection - zero auto-fill of store address or agency
 
   const selectedStore = useMemo(() => {
     if (!storeId) return undefined;
@@ -152,39 +135,16 @@ export function useOrderStoreSelection({
   const handleCityChange = (nextCity: string) => {
     isHydratingRef.current = false;
     setCity(nextCity);
-    const availableStores = storeNamesForHierarchy(stores, state, district, nextCity);
-    const singleStore = availableStores.length === 1 ? availableStores[0] : undefined;
-    if (singleStore) {
-      setStoreName(singleStore);
-      const matching = outletsForHierarchy(stores, state, district, nextCity, singleStore);
-      const first = matching[0];
-      if (first) {
-        setStoreId(first.id);
-        if (first.type) {
-          setAgency(first.type.toLowerCase() === "store" ? "Store" : "Retail");
-        }
-      }
-    } else {
-      setStoreName("");
-      setStoreId("");
-      setAgency("");
-    }
+    setStoreName("");
+    setStoreId("");
+    setAgency("");
   };
 
   const handleStoreNameChange = (nextStore: string) => {
     isHydratingRef.current = false;
     setStoreName(nextStore);
-    const matching = outletsForHierarchy(stores, state, district, city, nextStore);
-    const first = matching[0];
-    if (first) {
-      setStoreId(first.id);
-      if (first.type) {
-        setAgency(first.type.toLowerCase() === "store" ? "Store" : "Retail");
-      }
-    } else {
-      setStoreId("");
-      setAgency("");
-    }
+    setStoreId("");
+    setAgency("");
   };
 
   const handleStoreIdChange = (nextId: string) => {
@@ -200,6 +160,17 @@ export function useOrderStoreSelection({
         setAgency(matched.type.toLowerCase() === "store" ? "Store" : "Retail");
       }
     }
+  };
+
+  const resetSelection = () => {
+    isHydratingRef.current = false;
+    setState("");
+    setDistrict("");
+    setCity("");
+    setStoreName("");
+    setStoreId("");
+    setAgency("");
+    onSyncStoreId(undefined);
   };
 
   return {
@@ -222,5 +193,6 @@ export function useOrderStoreSelection({
     onStoreNameChange: handleStoreNameChange,
     onStoreIdChange: handleStoreIdChange,
     onAgencyChange: setAgency,
+    resetSelection,
   };
 }

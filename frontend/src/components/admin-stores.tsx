@@ -132,30 +132,18 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
   const totalCount = storesQuery.data?.pagination?.total ?? stores.length;
   const pageCount = storesQuery.data?.pagination?.totalPages ?? Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
-  // Dynamic filter lists from backend query or fallback
+  // Dynamic filter lists directly from backend store filter query (Rule 7 & Rule 10)
   const availableCities = React.useMemo(() => {
-    if (filterOptionsQuery.data?.cities?.length) {
-      return filterOptionsQuery.data.cities;
-    }
-    return Array.from(new Set(ws.stores.map((s) => s.city))).sort();
-  }, [filterOptionsQuery.data, ws.stores]);
+    return filterOptionsQuery.data?.cities || [];
+  }, [filterOptionsQuery.data?.cities]);
 
   const availableStates = React.useMemo(() => {
-    if (filterOptionsQuery.data?.states?.length) {
-      return filterOptionsQuery.data.states;
-    }
-    return sampleStates || Array.from(new Set(ws.stores.map((s) => s.state))).sort();
-  }, [filterOptionsQuery.data, sampleStates, ws.stores]);
+    return filterOptionsQuery.data?.states || [];
+  }, [filterOptionsQuery.data?.states]);
 
   const availableDistricts = React.useMemo(() => {
-    if (filterOptionsQuery.data?.districts?.length) {
-      return filterOptionsQuery.data.districts;
-    }
-    const fromWs = ws.stores
-      .map((s) => s.district)
-      .filter((d): d is string => Boolean(d && d.trim()));
-    return Array.from(new Set(fromWs)).sort();
-  }, [filterOptionsQuery.data, ws.stores]);
+    return filterOptionsQuery.data?.districts || [];
+  }, [filterOptionsQuery.data?.districts]);
 
   // Drawer Save Actions
   const handleSaveCreate = async (payload: CreateStorePayload) => {

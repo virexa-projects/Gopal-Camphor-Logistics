@@ -64,8 +64,6 @@ interface StoreDrawerProps {
   sampleDistricts?: readonly string[] | undefined;
 }
 
-const DEFAULT_STATES = ["Tamil Nadu", "Kerala", "Karnataka", "Andhra Pradesh", "Puducherry"];
-
 /**
  * Reusable side Drawer component for creating and editing Store outlets (Rule 3).
  * Built with Radix Sheet, Formik, and Zod validation. Supports dynamic State, City, and District entries.
@@ -77,7 +75,7 @@ export function StoreDrawer({
   onSaveCreate,
   onSaveUpdate,
   isPending,
-  sampleStates = DEFAULT_STATES,
+  sampleStates = [],
   sampleCities = [],
   sampleDistricts = [],
 }: StoreDrawerProps) {
@@ -108,7 +106,7 @@ export function StoreDrawer({
       name: store?.name || "",
       area: store?.area || "",
       city: store?.city || "",
-      state: store?.state || sampleStates[0] || "Tamil Nadu",
+      state: store?.state || "",
       district: store?.district || "",
       address: store?.address || "",
       contactPhone: store?.contactPhone || "",

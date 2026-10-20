@@ -199,8 +199,8 @@ export function buildWhatsappUrlFromOrder(
   matchedStore?: Store | { state?: string | undefined; district?: string | undefined; name?: string | undefined; area?: string | undefined }
 ): string {
   const t = orderTotals(order);
-  const state = matchedStore?.state || "Tamil Nadu";
-  const district = matchedStore?.district || order.city;
+  const state = matchedStore?.state || "";
+  const district = matchedStore?.district || "";
 
   const storeInfo: Store = {
     id: order.storeId,

@@ -25,6 +25,8 @@ export interface DropdownSelectProps {
   error?: string | undefined;
   className?: string | undefined;
   triggerClassName?: string | undefined;
+  menuClassName?: string | undefined;
+  align?: "left" | "right" | undefined;
   icon?: React.ReactNode | undefined;
 }
 
@@ -50,6 +52,8 @@ export function DropdownSelect({
   error,
   className,
   triggerClassName,
+  menuClassName,
+  align = "left",
   icon,
 }: DropdownSelectProps) {
   const [open, setOpen] = React.useState(false);
@@ -222,7 +226,9 @@ export function DropdownSelect({
         <div
           role="listbox"
           className={cn(
-            "absolute left-0 top-[calc(100%+4px)] z-[100] w-full min-w-[14rem] rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl animate-in fade-in-0 zoom-in-95 duration-100",
+            "absolute top-[calc(100%+4px)] z-[100] w-full min-w-[14rem] rounded-xl border border-border/80 bg-popover p-1.5 text-popover-foreground shadow-xl animate-in fade-in-0 zoom-in-95 duration-100",
+            align === "right" ? "right-0 left-auto" : "left-0",
+            menuClassName,
           )}
         >
           {/* Quick Search Input */}

@@ -453,8 +453,8 @@ function OrderPanel({
             )}
             <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-2">
               <dt className="text-muted-foreground">Store</dt><dd className="font-medium">{o.storeName}</dd>
-              <dt className="text-muted-foreground">State</dt><dd>{matchedStore?.state || "Tamil Nadu"}</dd>
-              <dt className="text-muted-foreground">District</dt><dd>{matchedStore?.district || "State-wide"}</dd>
+              <dt className="text-muted-foreground">State</dt><dd>{matchedStore?.state || (o as { state?: string }).state || "—"}</dd>
+              <dt className="text-muted-foreground">District</dt><dd>{matchedStore?.district || (o as { district?: string }).district || "—"}</dd>
               <dt className="text-muted-foreground">City</dt><dd>{o.city}</dd>
               <dt className="text-muted-foreground">Address</dt><dd>{o.area}</dd>
               <dt className="text-muted-foreground">Agency</dt><dd>{o.agency}</dd>

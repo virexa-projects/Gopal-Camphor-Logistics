@@ -25,19 +25,30 @@ export function rowsFromPrices(prices: RegionalPrice[]): PriceRow[] {
 
 const norm = (value: string, fallback: string) => (value.trim() || fallback).toLowerCase();
 const comboKey = (row: PriceRow) =>
-  `${norm(row.state, "")}|${norm(row.district, ALL_DISTRICTS)}|${norm(row.agency, ALL_AGENCIES)}`;
+  `${norm(row.state, "")}|${norm(row.district, "")}|${norm(row.agency, "")}`;
 
-/** Returns keys of rows that duplicate another row's state/district/agency, and rows missing state or price. */
+/** Returns keys of rows that duplicate another row's state/district/agency, and rows missing state, district, agency or price. */
 export function validatePriceRows(rows: PriceRow[]) {
   const seen = new Map<string, string[]>();
   for (const row of rows) {
+    if (!row.state.trim() || !row.district.trim() || !row.agency.trim()) continue;
     const k = comboKey(row);
     seen.set(k, [...(seen.get(k) ?? []), row.key]);
   }
   const duplicates = new Set<string>();
   for (const keys of seen.values()) if (keys.length > 1) keys.forEach((key) => duplicates.add(key));
   const incomplete = new Set(
-    rows.filter((row) => !row.state.trim() || row.amount.trim() === "" || Number(row.amount) < 0 || Number.isNaN(Number(row.amount))).map((row) => row.key),
+    rows
+      .filter(
+        (row) =>
+          !row.state.trim() ||
+          !row.district.trim() ||
+          !row.agency.trim() ||
+          row.amount.trim() === "" ||
+          Number(row.amount) < 0 ||
+          Number.isNaN(Number(row.amount)),
+      )
+      .map((row) => row.key),
   );
   return { duplicates, incomplete, valid: duplicates.size === 0 && incomplete.size === 0 };
 }
@@ -47,8 +58,8 @@ export function diffPriceRows(productId: string, original: RegionalPrice[], rows
   const toPrice = (row: PriceRow) => ({
     productId,
     state: row.state.trim(),
-    district: row.district.trim() || ALL_DISTRICTS,
-    agency: row.agency.trim() || ALL_AGENCIES,
+    district: row.district.trim(),
+    agency: row.agency.trim(),
     amount: Number(row.amount),
     gstRate: Number(row.gstRate),
   });

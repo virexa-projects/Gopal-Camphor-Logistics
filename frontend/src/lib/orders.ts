@@ -118,7 +118,7 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
     (o.latitude && o.longitude ? `https://www.google.com/maps?q=${o.latitude},${o.longitude}` : "");
 
   const storeLocationParts = [
-    storeDetails?.state || "Tamil Nadu",
+    storeDetails?.state,
     storeDetails?.district,
     o.city,
     o.area,

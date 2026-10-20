@@ -95,7 +95,7 @@ export function OrderDesktopCartSidebar({
                 ? [selectedStore.state, selectedStore.district, city, selectedStore.area]
                     .filter(Boolean)
                     .join(" · ")
-                : "Choose city, store & branch"}
+                : "Choose state, district, city & store"}
             </p>
           </div>
         </div>
@@ -105,7 +105,7 @@ export function OrderDesktopCartSidebar({
             <div>
               <dt className="text-muted-foreground">Price territory</dt>
               <dd className="mt-0.5 font-medium">
-                {selectedStore?.state ?? "—"} · {selectedStore?.district || "All districts"}
+                {selectedStore?.state ? `${selectedStore.state}${selectedStore.district ? ` · ${selectedStore.district}` : ""}` : "—"}
               </dd>
             </div>
             <div>

@@ -50,6 +50,13 @@ export default defineConfig(({ command, mode }) => {
           target: backendTarget,
           changeOrigin: true,
           secure: false,
+          configure: (proxy) => {
+            proxy.on("error", (err) => {
+              if ((err as NodeJS.ErrnoException)?.code === "ECONNABORTED" || (err as NodeJS.ErrnoException)?.code === "ECONNRESET") {
+                return;
+              }
+            });
+          },
         },
         "/uploads": {
           target: backendTarget,
@@ -60,6 +67,14 @@ export default defineConfig(({ command, mode }) => {
           target: wsTarget,
           ws: true,
           changeOrigin: true,
+          configure: (proxy) => {
+            proxy.on("error", (err) => {
+              if ((err as NodeJS.ErrnoException)?.code === "ECONNABORTED" || (err as NodeJS.ErrnoException)?.code === "ECONNRESET") {
+                return;
+              }
+              console.warn("[vite] ws proxy error:", err.message);
+            });
+          },
         },
       },
     },

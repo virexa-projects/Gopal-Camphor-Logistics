@@ -126,11 +126,11 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                 <dl className="grid grid-cols-2 gap-3 text-sm">
                   <div>
                     <dt className="text-xs text-muted-foreground">State</dt>
-                    <dd className="font-medium">{matchedStore?.state || "Tamil Nadu"}</dd>
+                    <dd className="font-medium">{matchedStore?.state || (order as { state?: string }).state || "—"}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">District</dt>
-                    <dd className="font-medium">{matchedStore?.district || "State-wide"}</dd>
+                    <dd className="font-medium">{matchedStore?.district || (order as { district?: string }).district || "—"}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">City</dt>

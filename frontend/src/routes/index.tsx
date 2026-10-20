@@ -104,11 +104,11 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const storesQuery = useStoresQuery({ limit: 1000, status: "active" });
   const filterOptionsQuery = useStoreFilterOptionsQuery();
 
-  // Pure live API stores directory with offline localStores fallback
+  // Pure live API stores directory directly from Store DB (Rule 7 & Rule 10)
   const stores: Store[] = useMemo(() => {
     const list = storesQuery.data?.data;
-    if (list && Array.isArray(list) && list.length > 0) {
-      return list.map((item) => ({
+    if (storesQuery.isSuccess) {
+      return (list || []).map((item) => ({
         id: item.id || (item as any)._id,
         name: item.name,
         state: item.state,
@@ -119,8 +119,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         type: item.type,
       }));
     }
-    return localStores || [];
-  }, [storesQuery.data?.data, localStores]);
+    return [];
+  }, [storesQuery.data?.data, storesQuery.isSuccess]);
 
   const navigate = Route.useNavigate();
   const searchParams = Route.useSearch();
@@ -146,6 +146,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     onStoreNameChange,
     onStoreIdChange,
     onAgencyChange,
+    resetSelection,
   } = useOrderStoreSelection({
     stores,
     prices,
@@ -171,7 +172,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         const next: { step?: Step; storeId?: string } = {};
         if (nextStep !== "details") next.step = nextStep;
         const activeStoreId = storeId || prev.storeId;
-        if (activeStoreId) next.storeId = activeStoreId;
+        if (activeStoreId && nextStep !== "details") next.storeId = activeStoreId;
         return next;
       },
     });
@@ -193,7 +194,11 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     clearCart();
     setSavedOrderNumber("");
     setShareNote("");
-    setStep("details");
+    resetSelection();
+    navigate({
+      search: () => ({}),
+      replace: true,
+    });
     window.scrollTo({ top: 0 });
   }
 
@@ -238,7 +243,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       const stateMatch = resolveProductPrice(livePrices, product.id, outlet.state, undefined, "All agencies");
       if (stateMatch) return stateMatch;
     }
-    const fallback = resolveProductPrice(livePrices, product.id, state || "Tamil Nadu", undefined, "All agencies");
+    const fallback = state ? resolveProductPrice(livePrices, product.id, state, undefined, "All agencies") : undefined;
     return fallback || livePrices.find((p) => p.productId === product.id) || prices.find((p) => p.productId === product.id);
   }
 

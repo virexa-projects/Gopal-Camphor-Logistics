@@ -234,17 +234,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    try {
+      // Clear legacy mock stores and prices from browser cache
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+
     const saved = readWorkspace();
     if (saved) {
       setProducts(saved.products);
-      setStores(saved.stores && saved.stores.length > 0 ? saved.stores : []);
-      setPrices(saved.prices);
+      setStores([]);
+      setPrices([]);
       setStaff(saved.staff.map(normalizeStaff));
       setCoupons(Array.isArray(saved.coupons) ? saved.coupons : []);
       setExpenses(Array.isArray(saved.expenses) ? saved.expenses : []);
       setOrders(Array.isArray(saved.orders) ? saved.orders : []);
     } else {
       setStores([]);
+      setPrices([]);
     }
     try {
       setCurrentStaffId(window.localStorage.getItem(SESSION_KEY));
@@ -257,7 +265,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     fetch("/api/stores?limit=1000", { credentials: "include" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        if (json?.data && Array.isArray(json.data) && json.data.length > 0) {
+        if (json?.data && Array.isArray(json.data)) {
           const synced: Store[] = json.data.map((item: any) => ({
             id: item.id || item._id,
             name: item.name,
@@ -328,7 +336,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setProducts((current) => [...current, { ...product, id }]);
         setPrices((current) => [
           ...current,
-          { id: crypto.randomUUID(), productId: id, state: "Tamil Nadu", agency: "All agencies", amount: 0, gstRate: 0 },
+          { id: crypto.randomUUID(), productId: id, state: "", agency: "All agencies", amount: 0, gstRate: 0 },
         ]);
       },
       updateProduct: (product) =>

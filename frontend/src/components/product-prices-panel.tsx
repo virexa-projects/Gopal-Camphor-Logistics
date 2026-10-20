@@ -29,7 +29,14 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
   const original = useMemo(() => prices.filter((price) => price.productId === selectedId), [prices, selectedId]);
 
   function blankRow(from?: PriceRow): PriceRow {
-    return { key: newKey(), state: from?.state ?? states[0] ?? "", district: ALL_DISTRICTS, agency: ALL_AGENCIES, amount: "", gstRate: from?.gstRate ?? "0" };
+    return {
+      key: newKey(),
+      state: from?.state ?? "",
+      district: from?.district ?? "",
+      agency: from?.agency ?? "",
+      amount: "",
+      gstRate: from?.gstRate ?? "0",
+    };
   }
   function load(id: string) {
     setSelectedId(id);
@@ -43,21 +50,6 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
     else { setSelectedId(""); setRows([]); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, productId]);
-
-  // Synchronize initial blank row with live API states only if state was empty
-  useEffect(() => {
-    if (!open || !states.length) return;
-    setRows((prev) => {
-      const first = prev[0];
-      if (prev.length === 1 && first && !first.state && !first.amount) {
-        const firstState = states[0];
-        if (firstState) {
-          return [{ ...first, state: firstState } as PriceRow];
-        }
-      }
-      return prev;
-    });
-  }, [open, states]);
 
   const check = validatePriceRows(rows);
   const changes = diffPriceRows(selectedId, original, rows);
@@ -77,7 +69,7 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
             <Dialog.Close asChild><Button variant="ghost" size="icon" aria-label="Close prices"><X /></Button></Dialog.Close>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-5 py-4 md:px-6">
+          <div className="flex-1 overflow-y-auto overflow-x-hidden px-4 py-4 md:px-6">
             {!productId && (
               <div className="mb-4">
                 <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
@@ -102,7 +94,7 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
 
             {product && (
               <>
-                <div className="hidden grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_96px_84px_64px] gap-2 px-1 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground md:grid">
+                <div className="hidden grid-cols-[minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,1.2fr)_90px_76px_68px] gap-2 px-1 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground md:grid">
                   <span>State</span><span>District</span><span>Agency</span><span>Price ₹</span><span>GST</span><span className="sr-only">Actions</span>
                 </div>
                 <div className="space-y-2">
@@ -110,7 +102,7 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                     const dup = check.duplicates.has(row.key);
                     const bad = check.incomplete.has(row.key);
                     return (
-                      <div key={row.key} className={`grid grid-cols-2 gap-2 rounded-md border p-2 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.1fr)_minmax(0,1.2fr)_96px_84px_64px] md:items-center md:border-transparent md:p-1 ${dup ? "border-destructive/40 bg-destructive/5 md:border-destructive/40" : bad ? "border-warning/40 bg-warning/5 md:border-warning/40" : "border-border"}`}>
+                      <div key={row.key} className={`grid grid-cols-2 gap-2 rounded-md border p-2 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,1.2fr)_90px_76px_68px] md:items-center md:border-transparent md:p-1 ${dup ? "border-destructive/40 bg-destructive/5 md:border-destructive/40" : bad ? "border-warning/40 bg-warning/5 md:border-warning/40" : "border-border"}`}>
                         <DropdownSelect
                           id={`row-${index}-state`}
                           value={row.state}
@@ -124,10 +116,10 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                         />
                         <DropdownSelect
                           id={`row-${index}-district`}
-                          value={row.district || ALL_DISTRICTS}
+                          value={row.district || ""}
                           onChange={(v) => update(row.key, { district: v })}
                           options={[ALL_DISTRICTS, ...districts]}
-                          placeholder={ALL_DISTRICTS}
+                          placeholder="Select district..."
                           searchPlaceholder="Search or type district..."
                           creatable={true}
                           className="w-full min-w-0"
@@ -135,10 +127,10 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                         />
                         <DropdownSelect
                           id={`row-${index}-agency`}
-                          value={row.agency || ALL_AGENCIES}
+                          value={row.agency || ""}
                           onChange={(v) => update(row.key, { agency: v })}
                           options={[ALL_AGENCIES, ...agencies]}
-                          placeholder={ALL_AGENCIES}
+                          placeholder="Select agency..."
                           searchPlaceholder="Search or type agency..."
                           creatable={true}
                           className="col-span-2 md:col-span-1 w-full min-w-0"
@@ -154,15 +146,16 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                             label: `${rate}%`,
                           }))}
                           placeholder="0%"
-                          searchPlaceholder="Search GST..."
-                          searchable={true}
+                          searchable={false}
                           creatable={false}
+                          align="right"
                           className="w-full min-w-0"
                           triggerClassName="h-9 px-2 text-xs bg-background"
+                          menuClassName="min-w-[6.5rem] w-auto right-0"
                         />
-                        <div className="col-span-2 flex justify-end gap-0.5 md:col-span-1">
-                          <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={`Copy row ${index + 1}`} title="Copy row" onClick={() => setRows((current) => { const at = current.findIndex((item) => item.key === row.key); const copy = { ...row, key: newKey() }; delete copy.id; return [...current.slice(0, at + 1), copy, ...current.slice(at + 1)]; })}><Copy className="size-4" /></Button>
-                          <Button type="button" variant="ghost" size="icon" className="size-8 text-destructive" aria-label={`Remove row ${index + 1}`} title="Remove row" onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}><Trash2 className="size-4" /></Button>
+                        <div className="col-span-2 flex justify-end gap-1 md:col-span-1">
+                          <Button type="button" variant="ghost" size="icon" className="size-7.5" aria-label={`Copy row ${index + 1}`} title="Copy row" onClick={() => setRows((current) => { const at = current.findIndex((item) => item.key === row.key); const copy = { ...row, key: newKey() }; delete copy.id; return [...current.slice(0, at + 1), copy, ...current.slice(at + 1)]; })}><Copy className="size-3.5" /></Button>
+                          <Button type="button" variant="ghost" size="icon" className="size-7.5 text-destructive hover:bg-destructive/10" aria-label={`Remove row ${index + 1}`} title="Remove row" onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}><Trash2 className="size-3.5" /></Button>
                         </div>
                       </div>
                     );

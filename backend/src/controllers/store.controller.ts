@@ -320,9 +320,9 @@ export async function updateStore(req: Request, res: Response) {
       const created = await Store.create({
         name: body.name?.trim() || "Store",
         code,
-        city: body.city?.trim() || "Coimbatore",
-        state: body.state?.trim() || "Tamil Nadu",
-        area: body.area?.trim() || "Peelamedu",
+        city: body.city?.trim() || "",
+        state: body.state?.trim() || "",
+        area: body.area?.trim() || "",
         district: body.district?.trim() || "",
         address: body.address?.trim() || "",
         contactPhone: body.contactPhone?.trim() || "",
