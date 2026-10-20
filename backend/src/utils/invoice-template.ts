@@ -250,7 +250,8 @@ export function renderInvoiceHtml(order: IOrder): string {
         max-width: 100% !important;
         margin: 0 !important;
       }
-      .actions-bar {
+      .actions-bar,
+      .location-banner {
         display: none !important;
       }
       /* Prevent horizontal scrollbars on A4 print */
@@ -425,7 +426,9 @@ export function renderInvoiceHtml(order: IOrder): string {
           if (typeof html2pdf !== 'undefined') {
             var invoiceEl = document.querySelector('.invoice-card');
             var actionsBar = document.querySelector('.actions-bar');
+            var locBanner = document.querySelector('.location-banner');
             if (actionsBar) actionsBar.style.display = 'none';
+            if (locBanner) locBanner.style.display = 'none';
 
             var opt = {
               margin: [8, 8, 8, 8],
@@ -438,16 +441,19 @@ export function renderInvoiceHtml(order: IOrder): string {
             try {
               html2pdf().set(opt).from(invoiceEl).save().then(function() {
                 if (actionsBar) actionsBar.style.display = 'flex';
+                if (locBanner) locBanner.style.display = 'flex';
                 btn.innerHTML = originalHtml;
                 btn.disabled = false;
               }).catch(function(err) {
                 console.warn('PDF export error, falling back to print:', err);
                 if (actionsBar) actionsBar.style.display = 'flex';
+                if (locBanner) locBanner.style.display = 'flex';
                 triggerPrintFallback();
               });
             } catch (err) {
               console.warn('html2pdf invocation error:', err);
               if (actionsBar) actionsBar.style.display = 'flex';
+              if (locBanner) locBanner.style.display = 'flex';
               triggerPrintFallback();
             }
           } else {
