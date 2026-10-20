@@ -4,7 +4,7 @@ import { ClipboardList, LogOut, Wallet } from "lucide-react";
 import { useWorkspaceData, type StaffMember } from "@/lib/workspace-data";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useQueryClient } from "@tanstack/react-query";
-import { AUTH_KEYS, useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
+import { useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
 
 /** Returns the signed-in staff member, supporting both real backend auth and workspace sessions. */
 export function useRequireStaff(): StaffMember | null {
@@ -41,7 +41,6 @@ export function useSignOut() {
   const logoutMutation = useLogoutMutation();
   const clearUser = useAuthStore((s) => s.clearUser);
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
 
   return async () => {
     // 1. Immediately clear workspace staff session

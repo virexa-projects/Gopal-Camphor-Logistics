@@ -13,7 +13,6 @@ import { OrderDesktopCartSidebar } from "@/components/order-desktop-cart-sidebar
 import { OrderMobileBars } from "@/components/order-mobile-bars";
 import { useAccurateGeolocation } from "@/lib/use-accurate-geolocation";
 import {
-  formatRupees,
   resolveProductPrice,
   useWorkspaceData,
   type Product,
@@ -50,7 +49,6 @@ export const Route = createFileRoute("/")({
   component: OrderDesk,
 });
 
-type CartLine = { productId: string; quantity: number };
 type Step = "details" | "products" | "send";
 
 function OrderDesk() {
@@ -63,7 +61,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const remark = useOrderCartStore((s) => s.remark);
   const setRemark = useOrderCartStore((s) => s.setRemark);
   const [savedOrderNumber, setSavedOrderNumber] = useState("");
-  const { products, prices, coupons, currentStaff, addOrder } = useWorkspaceData();
+  const { products, prices, coupons, currentStaff, addOrder, stores: localStores } = useWorkspaceData();
 
   // TanStack Query: Live products & regional prices & categories from backend API (Rule 7 & Rule 10 - Pure Live API)
   const productsQuery = useProductsQuery({ limit: 1000, status: "active" });
@@ -106,21 +104,23 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const storesQuery = useStoresQuery({ limit: 1000, status: "active" });
   const filterOptionsQuery = useStoreFilterOptionsQuery();
 
-  // Pure live API stores directory
+  // Pure live API stores directory with offline localStores fallback
   const stores: Store[] = useMemo(() => {
     const list = storesQuery.data?.data;
-    if (!list || !Array.isArray(list)) return [];
-    return list.map((item) => ({
-      id: item.id || (item as any)._id,
-      name: item.name,
-      state: item.state,
-      district: item.district,
-      city: item.city,
-      area: item.area || "",
-      address: item.address || `${item.area}, ${item.city}`,
-      type: item.type,
-    }));
-  }, [storesQuery.data?.data]);
+    if (list && Array.isArray(list) && list.length > 0) {
+      return list.map((item) => ({
+        id: item.id || (item as any)._id,
+        name: item.name,
+        state: item.state,
+        district: item.district,
+        city: item.city,
+        area: item.area || "",
+        address: item.address || `${item.area}, ${item.city}`,
+        type: item.type,
+      }));
+    }
+    return localStores || [];
+  }, [storesQuery.data?.data, localStores]);
 
   const navigate = Route.useNavigate();
   const searchParams = Route.useSearch();
@@ -181,6 +181,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const [category, setCategory] = useState("All items");
   const cart = useOrderCartStore((s) => s.cart);
   const updateQuantity = useOrderCartStore((s) => s.updateQuantity);
+  const clearCart = useOrderCartStore((s) => s.clearCart);
   const appliedCode = useOrderCartStore((s) => s.appliedCode);
   const setAppliedCode = useOrderCartStore((s) => s.setAppliedCode);
   const setActiveStoreId = useOrderCartStore((s) => s.setActiveStoreId);
@@ -188,7 +189,15 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [sheetQuantity, setSheetQuantity] = useState(1);
 
-  // Sync current storeId to cart store
+  function handleStartNextOrder() {
+    clearCart();
+    setSavedOrderNumber("");
+    setShareNote("");
+    setStep("details");
+    window.scrollTo({ top: 0 });
+  }
+
+  // Sync current storeId to cart store (resets cart if store changed)
   useEffect(() => {
     if (storeId) {
       setActiveStoreId(storeId);
@@ -394,7 +403,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   return (
     <main className="min-h-screen bg-background text-foreground pb-24">
       <div className="min-w-0 w-full">
-        <div className="mx-auto max-w-3xl px-4 pb-32 pt-4 sm:pt-6 lg:max-w-[1440px] lg:px-6 xl:px-8">
+        <div className="mx-auto max-w-3xl px-2 pb-48 pt-4 sm:pb-32 sm:pt-6 lg:max-w-[1440px] lg:px-6 xl:px-8">
           <div
             className={
               step === "send"
@@ -452,6 +461,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 }}
                 onOpenProductSheet={openProductSheet}
                 onUpdateQuantity={updateQuantity}
+                onClearCart={clearCart}
                 priceFor={(product) => priceFor(product, selectedStore)}
               />
             )}
@@ -482,6 +492,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 onApplyCoupon={(code) => setAppliedCode(code)}
                 onSetOfferNote={setOfferNote}
                 onUpdateQuantity={updateQuantity}
+                onClearCart={clearCart}
+                onStartNextOrder={handleStartNextOrder}
                 onBackToProducts={() => {
                   setStep("products");
                   window.scrollTo({ top: 0 });
@@ -508,6 +520,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
               discount={discount}
               couponCode={appliedCoupon?.code}
               onUpdateQuantity={updateQuantity}
+              onClearCart={clearCart}
               onContinueToSend={() => {
                 setStep("send");
                 window.scrollTo({ top: 0 });
@@ -530,6 +543,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
             window.scrollTo({ top: 0 });
           }}
           onSendWhatsapp={openWhatsapp}
+          onStartNextOrder={handleStartNextOrder}
         />
 
         {/* Product Details Sheet Dialog (Extracted Component, Rule 1) */}

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Store as StoreIcon, Plus, MapPin, Pencil, Trash2, Check, RefreshCw, Phone } from "lucide-react";
+import { Store as StoreIcon, Plus, MapPin, Pencil, Trash2, RefreshCw, Phone } from "lucide-react";
 import {
   TableShell,
   TableToolbar,
@@ -12,7 +12,6 @@ import {
   TableEmpty,
   StatusBadge,
   ROW_CLASS,
-  CELL,
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
 import { StoreDrawer } from "@/components/store-drawer";

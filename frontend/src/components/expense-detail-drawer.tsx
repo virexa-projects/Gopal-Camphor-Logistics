@@ -1,4 +1,3 @@
-import React from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   Check,
@@ -214,10 +213,14 @@ export function ExpenseDetailDrawer({
                   {e.staffName || e.staffId}
                 </dd>
 
-                <dt className="text-muted-foreground">Staff ID</dt>
-                <dd className="font-mono text-muted-foreground">
-                  {e.staffId || "—"}
-                </dd>
+                {e.staffId && !/^[0-9a-fA-F]{24}$/.test(e.staffId) && e.staffId !== "—" && (
+                  <>
+                    <dt className="text-muted-foreground">Staff ID</dt>
+                    <dd className="font-mono font-semibold text-foreground">
+                      {e.staffId}
+                    </dd>
+                  </>
+                )}
 
                 <dt className="flex items-center gap-1.5 text-muted-foreground">
                   <Calendar className="size-3.5 shrink-0" /> Expense Date

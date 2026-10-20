@@ -1,5 +1,4 @@
-import React from "react";
-import { ArrowRight, Store as StoreIcon } from "lucide-react";
+import { ArrowRight, Store as StoreIcon, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { PriceBreakdown } from "@/components/order-offers";
@@ -9,7 +8,7 @@ import type { AccurateLocation } from "@/lib/use-accurate-geolocation";
 interface CartLineItem {
   productId: string;
   quantity: number;
-  product: { id: string; name: string; unit: string };
+  product: { id: string; name: string; code?: string | undefined; unit: string };
   price: { amount: number; gstRate: number } | undefined;
   lineTotal: number;
 }
@@ -27,6 +26,7 @@ interface OrderDesktopCartSidebarProps {
   discount: number;
   couponCode?: string | undefined;
   onUpdateQuantity: (productId: string, qty: number) => void;
+  onClearCart?: () => void;
   onContinueToSend: () => void;
 }
 
@@ -47,6 +47,7 @@ export function OrderDesktopCartSidebar({
   discount,
   couponCode,
   onUpdateQuantity,
+  onClearCart,
   onContinueToSend,
 }: OrderDesktopCartSidebarProps) {
   if (step === "send") return null;
@@ -62,9 +63,22 @@ export function OrderDesktopCartSidebar({
             {step === "details" ? "Selected Outlet" : "Your Order"}
           </h3>
           {step === "products" && (
-            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-              {itemCount} items
-            </span>
+            <div className="flex items-center gap-1.5">
+              {itemCount > 0 && onClearCart && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-destructive gap-1 cursor-pointer"
+                  onClick={onClearCart}
+                  title="Clear all items from cart"
+                >
+                  <Trash2 className="size-3" /> Clear
+                </Button>
+              )}
+              <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                {itemCount} items
+              </span>
+            </div>
           )}
         </div>
 
@@ -116,7 +130,14 @@ export function OrderDesktopCartSidebar({
                 {cartDetails.map((line) => (
                   <div key={line.productId} className="py-3 flex items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold">{line.product.name}</p>
+                      <div className="flex items-center gap-1.5">
+                        {line.product.code && (
+                          <span className="rounded bg-secondary px-1 py-0.5 font-mono text-[9px] font-bold text-foreground shrink-0">
+                            {line.product.code}
+                          </span>
+                        )}
+                        <p className="truncate text-xs font-semibold">{line.product.name}</p>
+                      </div>
                       <p className="mt-0.5 text-[10px] text-muted-foreground">
                         {formatRupees(line.price?.amount ?? 0)} / {line.product.unit}
                       </p>

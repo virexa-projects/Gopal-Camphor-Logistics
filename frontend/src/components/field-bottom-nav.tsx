@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { ClipboardList, History, LogOut, Wallet } from "lucide-react";
 import { useSignOut } from "@/components/field-session";

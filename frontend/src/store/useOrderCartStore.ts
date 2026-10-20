@@ -49,7 +49,13 @@ export const useOrderCartStore = create<OrderCartState>()(
       setCart: (cart) => set({ cart }),
       setRemark: (remark) => set({ remark }),
       setAppliedCode: (appliedCode) => set({ appliedCode }),
-      setActiveStoreId: (activeStoreId) => set({ activeStoreId }),
+      setActiveStoreId: (activeStoreId) =>
+        set((state) => {
+          if (state.activeStoreId && activeStoreId && state.activeStoreId !== activeStoreId) {
+            return { activeStoreId, cart: [], remark: "", appliedCode: "" };
+          }
+          return { activeStoreId };
+        }),
       clearCart: () => set({ cart: [], remark: "", appliedCode: "" }),
     }),
     {

@@ -9,7 +9,6 @@ import type { Product, RegionalPrice } from "@/lib/workspace-data";
 import { diffPriceRows, rowsFromPrices, validatePriceRows, type PriceRow } from "@/lib/price-rows";
 
 const GST_RATES = [0, 5, 12, 18, 28];
-const selectClass = "h-9 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm outline-none focus:border-ring";
 const newKey = () => `new-${Math.random().toString(36).slice(2)}`;
 
 /** One side panel holding every price for a product; add, copy, remove rows, then save all at once. */

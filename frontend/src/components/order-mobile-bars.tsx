@@ -1,5 +1,4 @@
-import React from "react";
-import { ArrowRight, Send, ShoppingCart, TicketPercent } from "lucide-react";
+import { ArrowRight, PlusCircle, Send, ShoppingCart, TicketPercent } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatRupees, type Store } from "@/lib/workspace-data";
 import type { Coupon } from "@/lib/coupons";
@@ -14,6 +13,7 @@ interface OrderMobileBarsProps {
   isSaved?: boolean;
   onContinueToSend: () => void;
   onSendWhatsapp: () => void;
+  onStartNextOrder?: () => void;
 }
 
 /**
@@ -30,6 +30,7 @@ export function OrderMobileBars({
   isSaved,
   onContinueToSend,
   onSendWhatsapp,
+  onStartNextOrder,
 }: OrderMobileBarsProps) {
   if (step === "details") return null;
 
@@ -37,7 +38,7 @@ export function OrderMobileBars({
     <>
       {/* Mobile Sticky Bottom Floating Bar for Step 2 */}
       {step === "products" && (
-        <div className="fixed inset-x-0 bottom-[58px] z-30 border-t border-border bg-background/95 p-3 backdrop-blur lg:hidden">
+        <div className="fixed inset-x-0 bottom-[calc(74px+env(safe-area-inset-bottom,0px))] z-30 border-t border-border bg-background/95 p-3 backdrop-blur shadow-md lg:hidden">
           <div className="mx-auto max-w-3xl">
             {offers.length > 0 && (
               <p className="mb-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
@@ -67,14 +68,23 @@ export function OrderMobileBars({
 
       {/* Mobile Sticky Bottom Floating Bar for Step 3 */}
       {step === "send" && (
-        <div className="fixed inset-x-0 bottom-[58px] z-30 border-t border-border bg-background/95 p-3 backdrop-blur lg:hidden">
-          <div className="mx-auto max-w-3xl">
+        <div className="fixed inset-x-0 bottom-[calc(74px+env(safe-area-inset-bottom,0px))] z-30 border-t border-border bg-background/95 p-3 backdrop-blur shadow-md lg:hidden">
+          <div className="mx-auto max-w-3xl flex gap-2">
+            {isSaved && onStartNextOrder && (
+              <Button
+                className="h-12 flex-1 gap-1.5 text-xs font-semibold cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white"
+                onClick={onStartNextOrder}
+              >
+                <PlusCircle className="size-4" /> Next Order
+              </Button>
+            )}
             <Button
-              className="h-12 w-full gap-2 text-sm font-semibold cursor-pointer"
+              className={`h-12 gap-1.5 text-xs font-semibold cursor-pointer ${isSaved && onStartNextOrder ? "flex-1" : "w-full"}`}
+              variant={isSaved ? "outline" : "default"}
               disabled={!hasItems || !selectedStore}
               onClick={onSendWhatsapp}
             >
-              <Send className="size-4" /> {isSaved ? "Send again in WhatsApp" : "Send order in WhatsApp"}
+              <Send className="size-4" /> {isSaved ? "WhatsApp Again" : "Send in WhatsApp"}
             </Button>
           </div>
         </div>

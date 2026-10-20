@@ -1,5 +1,4 @@
-import React from "react";
-import { ArrowRight, Building, Check, ChevronsUpDown, ClipboardList, MapPin, Store as StoreIcon } from "lucide-react";
+import { ArrowRight, Building, Check, ClipboardList, MapPin, Store as StoreIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { VisitLocationPin } from "@/components/visit-location-pin";
 import { SearchableChoice } from "@/components/searchable-choice";
@@ -76,7 +75,7 @@ export function OrderStoreStep({
   onContinue,
 }: OrderStoreStepProps) {
   return (
-    <section className="rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6 lg:p-7">
+    <section className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6 lg:p-7">
       <div className="mb-6">
         <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
           <StoreIcon className="size-4" /> Order Details · Step 1 of 3

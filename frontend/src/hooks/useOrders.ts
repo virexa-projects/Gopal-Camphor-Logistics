@@ -4,7 +4,6 @@ import {
   getOrders,
   updateOrderStatus,
   type ClientCreateOrderInput,
-  type OrderItem,
 } from "@/lib/order-api";
 import { toast } from "sonner";
 

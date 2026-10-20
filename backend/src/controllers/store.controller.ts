@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import mongoose from "mongoose";
-import { Store, type IStore } from "../models/store.model.js";
+import { Store } from "../models/store.model.js";
 import type { CreateStoreInput, UpdateStoreInput } from "../schemas/store.schema.js";
 
 /**

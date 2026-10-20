@@ -5,7 +5,6 @@ import {
   ROW_CLASS,
   ROW_INTERACTIVE,
   TableEmpty,
-  TableFilter,
   TableHead,
   TablePager,
   TableScroll,

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, ClipboardList, Download, ExternalLink, FileText, MapPin, Radio, X } from "lucide-react";
+import { Check, ClipboardList, Download, ExternalLink, FileText, MapPin, X } from "lucide-react";
 import { CELL, MONEY, PAGE_SIZE, ROW_CLASS, ROW_INTERACTIVE, TableEmpty, TableFilter, TableHead, TablePager, TableScroll, TableSearch, TableShell, TableSummary, TableToolbar } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,8 +22,8 @@ function isoOffset(days: number) {
 
 /** View-only list of all orders sent by field staff, with CSV download. */
 export function AdminOrders() {
-  const { orders: localOrders, stores: allStores } = useWorkspaceData();
-  const { isConnected } = useRealtimeOrders();
+  const { orders: localOrders } = useWorkspaceData();
+  useRealtimeOrders();
   const ordersQuery = useOrdersQuery({ limit: 1000 });
   const updateStatusMutation = useUpdateOrderStatusMutation();
 

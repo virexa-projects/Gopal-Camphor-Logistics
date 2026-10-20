@@ -26,12 +26,13 @@ export async function createExpense(req: Request, res: Response): Promise<void> 
       return;
     }
 
-    // Resolve staff name
-    const userDoc = await User.findById(authUser.id).select("name phone").lean();
+    // Resolve staff name and human-readable staffId
+    const userDoc = await User.findById(authUser.id).select("name phone staffId").lean();
     const staffName = userDoc?.name || authUser.phone || "Field Staff";
+    const staffId = userDoc?.staffId || `STF-${String(authUser.id).slice(-4).toUpperCase()}`;
 
     const newExpense = await Expense.create({
-      staffId: authUser.id,
+      staffId,
       staffName,
       type: input.type,
       amount: Math.round(input.amount * 100) / 100,
@@ -131,9 +132,31 @@ export async function getExpenses(req: Request, res: Response): Promise<void> {
 
     const totalPages = Math.ceil(total / limit);
 
+    // Enrich existing expenses where staffId was saved as a 24-char ObjectId
+    const objectIdStrings = expenses
+      .map((e) => e.staffId)
+      .filter((id): id is string => typeof id === "string" && /^[0-9a-fA-F]{24}$/.test(id));
+
+    let userMap = new Map<string, string>();
+    if (objectIdStrings.length > 0) {
+      const users = await User.find({ _id: { $in: objectIdStrings } })
+        .select("_id staffId")
+        .lean();
+      userMap = new Map(users.map((u) => [String(u._id), u.staffId || ""]));
+    }
+
+    const sanitizedExpenses = expenses.map((e) => {
+      const mappedCode = userMap.get(String(e.staffId));
+      return {
+        ...e,
+        id: e._id,
+        staffId: mappedCode || (/^[0-9a-fA-F]{24}$/.test(e.staffId) ? "—" : e.staffId),
+      };
+    });
+
     res.json({
       success: true,
-      data: expenses,
+      data: sanitizedExpenses,
       pagination: {
         page,
         limit,

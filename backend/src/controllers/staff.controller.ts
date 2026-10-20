@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
-import { User, IUser } from "../models/user.model.js";
+import { User } from "../models/user.model.js";
 import {
   CreateStaffInput,
   UpdateStaffInput,

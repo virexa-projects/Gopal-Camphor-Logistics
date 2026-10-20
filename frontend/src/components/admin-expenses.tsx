@@ -81,29 +81,41 @@ export function AdminExpenses() {
   // Master list of all expenses from API or local fallback
   const allItems: (ExpenseItem & { id: string })[] = useMemo(() => {
     const apiData = expensesQuery.data?.data;
+    const apiTeam = staffListQuery.data?.data;
     if (apiData && Array.isArray(apiData) && (apiData.length > 0 || expensesQuery.isSuccess)) {
-      return apiData.map((e) => ({
-        ...e,
-        id: e.id || e._id || "",
-      }));
+      return apiData.map((e) => {
+        const matched = apiTeam?.find(
+          (s) => s.id === e.staffId || (s as any)._id === e.staffId || s.name === e.staffName
+        );
+        const resolvedStaffId = matched?.staffId || (/^[0-9a-fA-F]{24}$/.test(e.staffId) ? "—" : e.staffId);
+        return {
+          ...e,
+          id: e.id || e._id || "",
+          staffId: resolvedStaffId,
+        };
+      });
     }
 
-    return localExpenses.map((e) => ({
-      id: e.id,
-      _id: e.id,
-      staffId: e.staffId,
-      staffName: staff.find((s) => s.id === e.staffId)?.name || e.staffName || "Staff Member",
-      type: e.type,
-      amount: e.amount,
-      date: e.date,
-      remark: e.remark,
-      photo: e.photo,
-      status: (e.status as ExpenseStatus) || "pending",
-      approvedBy: e.approvedBy,
-      rejectionReason: e.rejectionReason,
-      createdAt: e.createdAt,
-    }));
-  }, [expensesQuery.data?.data, expensesQuery.isSuccess, localExpenses, staff]);
+    return localExpenses.map((e) => {
+      const matched = apiTeam?.find((s) => s.id === e.staffId || s.name === e.staffName) || staff.find((s) => s.id === e.staffId);
+      const resolvedStaffId = (matched as any)?.staffId || (/^[0-9a-fA-F]{24}$/.test(e.staffId) ? "—" : e.staffId);
+      return {
+        id: e.id,
+        _id: e.id,
+        staffId: resolvedStaffId,
+        staffName: matched?.name || e.staffName || "Staff Member",
+        type: e.type,
+        amount: e.amount,
+        date: e.date,
+        remark: e.remark,
+        photo: e.photo,
+        status: (e.status as ExpenseStatus) || "pending",
+        approvedBy: e.approvedBy,
+        rejectionReason: e.rejectionReason,
+        createdAt: e.createdAt,
+      };
+    });
+  }, [expensesQuery.data?.data, expensesQuery.isSuccess, localExpenses, staff, staffListQuery.data?.data]);
 
   // Dynamically resolve ALL team members from /admin/team (useStaffListQuery)
   const staffOptions = useMemo<StaffOption[]>(() => {

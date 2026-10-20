@@ -1,8 +1,8 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { couponDiscount, describeDiscount, type Coupon } from "@/lib/coupons";
+import { describeDiscount, type Coupon } from "@/lib/coupons";
 import { formatRupees } from "@/lib/workspace-data";
 
 export interface OffersCardProps {

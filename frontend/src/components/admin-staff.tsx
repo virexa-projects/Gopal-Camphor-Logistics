@@ -8,6 +8,7 @@ import {
   Trash2,
   RefreshCw,
   MapPin,
+  Eye,
 } from "lucide-react";
 import {
   TableShell,
@@ -21,7 +22,6 @@ import {
   TableEmpty,
   StatusBadge,
   ROW_CLASS,
-  CELL,
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,6 +38,7 @@ import {
   ResetPhoneModal,
   DeleteStaffModal,
 } from "@/components/staff-dialogs";
+import { StaffPhotoModal } from "@/components/staff-photo-modal";
 import type { StaffItem, CreateStaffPayload, UpdateStaffPayload } from "@/lib/staff-api";
 import { toast } from "sonner";
 
@@ -89,6 +90,8 @@ export function AdminStaff() {
 
   const [deleteModalOpen, setDeleteModalOpen] = React.useState(false);
   const [targetDeleteStaff, setTargetDeleteStaff] = React.useState<StaffItem | null>(null);
+
+  const [viewingPhotoStaff, setViewingPhotoStaff] = React.useState<StaffItem | null>(null);
 
   const staffList = data?.data || [];
   const pagination = data?.pagination || { page: 1, limit: 12, total: 0, totalPages: 1 };
@@ -259,22 +262,37 @@ export function AdminStaff() {
                 >
                   {/* Photo & Name */}
                   <div className="flex min-w-0 items-center gap-3">
-                    {person.photo ? (
-                      <img
-                        src={person.photo}
-                        alt=""
-                        loading="lazy"
-                        className="size-10 shrink-0 rounded-full border border-border object-cover"
-                      />
-                    ) : (
-                      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary">
-                        {(person.name || person.phone).slice(0, 2).toUpperCase()}
+                    <button
+                      type="button"
+                      onClick={() => setViewingPhotoStaff(person)}
+                      className="group relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border transition-all hover:scale-105 hover:border-primary hover:shadow-md focus:outline-none focus:ring-2 focus:ring-primary"
+                      title={`Click to view ${person.name || "staff"}'s photo`}
+                    >
+                      {person.photo ? (
+                        <img
+                          src={person.photo}
+                          alt=""
+                          loading="lazy"
+                          className="size-full rounded-full object-cover"
+                        />
+                      ) : (
+                        <span className="grid size-full place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary group-hover:bg-primary/20">
+                          {(person.name || person.phone).slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
+                      <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
+                        <Eye className="size-4 text-white" />
                       </span>
-                    )}
+                    </button>
                     <div className="min-w-0">
-                      <span className="block truncate text-sm font-semibold text-foreground">
+                      <button
+                        type="button"
+                        onClick={() => setViewingPhotoStaff(person)}
+                        className="block truncate text-sm font-semibold text-foreground hover:text-primary hover:underline text-left cursor-pointer"
+                        title="Click to view staff profile"
+                      >
                         {person.name || "Unnamed Staff"}
-                      </span>
+                      </button>
                     </div>
                   </div>
 
@@ -444,6 +462,12 @@ export function AdminStaff() {
         }}
         onConfirm={handleDelete}
         isPending={deleteMutation.isPending}
+      />
+
+      <StaffPhotoModal
+        open={!!viewingPhotoStaff}
+        staff={viewingPhotoStaff}
+        onClose={() => setViewingPhotoStaff(null)}
       />
     </section>
   );

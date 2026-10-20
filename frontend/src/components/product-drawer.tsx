@@ -374,21 +374,11 @@ export function ProductDrawer({
                   onChange={(val) => formik.setFieldValue("category", val)}
                   onBlur={() => formik.setFieldTouched("category", true)}
                   options={categories}
-                  placeholder="Select category..."
-                  addNewOption={{
-                    label: "+ Custom category...",
-                    onSelect: () => formik.setFieldValue("category", "Custom"),
-                  }}
+                  placeholder="Select or type category..."
+                  searchPlaceholder="Search or type new category..."
                   error={formik.touched.category && formik.errors.category ? formik.errors.category : undefined}
                 />
               </div>
-              {formik.values.category === "Custom" && (
-                <Input
-                  placeholder="Enter new category"
-                  className="mt-2 h-9 text-xs"
-                  onChange={(e) => formik.setFieldValue("category", e.target.value)}
-                />
-              )}
               {formik.touched.category && formik.errors.category && (
                 <p className="mt-1 text-xs text-destructive">{formik.errors.category}</p>
               )}

@@ -13,9 +13,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { validateWithZod } from "@/lib/zod-formik";
-import { Store as StoreIcon, Save, Plus, Loader2, MapPin, Building2, Phone } from "lucide-react";
+import { Store as StoreIcon, Save, Plus, Loader2 } from "lucide-react";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
-import type { StoreItem, CreateStorePayload, UpdateStorePayload, StoreType } from "@/lib/store-api";
+import type { StoreItem, CreateStorePayload, UpdateStorePayload } from "@/lib/store-api";
 
 const storeClientSchema = z.object({
   name: z

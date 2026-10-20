@@ -1,5 +1,4 @@
-import React from "react";
-import { Search, ShoppingBasket, ShoppingCart, X } from "lucide-react";
+import { Search, ShoppingBasket, ShoppingCart, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { formatRupees, type Product, type RegionalPrice } from "@/lib/workspace-data";
@@ -15,6 +14,7 @@ interface OrderCatalogStepProps {
   onBackToDetails: () => void;
   onOpenProductSheet: (productId: string) => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
+  onClearCart?: () => void;
   priceFor: (product: Product) => RegionalPrice | undefined;
 }
 
@@ -34,6 +34,7 @@ export function OrderCatalogStep({
   onBackToDetails,
   onOpenProductSheet,
   onUpdateQuantity,
+  onClearCart,
   priceFor,
 }: OrderCatalogStepProps) {
   return (
@@ -48,14 +49,27 @@ export function OrderCatalogStep({
             Add products
           </h1>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="text-xs cursor-pointer"
-          onClick={onBackToDetails}
-        >
-          Change outlet
-        </Button>
+        <div className="flex items-center gap-2">
+          {cart.length > 0 && onClearCart && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-xs text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30 gap-1.5 cursor-pointer"
+              onClick={onClearCart}
+              title="Clear all items from cart"
+            >
+              <Trash2 className="size-3.5" /> Clear cart
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-xs cursor-pointer"
+            onClick={onBackToDetails}
+          >
+            Change outlet
+          </Button>
+        </div>
       </div>
 
       {/* Sticky Search & Horizontal Category Pills Bar */}
@@ -141,26 +155,31 @@ export function OrderCatalogStep({
                     height={1024}
                     className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                   />
-                  <span className="absolute left-2 top-2 rounded-full bg-background/90 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground backdrop-blur shadow-xs">
-                    {product.category}
-                  </span>
-                  <div className="absolute right-2 top-2 flex items-center gap-1.5">
-                    {product.code && (
-                      <span className="rounded-full border border-border/60 bg-background/90 px-2 py-0.5 text-[10px] font-mono font-bold tracking-tight text-foreground backdrop-blur shadow-xs">
-                        {product.code}
-                      </span>
-                    )}
-                    {quantity > 0 && (
-                      <span className="grid min-w-5 place-items-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow-xs">
-                        {quantity}
-                      </span>
-                    )}
-                  </div>
+                  {quantity > 0 && (
+                    <span className="absolute right-2 top-2 grid min-w-5 place-items-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow-xs">
+                      {quantity}
+                    </span>
+                  )}
                 </button>
 
-                {/* Card Content */}
+                {/* Card Content with Clear Product Code & Full Name */}
                 <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:p-3 lg:p-4">
-                  <h3 className="min-h-9 text-xs font-semibold leading-[18px] sm:text-sm line-clamp-2">
+                  <div className="mb-1 flex items-center justify-between gap-1">
+                    {product.code ? (
+                      <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-bold text-foreground shrink-0">
+                        {product.code}
+                      </span>
+                    ) : (
+                      <span />
+                    )}
+                    <span className="truncate text-[10px] text-muted-foreground">
+                      {product.category}
+                    </span>
+                  </div>
+                  <h3
+                    className="min-h-9 text-xs font-semibold leading-[18px] sm:text-sm line-clamp-2"
+                    title={product.name}
+                  >
                     {product.name}
                   </h3>
                   <p className="mt-1 flex flex-wrap gap-x-1 text-[10px] leading-4 text-muted-foreground sm:text-xs">
@@ -179,12 +198,12 @@ export function OrderCatalogStep({
 
                     <div className="mt-3">
                       {quantity > 0 ? (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-primary">In cart</span>
+                        <div className="flex items-center justify-center">
                           <QuantityStepper
                             label={product.name}
                             value={quantity}
                             onChange={(next) => onUpdateQuantity(product.id, next)}
+                            className="w-full justify-between"
                           />
                         </div>
                       ) : (

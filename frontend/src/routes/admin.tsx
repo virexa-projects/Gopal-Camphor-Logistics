@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link, useNavigate, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, redirect } from "@tanstack/react-router";
 import { useAuthStore } from "@/store/useAuthStore";
 import { AUTH_KEYS, useCurrentUser } from "@/hooks/useAuth";
 import { getCurrentUser } from "@/lib/api-client";
@@ -19,6 +19,12 @@ import {
 
 export const Route = createFileRoute("/admin")({
   beforeLoad: async ({ context, location }) => {
+    // 0. Skip SSR redirect: On the server (SSR), relative client-side cookie fetch cannot run.
+    // Allow the initial HTML shell to render and let client-side hydrate the session.
+    if (typeof window === "undefined") {
+      return;
+    }
+
     // 1. Check client store first
     const clientUser = useAuthStore.getState().user;
     if (clientUser && clientUser.role === "admin") {
@@ -69,7 +75,6 @@ export const Route = createFileRoute("/admin")({
  * Renders Sidebar and Header, and injects route-specific views via TanStack Router <Outlet />.
  */
 function AdminLayout() {
-  const navigate = useNavigate();
   const { user, isAuthenticated, isLoading } = useAuthStore();
   const userQuery = useCurrentUser();
   const handleSignOut = useSignOut();

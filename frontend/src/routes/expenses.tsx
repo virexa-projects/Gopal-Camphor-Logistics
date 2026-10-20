@@ -1,18 +1,17 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowLeft, Camera, Check, Clock, Coffee, ExternalLink, Fuel, Pencil, Plus, Receipt, Search, SlidersHorizontal, Trash2, Wallet, X } from "lucide-react";
+import { ArrowLeft, Check, Clock, ExternalLink, Pencil, Plus, Search, SlidersHorizontal, Trash2, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
-import { Textarea } from "@/components/ui/textarea";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { FieldBottomNav } from "@/components/field-bottom-nav";
 import { useRequireStaff } from "@/components/field-session";
-import { EXPENSE_TYPES, expenseTotal, filterExpenses, formatExpenseDate, groupExpensesByDay, validateExpense, type Expense, type ExpenseType } from "@/lib/expenses";
+import { EXPENSE_TYPES, expenseTotal, filterExpenses, formatExpenseDate, groupExpensesByDay, type Expense, type ExpenseType } from "@/lib/expenses";
 import { todayIso } from "@/lib/coupons";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
-import { useExpensesQuery, useCreateExpenseMutation, useDeleteExpenseMutation } from "@/hooks/useExpenses";
+import { useExpensesQuery, useDeleteExpenseMutation } from "@/hooks/useExpenses";
 import { ExpenseForm, EXPENSE_ICONS } from "@/components/expense-form";
 import { ExpenseDetailDrawer } from "@/components/expense-detail-drawer";
 
@@ -122,7 +121,6 @@ function ExpensesPage() {
       }
     }
   };
-  const selectCls = "h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
   const typeChips = (
     <div className="flex flex-wrap gap-2">

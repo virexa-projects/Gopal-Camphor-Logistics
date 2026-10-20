@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import mongoose from "mongoose";
-import { Price, type IPrice } from "../models/price.model.js";
+import { Price } from "../models/price.model.js";
 import { Product } from "../models/product.model.js";
 import { Store } from "../models/store.model.js";
 import type {
