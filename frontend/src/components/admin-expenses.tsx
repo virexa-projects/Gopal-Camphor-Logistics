@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Clock, Wallet, X } from "lucide-react";
+import { Check, Clock, Eye, Wallet, X } from "lucide-react";
 import {
   CELL,
   MONEY,
@@ -22,6 +22,7 @@ import { useExpensesQuery, useUpdateExpenseStatusMutation } from "@/hooks/useExp
 import { useStaffListQuery } from "@/hooks/useStaff";
 import type { ExpenseItem, ExpenseStatus } from "@/lib/expense-api";
 import { BillPreviewModal, RejectionReasonModal } from "./admin-expense-modals";
+import { ExpenseDetailDrawer } from "@/components/expense-detail-drawer";
 
 interface StaffOption {
   id: string;
@@ -58,6 +59,7 @@ export function AdminExpenses() {
   const [to, setTo] = useState<string>(getToday());
   const [page, setPage] = useState<number>(0);
   const [viewPhoto, setViewPhoto] = useState<(ExpenseItem & { id: string }) | null>(null);
+  const [selectedExpense, setSelectedExpense] = useState<(ExpenseItem & { id: string }) | null>(null);
   const [rejectingExpense, setRejectingExpense] = useState<(ExpenseItem & { id: string }) | null>(null);
   const [rejectionReason, setRejectionReason] = useState<string>("");
 
@@ -236,7 +238,7 @@ export function AdminExpenses() {
     });
   };
 
-  const COLS = "0.85fr 1fr 0.75fr minmax(0,1.2fr) 52px 0.75fr 1fr 0.85fr";
+  const COLS = "0.85fr 1fr 0.75fr minmax(0,1.2fr) 52px 0.75fr 1fr 1.15fr";
 
   return (
     <section aria-label="Expenses">
@@ -352,7 +354,7 @@ export function AdminExpenses() {
         />
 
         <TableScroll>
-          <TableHead cols={COLS} minWidth="920px">
+          <TableHead cols={COLS} minWidth="960px">
             <span>Date</span>
             <span>Team member</span>
             <span>Type</span>
@@ -377,8 +379,9 @@ export function AdminExpenses() {
             visible.map((e) => (
               <div
                 key={e.id}
-                className={ROW_CLASS}
-                style={{ gridTemplateColumns: COLS, minWidth: "920px" }}
+                className={`${ROW_CLASS} cursor-pointer hover:bg-muted/30 transition-colors`}
+                style={{ gridTemplateColumns: COLS, minWidth: "960px" }}
+                onClick={() => setSelectedExpense(e)}
               >
                 <span className={CELL}>{formatExpenseDate(e.date)}</span>
                 <span className="truncate text-sm font-semibold text-foreground">
@@ -389,7 +392,10 @@ export function AdminExpenses() {
                 {e.photo ? (
                   <button
                     type="button"
-                    onClick={() => setViewPhoto(e)}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      setViewPhoto(e);
+                    }}
                     aria-label="View bill receipt"
                     title="Click to view receipt modal"
                     className="group relative inline-flex size-9 overflow-hidden rounded border border-border transition-all hover:scale-105 hover:border-primary/50 hover:ring-2 hover:ring-primary/30 focus:outline-none"
@@ -433,13 +439,22 @@ export function AdminExpenses() {
                 </div>
 
                 {/* Action Column */}
-                <div className="flex items-center justify-end gap-1.5">
+                <div className="flex items-center justify-end gap-1.5" onClick={(ev) => ev.stopPropagation()}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 gap-1 px-2 text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
+                    onClick={() => setSelectedExpense(e)}
+                    title="View detailed expense drawer"
+                  >
+                    <Eye className="size-3.5" /> View
+                  </Button>
                   {e.status === "pending" ? (
                     <>
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-8 gap-1 border border-emerald-500/30 bg-emerald-500/10 px-2 text-xs font-semibold text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400"
+                        className="h-8 gap-1 border border-emerald-500/30 bg-emerald-500/10 px-2 text-xs font-semibold text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400 cursor-pointer"
                         onClick={() => handleApprove(e.id)}
                         disabled={updateStatusMutation.isPending}
                         title="Approve expense"
@@ -449,7 +464,7 @@ export function AdminExpenses() {
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-8 gap-1 border border-rose-500/30 bg-rose-500/10 px-2 text-xs font-semibold text-rose-600 hover:bg-rose-500/20 dark:text-rose-400"
+                        className="h-8 gap-1 border border-rose-500/30 bg-rose-500/10 px-2 text-xs font-semibold text-rose-600 hover:bg-rose-500/20 dark:text-rose-400 cursor-pointer"
                         onClick={() => {
                           setRejectingExpense(e);
                           setRejectionReason("");
@@ -462,7 +477,7 @@ export function AdminExpenses() {
                     </>
                   ) : e.status === "rejected" ? (
                     <span
-                      className="max-w-[150px] truncate text-right text-[11px] font-medium text-rose-600 dark:text-rose-400"
+                      className="max-w-[120px] truncate text-right text-[11px] font-medium text-rose-600 dark:text-rose-400"
                       title={e.rejectionReason ? `Reason: ${e.rejectionReason}` : "Rejected by admin"}
                     >
                       {e.rejectionReason ? `Reason: ${e.rejectionReason}` : "Rejected"}
@@ -498,6 +513,24 @@ export function AdminExpenses() {
         onConfirm={confirmRejection}
         onClose={() => setRejectingExpense(null)}
         isPending={updateStatusMutation.isPending}
+      />
+
+      {/* Slide-out Expense Detail Drawer */}
+      <ExpenseDetailDrawer
+        expense={selectedExpense}
+        open={Boolean(selectedExpense)}
+        onClose={() => setSelectedExpense(null)}
+        isAdmin={true}
+        onApprove={(id) => {
+          handleApprove(id);
+          setSelectedExpense(null);
+        }}
+        onReject={(exp) => {
+          setSelectedExpense(null);
+          setRejectingExpense(exp as any);
+          setRejectionReason("");
+        }}
+        isMutating={updateStatusMutation.isPending}
       />
     </section>
   );

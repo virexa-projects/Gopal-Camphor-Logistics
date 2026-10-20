@@ -203,12 +203,6 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     captureLocation,
   } = useAccurateGeolocation();
 
-  // Auto-request high-accuracy GPS coordinates on store selection or URL storeId
-  useEffect(() => {
-    if (!accurateLocation && !locating && typeof navigator !== "undefined" && navigator.geolocation) {
-      captureLocation();
-    }
-  }, [searchParams.storeId]);
 
   const visitLocation = accurateLocation?.address || "";
   const categories = useMemo(() => {

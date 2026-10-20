@@ -41,7 +41,7 @@ import {
 import type { StaffItem, CreateStaffPayload, UpdateStaffPayload } from "@/lib/staff-api";
 import { toast } from "sonner";
 
-const STAFF_COLS = "minmax(0,1.8fr) 100px 110px minmax(0,1.4fr) 95px 140px";
+const STAFF_COLS = "minmax(0,1.6fr) 100px 135px 110px minmax(0,1.3fr) 95px 140px";
 
 const ROLE_BADGE_COLORS: Record<string, string> = {
   admin: "bg-destructive/10 text-destructive",
@@ -227,9 +227,10 @@ export function AdminStaff() {
         />
 
         <TableScroll>
-          <TableHead cols={STAFF_COLS} minWidth="820px">
+          <TableHead cols={STAFF_COLS} minWidth="940px">
             <span>Staff Member</span>
             <span>Staff ID</span>
+            <span>Phone Number</span>
             <span>Role</span>
             <span>Address</span>
             <span>Status</span>
@@ -254,9 +255,9 @@ export function AdminStaff() {
                 <div
                   key={person.id}
                   className={ROW_CLASS}
-                  style={{ gridTemplateColumns: STAFF_COLS, minWidth: "820px" }}
+                  style={{ gridTemplateColumns: STAFF_COLS, minWidth: "940px" }}
                 >
-                  {/* Photo & Name & Phone */}
+                  {/* Photo & Name */}
                   <div className="flex min-w-0 items-center gap-3">
                     {person.photo ? (
                       <img
@@ -274,9 +275,6 @@ export function AdminStaff() {
                       <span className="block truncate text-sm font-semibold text-foreground">
                         {person.name || "Unnamed Staff"}
                       </span>
-                      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                        +91 {person.phone}
-                      </span>
                     </div>
                   </div>
 
@@ -285,6 +283,18 @@ export function AdminStaff() {
                     <span className="inline-block rounded-md border border-border bg-muted/50 px-2 py-0.5 font-mono text-xs font-semibold text-foreground">
                       {person.staffId || "—"}
                     </span>
+                  </div>
+
+                  {/* Phone Number */}
+                  <div className="min-w-0">
+                    <a
+                      href={`tel:+91${person.phone}`}
+                      className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-foreground hover:text-primary hover:underline transition-colors"
+                      title={`Call +91 ${person.phone}`}
+                    >
+                      <Smartphone className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span>+91 {person.phone}</span>
+                    </a>
                   </div>
 
                   {/* Role */}

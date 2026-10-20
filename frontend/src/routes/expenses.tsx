@@ -13,6 +13,8 @@ import { EXPENSE_TYPES, expenseTotal, filterExpenses, formatExpenseDate, groupEx
 import { todayIso } from "@/lib/coupons";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { useExpensesQuery, useCreateExpenseMutation, useDeleteExpenseMutation } from "@/hooks/useExpenses";
+import { ExpenseForm, EXPENSE_ICONS } from "@/components/expense-form";
+import { ExpenseDetailDrawer } from "@/components/expense-detail-drawer";
 
 export const Route = createFileRoute("/expenses")({
   head: () => ({
@@ -28,7 +30,7 @@ export const Route = createFileRoute("/expenses")({
   component: ExpensesPage,
 });
 
-const EXPENSE_ICONS: Record<ExpenseType, typeof Fuel> = { Petrol: Fuel, "Tea / food": Coffee, Other: Receipt };
+
 
 const PAGE_SIZE = 12;
 
@@ -52,6 +54,7 @@ function ExpensesPage() {
   const [to, setTo] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [viewPhoto, setViewPhoto] = useState<Expense | null>(null);
+  const [detailExpense, setDetailExpense] = useState<Expense | null>(null);
 
   // TanStack Query to fetch live expenses from MongoDB (Rule 7 & Rule 10)
   const expensesQuery = useExpensesQuery({
@@ -225,7 +228,11 @@ function ExpensesPage() {
                       {group.items.map((item) => {
                         const Icon = EXPENSE_ICONS[item.type];
                         return (
-                          <li key={item.id} className="flex items-center gap-3 px-4 py-3">
+                          <li
+                            key={item.id}
+                            className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-secondary/40 transition-colors"
+                            onClick={() => setDetailExpense(item)}
+                          >
                             <span className="grid size-10 shrink-0 place-items-center rounded-md bg-accent text-primary"><Icon className="size-4" /></span>
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2">
@@ -247,14 +254,24 @@ function ExpensesPage() {
                               {item.remark && <p className="truncate text-xs text-muted-foreground">{item.remark}</p>}
                             </div>
                             {item.photo && (
-                              <button type="button" onClick={() => setViewPhoto(item)} aria-label="View bill photo" className="group shrink-0 overflow-hidden rounded-md border border-border focus:outline-none">
+                              <button
+                                type="button"
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  setDetailExpense(item);
+                                }}
+                                aria-label="View bill photo"
+                                className="group shrink-0 overflow-hidden rounded-md border border-border focus:outline-none"
+                              >
                                 <img src={item.photo} alt="Bill" className="size-10 object-cover transition-opacity group-hover:opacity-90" />
                               </button>
                             )}
-                            {canEdit && (item.status === "pending" || !item.status) && <>
-                              <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label={`Edit ${item.type} expense`} onClick={() => startEdit(item)}><Pencil className="size-4" /></Button>
-                              <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" aria-label={`Delete ${item.type} expense`} onClick={() => removeItem(item)}><Trash2 className="size-4" /></Button>
-                            </>}
+                            {canEdit && (item.status === "pending" || !item.status) && (
+                              <div className="flex items-center gap-0.5" onClick={(ev) => ev.stopPropagation()}>
+                                <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label={`Edit ${item.type} expense`} onClick={() => startEdit(item)}><Pencil className="size-4" /></Button>
+                                <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-destructive" aria-label={`Delete ${item.type} expense`} onClick={() => removeItem(item)}><Trash2 className="size-4" /></Button>
+                              </div>
+                            )}
                           </li>
                         );
                       })}
@@ -345,13 +362,25 @@ function ExpensesPage() {
                     {pageRows.map((item) => {
                       const Icon = EXPENSE_ICONS[item.type];
                       return (
-                        <tr key={item.id} className="hover:bg-secondary/40">
+                        <tr
+                          key={item.id}
+                          className="hover:bg-secondary/40 cursor-pointer transition-colors"
+                          onClick={() => setDetailExpense(item)}
+                        >
                           <td className="whitespace-nowrap px-5 py-3">{item.date === today ? "Today" : formatExpenseDate(item.date)}</td>
                           <td className="px-5 py-3"><span className="inline-flex items-center gap-2 font-medium"><span className="grid size-7 place-items-center rounded-md bg-accent text-primary"><Icon className="size-3.5" /></span>{item.type}</span></td>
                           <td className="max-w-[360px] truncate px-5 py-3 text-muted-foreground">{item.remark || "—"}</td>
                           <td className="px-5 py-3">
                             {item.photo ? (
-                              <button type="button" onClick={() => setViewPhoto(item)} aria-label="View bill photo" className="group overflow-hidden rounded border border-border focus:outline-none">
+                              <button
+                                type="button"
+                                onClick={(ev) => {
+                                  ev.stopPropagation();
+                                  setDetailExpense(item);
+                                }}
+                                aria-label="View bill photo"
+                                className="group overflow-hidden rounded border border-border focus:outline-none"
+                              >
                                 <img src={item.photo} alt="Bill" className="size-8 object-cover transition-opacity group-hover:opacity-90" />
                               </button>
                             ) : (
@@ -382,7 +411,7 @@ function ExpensesPage() {
                             )}
                           </td>
                           {canEdit && (
-                            <td className="px-5 py-2 text-right">
+                            <td className="px-5 py-2 text-right" onClick={(ev) => ev.stopPropagation()}>
                               {item.status === "pending" || !item.status ? (
                                 <>
                                   <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label={`Edit ${item.type} expense`} onClick={() => startEdit(item)}><Pencil className="size-4" /></Button>
@@ -475,6 +504,21 @@ function ExpensesPage() {
           </Dialog.Portal>
         </Dialog.Root>
       )}
+      {/* Slide-out Expense Detail Drawer */}
+      <ExpenseDetailDrawer
+        expense={detailExpense}
+        open={Boolean(detailExpense)}
+        onClose={() => setDetailExpense(null)}
+        isAdmin={false}
+        onEdit={(exp) => {
+          setDetailExpense(null);
+          startEdit(exp as Expense);
+        }}
+        onDelete={(exp) => {
+          setDetailExpense(null);
+          removeItem(exp as Expense);
+        }}
+      />
       <FieldBottomNav />
     </main>
   );
@@ -493,98 +537,6 @@ function EmptyState({ filtered, onClear, onAdd }: { filtered: boolean; onClear: 
       <p className="mt-3 text-sm font-semibold">No expenses yet</p>
       <p className="mt-1 text-xs text-muted-foreground">Add petrol, tea or other spends as they happen.</p>
       <Button variant="outline" className="mt-4 gap-2" onClick={onAdd}><Plus className="size-4" /> Add expense</Button>
-    </div>
-  );
-}
-
-function ExpenseForm({ staffId, expense, onDone }: { staffId: string; expense: Expense | null; onDone: () => void }) {
-  const { addExpense, updateExpense } = useWorkspaceData();
-  const createMutation = useCreateExpenseMutation();
-  const [type, setType] = useState<ExpenseType>(expense?.type ?? "Petrol");
-  const [amount, setAmount] = useState(expense ? String(expense.amount) : "");
-  const [date, setDate] = useState(expense?.date ?? todayIso());
-  const [remark, setRemark] = useState(expense?.remark ?? "");
-  const [photo, setPhoto] = useState(expense?.photo ?? "");
-  const [error, setError] = useState("");
-
-  function pickPhoto(file?: File) {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setPhoto(String(reader.result));
-    reader.readAsDataURL(file);
-  }
-
-  async function save() {
-    const trimmed = remark.trim();
-    const problem = validateExpense({ type, amount: Number(amount), date, remark: trimmed });
-    if (problem) return setError(problem);
-    const data = { type, amount: Number(amount), date, ...(trimmed ? { remark: trimmed } : {}), ...(photo ? { photo } : {}) };
-
-    if (!expense) {
-      try {
-        await createMutation.mutateAsync(data);
-      } catch (err: any) {
-        console.warn("Backend expense save fallback to local:", err);
-      }
-    }
-
-    if (expense) {
-      const { remark: _r, photo: _p, ...rest } = expense;
-      updateExpense({ ...rest, ...data });
-    } else {
-      addExpense({ ...data, staffId, status: "pending" });
-    }
-    onDone();
-  }
-
-  return (
-    <div>
-          <div className="space-y-5">
-            <fieldset>
-              <legend className="mb-2 text-sm font-medium">Type</legend>
-              <div className="grid grid-cols-3 gap-2">
-                {EXPENSE_TYPES.map((t) => {
-                  const Icon = EXPENSE_ICONS[t];
-                  const active = t === type;
-                  return (
-                    <button key={t} type="button" aria-pressed={active} onClick={() => { setType(t); setError(""); }} className={`flex h-16 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors ${active ? "border-primary bg-accent text-primary" : "border-border bg-card text-muted-foreground hover:text-foreground"}`}>
-                      <Icon className="size-4" />{t}
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="exp-amount" className="text-sm font-medium">Amount (₹)</label>
-                <Input id="exp-amount" type="number" inputMode="decimal" min={0} value={amount} onChange={(e) => { setAmount(e.target.value); setError(""); }} placeholder="150" className="mt-1.5 h-12 text-base" />
-              </div>
-              <div>
-                <label htmlFor="exp-date" className="text-sm font-medium">Date</label>
-                <Input id="exp-date" type="date" max={todayIso()} value={date} onChange={(e) => setDate(e.target.value)} className="mt-1.5 h-12 text-base" />
-              </div>
-            </div>
-            <div>
-              <label htmlFor="exp-remark" className="text-sm font-medium">Remark {type !== "Other" && <span className="font-normal text-muted-foreground">(optional)</span>}</label>
-              <Textarea id="exp-remark" rows={2} maxLength={200} value={remark} onChange={(e) => { setRemark(e.target.value); setError(""); }} placeholder={type === "Other" ? "What was this for? e.g. Parking at DMart" : "e.g. Coimbatore to Tiruppur"} className="mt-1.5" />
-            </div>
-            <div>
-              <p className="text-sm font-medium">Bill photo <span className="font-normal text-muted-foreground">(optional)</span></p>
-              {photo ? (
-                <div className="mt-2 flex items-center gap-3">
-                  <img src={photo} alt="Bill" className="size-20 rounded-md border border-border object-cover" />
-                  <Button variant="outline" size="sm" onClick={() => setPhoto("")}>Remove</Button>
-                </div>
-              ) : (
-                <label className="mt-2 flex h-20 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border text-sm text-muted-foreground hover:text-foreground">
-                  <Camera className="size-4" /> Add photo
-                  <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => pickPhoto(e.target.files?.[0])} />
-                </label>
-              )}
-            </div>
-            {error && <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-          </div>
-          <Button className="mt-6 h-12 w-full text-sm font-semibold" onClick={save}>{expense ? "Save changes" : "Save expense"}</Button>
     </div>
   );
 }
