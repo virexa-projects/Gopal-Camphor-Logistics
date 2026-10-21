@@ -1,9 +1,25 @@
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, createLogger } from "vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-import tsconfigPaths from "vite-tsconfig-paths";
 import { nitro } from "nitro/vite";
+
+// Custom logger to silence benign WebSocket proxy disconnect/abort logs (e.g. browser reload/tab close)
+const defaultLogger = createLogger();
+const originalLoggerError = defaultLogger.error.bind(defaultLogger);
+
+defaultLogger.error = (msg, options) => {
+  if (
+    msg.includes("ECONNABORTED") ||
+    msg.includes("ECONNRESET") ||
+    msg.includes("EPIPE") ||
+    msg.includes("ws proxy socket error") ||
+    msg.includes("ws proxy error")
+  ) {
+    return;
+  }
+  originalLoggerError(msg, options);
+};
 
 /**
  * Vite Configuration for TanStack Start & React (Rule 1 & Rule 9).
@@ -28,7 +44,9 @@ export default defineConfig(({ command, mode }) => {
   const port = Number(env["VITE_PORT"] || env["PORT"] || 5173);
 
   return {
+    customLogger: defaultLogger,
     resolve: {
+      tsconfigPaths: true,
       alias: {
         "@": "/src",
       },
@@ -52,7 +70,16 @@ export default defineConfig(({ command, mode }) => {
           secure: false,
           configure: (proxy) => {
             proxy.on("error", (err) => {
-              if ((err as NodeJS.ErrnoException)?.code === "ECONNABORTED" || (err as NodeJS.ErrnoException)?.code === "ECONNRESET") {
+              const code = (err as NodeJS.ErrnoException)?.code;
+              const msg = err.message || "";
+              if (
+                code === "ECONNABORTED" ||
+                code === "ECONNRESET" ||
+                code === "EPIPE" ||
+                msg.includes("ECONNABORTED") ||
+                msg.includes("ECONNRESET") ||
+                msg.includes("EPIPE")
+              ) {
                 return;
               }
             });
@@ -69,10 +96,19 @@ export default defineConfig(({ command, mode }) => {
           changeOrigin: true,
           configure: (proxy) => {
             proxy.on("error", (err) => {
-              if ((err as NodeJS.ErrnoException)?.code === "ECONNABORTED" || (err as NodeJS.ErrnoException)?.code === "ECONNRESET") {
+              const code = (err as NodeJS.ErrnoException)?.code;
+              const msg = err.message || "";
+              if (
+                code === "ECONNABORTED" ||
+                code === "ECONNRESET" ||
+                code === "EPIPE" ||
+                msg.includes("ECONNABORTED") ||
+                msg.includes("ECONNRESET") ||
+                msg.includes("EPIPE")
+              ) {
                 return;
               }
-              console.warn("[vite] ws proxy error:", err.message);
+              console.warn("[vite] ws proxy error:", msg);
             });
           },
         },
@@ -84,7 +120,6 @@ export default defineConfig(({ command, mode }) => {
       }),
       viteReact(),
       tailwindcss(),
-      tsconfigPaths(),
       ...(command === "build"
         ? [
             nitro({
