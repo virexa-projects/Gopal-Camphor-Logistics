@@ -1,16 +1,21 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowLeft, ChevronRight, ClipboardList, Minus, Pencil, Plus, Search, Send, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, ClipboardList, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
+import { FieldBottomNav } from "@/components/field-bottom-nav";
+import { OrderDetailDialog } from "@/components/order-detail-dialog";
+import { OrdersFilterDialog } from "@/components/orders-filter-dialog";
 import { useRequireStaff } from "@/components/field-session";
 import { todayIso } from "@/lib/coupons";
 import { formatExpenseDate } from "@/lib/expenses";
-import { filterOrders, groupOrdersByDay, orderTotals, orderWhatsappText, type Order } from "@/lib/orders";
+import { filterOrders, groupOrdersByDay, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
+import { useOrdersQuery } from "@/hooks/useOrders";
+import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
+import { OrderStatusBadge } from "@/components/order-status-badge";
 
 export const Route = createFileRoute("/orders")({
   head: () => ({
@@ -26,17 +31,55 @@ export const Route = createFileRoute("/orders")({
   component: OrdersPage,
 });
 
+const PAGE_SIZE = 12;
+
 function isoOffset(days: number) {
   const d = new Date();
   d.setDate(d.getDate() - days);
   return todayIso(d);
 }
 
-const selectClass = "h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 text-sm outline-none focus:border-ring";
+function OrderEmptyState({ hasOrders, onClear }: { hasOrders: boolean; onClear: () => void }) {
+  if (hasOrders) {
+    return (
+      <div className="flex flex-col items-center rounded-lg border border-dashed border-border px-6 py-12 text-center">
+        <span className="grid size-12 place-items-center rounded-full bg-accent text-primary">
+          <Search className="size-5" />
+        </span>
+        <p className="mt-3 text-sm font-semibold">No orders match these filters</p>
+        <Button variant="outline" className="mt-4" onClick={onClear}>Clear filters</Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col items-center rounded-lg border border-dashed border-border px-6 py-12 text-center">
+      <span className="grid size-12 place-items-center rounded-full bg-accent text-primary">
+        <ClipboardList className="size-5" />
+      </span>
+      <p className="mt-3 text-sm font-semibold">No orders yet</p>
+      <p className="mt-1 text-xs text-muted-foreground">Orders appear here after you tap &quot;Send order in WhatsApp&quot;.</p>
+      <Button asChild variant="outline" className="mt-4">
+        <Link to="/">Take a new order</Link>
+      </Button>
+    </div>
+  );
+}
 
 function OrdersPage() {
   const me = useRequireStaff();
   const { orders } = useWorkspaceData();
+
+  // Listen to realtime WebSocket updates for order approval/rejection broadcasts (Rule 7 & 8)
+  useRealtimeOrders();
+
+  // Query server orders via TanStack Query (Rule 7 & Rule 10)
+  const ordersQuery = useOrdersQuery({
+    staffId: me?.id,
+    limit: 1000,
+  });
+
+  const [page, setPage] = useState(1);
+  const [dateCustom, setDateCustom] = useState(false);
   const [query, setQuery] = useState("");
   const [store, setStore] = useState("All");
   const [city, setCity] = useState("All");
@@ -44,10 +87,55 @@ function OrdersPage() {
   const [to, setTo] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
+
+  // Merge live API data with local workspace fallback
+  const mine: Order[] = useMemo(() => {
+    if (!me) return [];
+    const apiData = ordersQuery.data?.data;
+    if (apiData && Array.isArray(apiData) && apiData.length > 0) {
+      return apiData.map((o) => ({
+        id: o.id || o._id || "",
+        number: o.orderNumber,
+        staffId: o.staffId,
+        staffName: o.staffName,
+        createdAt: o.createdAt || new Date().toISOString(),
+        date: o.date,
+        storeId: o.storeId,
+        storeName: o.storeName,
+        area: o.area || "",
+        city: o.city,
+        agency: o.agency,
+        visitLocation: o.visitLocation,
+        latitude: o.latitude,
+        longitude: o.longitude,
+        accuracy: o.accuracy,
+        mapsUrl: o.mapsUrl,
+        lines: o.lines.map((l) => ({
+          productId: l.productId,
+          code: l.code,
+          name: l.name,
+          unit: l.unit,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          gstRate: l.gstRate,
+        })),
+        couponCode: o.couponCode,
+        couponTitle: o.couponTitle,
+        discount: o.discount || 0,
+        remark: o.remark,
+        status: o.status || "pending",
+        approvedBy: o.approvedBy,
+        approvedAt: o.approvedAt,
+        rejectionReason: o.rejectionReason,
+      }));
+    }
+    return orders.filter((o) => o.staffId === me.id);
+  }, [ordersQuery.data, orders, me]);
+
+  // Hook rules strictly respected: all hooks called unconditionally above
   if (!me) return <main className="min-h-screen bg-background" aria-busy="true" />;
 
   const canEdit = me.permissions.includes("Edit orders");
-  const mine = orders.filter((o) => o.staffId === me.id);
   const shown = filterOrders(mine, { query, store, city, from, to });
   const groups = groupOrdersByDay(shown);
   const stores = [...new Set(mine.map((o) => o.storeName))].sort();
@@ -55,33 +143,73 @@ function OrdersPage() {
   const today = todayIso();
   const activeFilters = (store !== "All" ? 1 : 0) + (city !== "All" ? 1 : 0) + (from || to ? 1 : 0);
   const anyFilter = activeFilters > 0 || query.trim() !== "";
-  const clearFilters = () => { setQuery(""); setStore("All"); setCity("All"); setFrom(""); setTo(""); };
+
+  const clearFilters = () => {
+    setQuery("");
+    setStore("All");
+    setCity("All");
+    setFrom("");
+    setTo("");
+    setPage(1);
+  };
+
   const shownTotal = shown.reduce((s, o) => s + orderTotals(o).total, 0);
   const openOrder = mine.find((o) => o.id === openId) ?? null;
+
   const quick = [
     { label: "Today", from: today, to: today },
     { label: "Last 7 days", from: isoOffset(6), to: today },
     { label: "This month", from: `${today.slice(0, 7)}-01`, to: today },
   ];
+  const datePreset = !from && !to ? "all" : quick.find((q) => q.from === from && q.to === to)?.label ?? "custom";
+  const customOpen = datePreset === "custom" || dateCustom;
+  const setCustomOpen = setDateCustom;
 
-  const selects = (
-    <>
-      <label className="text-xs text-muted-foreground lg:w-48">Store<select aria-label="Store" value={store} onChange={(e) => setStore(e.target.value)} className={`${selectClass} mt-1`}><option value="All">All stores</option>{stores.map((s) => <option key={s}>{s}</option>)}</select></label>
-      <label className="text-xs text-muted-foreground lg:w-40">City<select aria-label="City" value={city} onChange={(e) => setCity(e.target.value)} className={`${selectClass} mt-1`}><option value="All">All cities</option>{cities.map((c) => <option key={c}>{c}</option>)}</select></label>
-    </>
-  );
-  const dateFields = (
-    <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
-        {quick.map((q) => {
-          const on = from === q.from && to === q.to;
-          return <button key={q.label} type="button" aria-pressed={on} onClick={() => { setFrom(q.from); setTo(q.to); }} className={`h-8 rounded-full px-3 text-xs font-medium ${on ? "bg-accent text-primary" : "bg-secondary text-muted-foreground hover:text-foreground"}`}>{q.label}</button>;
-        })}
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <label className="text-xs text-muted-foreground">From<Input type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} className="mt-1 h-10" /></label>
-        <label className="text-xs text-muted-foreground">To<Input type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} className="mt-1 h-10" /></label>
-      </div>
+  // Pagination for desktop table matching expenses.tsx
+  const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const safePage = Math.min(page, pageCount);
+  const pageRows = shown.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  // Summary statistics matching expenses.tsx
+  const monthMine = mine.filter((o) => o.date.slice(0, 7) === today.slice(0, 7));
+  const todayMine = mine.filter((o) => o.date === today);
+  const todayTotal = todayMine.reduce((s, o) => s + orderTotals(o).total, 0);
+  const monthTotal = monthMine.reduce((s, o) => s + orderTotals(o).total, 0);
+  const allTotal = mine.reduce((s, o) => s + orderTotals(o).total, 0);
+
+  const summary = [
+    { label: "Today", value: todayTotal, count: todayMine.length, isCount: false },
+    { label: "This month", value: monthTotal, count: monthMine.length, isCount: false },
+    { label: "Total orders", count: mine.length, isCount: true, value: 0 },
+    { label: "Total sales", value: allTotal, count: 0, isCount: false },
+  ];
+
+  const searchBox = (
+    <div className="relative min-w-0 flex-1">
+      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setPage(1);
+        }}
+        placeholder="Search order no., store or product"
+        aria-label="Search orders"
+        className="h-10 bg-background pl-9 pr-9"
+      />
+      {query && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => {
+            setQuery("");
+            setPage(1);
+          }}
+          className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:text-foreground"
+        >
+          <X className="size-3.5" />
+        </button>
+      )}
     </div>
   );
 
@@ -91,219 +219,355 @@ function OrdersPage() {
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur lg:hidden">
           <div className="grid h-14 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 px-2">
-            <Link to="/" aria-label="Back to new order" className="grid size-10 place-items-center rounded-full hover:bg-secondary"><ArrowLeft className="size-5" /></Link>
-            <div className="min-w-0"><span className="block truncate text-sm font-semibold">Order history</span><span className="block truncate text-[11px] text-muted-foreground">{me.name}</span></div>
-          </div>
-        </header>
-        <header className="sticky top-0 z-30 hidden h-[66px] items-center justify-between gap-4 border-b border-border bg-card/95 px-6 backdrop-blur lg:flex xl:px-8">
-          <div className="flex items-center gap-2 text-xs"><span className="text-muted-foreground">Field sales</span><span className="text-muted-foreground">/</span><span className="font-semibold">Order history</span></div>
-          <span className="truncate text-xs text-muted-foreground">Signed in as <span className="font-semibold text-foreground">{me.name}</span></span>
-        </header>
-
-        <div className="mx-auto max-w-3xl px-4 pb-12 pt-5 lg:max-w-5xl lg:px-6 lg:pt-8 xl:px-8">
-          <div className="mb-5 lg:mb-6 lg:border-b lg:border-border lg:pb-6">
-            <p className="mb-1.5 text-[10px] font-semibold text-primary">FIELD SALES</p>
-            <h1 className="font-display text-2xl font-semibold">Order history</h1>
-            <p className="mt-1 text-sm text-muted-foreground">Orders you have sent from this device.</p>
-          </div>
-
-          {mine.length > 0 && (
-            <div className="sticky top-14 z-20 -mx-4 mb-5 space-y-3 border-b border-border bg-background/95 px-4 py-3 backdrop-blur lg:top-[66px] lg:mx-0 lg:px-0">
-              <div className="flex gap-2">
-                <div className="relative min-w-0 flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search order no., store or product" aria-label="Search orders" className="h-10 bg-background pl-9 pr-9" />
-                  {query && <button type="button" aria-label="Clear search" onClick={() => setQuery("")} className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:text-foreground"><X className="size-3.5" /></button>}
-                </div>
-                <Button variant="outline" className="h-10 shrink-0 gap-2 lg:hidden" onClick={() => setFiltersOpen(true)}>
-                  <SlidersHorizontal className="size-4" /> Filters{activeFilters > 0 && <span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground">{activeFilters}</span>}
-                </Button>
-              </div>
-              <div className="hidden gap-4 lg:flex lg:flex-wrap lg:items-end">
-                {selects}
-                <div className="w-[340px]">{dateFields}</div>
-              </div>
-              <div className="flex items-center justify-between gap-3 text-sm">
-                <span className="text-muted-foreground">{shown.length} of {mine.length} orders{anyFilter && <button type="button" onClick={clearFilters} className="ml-3 font-medium text-primary hover:underline">Clear filters</button>}</span>
-                <span className="font-semibold">{formatRupees(shownTotal)}</span>
-              </div>
-            </div>
-          )}
-
-          {mine.length === 0 ? (
-            <div className="flex flex-col items-center rounded-lg border border-dashed border-border px-6 py-12 text-center">
-              <span className="grid size-12 place-items-center rounded-full bg-accent text-primary"><ClipboardList className="size-5" /></span>
-              <p className="mt-3 text-sm font-semibold">No orders yet</p>
-              <p className="mt-1 text-xs text-muted-foreground">Orders appear here after you tap "Send order in WhatsApp".</p>
-              <Button asChild variant="outline" className="mt-4"><Link to="/">Take a new order</Link></Button>
-            </div>
-          ) : groups.length === 0 ? (
-            <div className="flex flex-col items-center rounded-lg border border-dashed border-border px-6 py-12 text-center">
-              <span className="grid size-12 place-items-center rounded-full bg-accent text-primary"><Search className="size-5" /></span>
-              <p className="mt-3 text-sm font-semibold">No orders match these filters</p>
-              <Button variant="outline" className="mt-4" onClick={clearFilters}>Clear filters</Button>
-            </div>
-          ) : (
-            <div className="space-y-6">
-              {groups.map((g) => (
-                <section key={g.date}>
-                  <div className="mb-2 flex items-center justify-between px-1">
-                    <h2 className="text-sm font-semibold">{g.date === today ? "Today" : formatExpenseDate(g.date)}</h2>
-                    <span className="text-sm font-semibold">{formatRupees(g.items.reduce((s, o) => s + orderTotals(o).total, 0))}</span>
-                  </div>
-                  <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
-                    {g.items.map((o) => {
-                      const t = orderTotals(o);
-                      return (
-                        <li key={o.id}>
-                          <button type="button" onClick={() => setOpenId(o.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary/60">
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-semibold">{o.storeName} <span className="font-normal text-muted-foreground">· {o.area}</span></p>
-                              <p className="truncate text-xs text-muted-foreground">{o.number} · {t.items} items · {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>
-                            </div>
-                            <span className="shrink-0 text-sm font-semibold tabular-nums">{formatRupees(t.total)}</span>
-                            <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ))}
-            </div>
-          )}
-          <p className="mt-6 text-center text-[11px] text-muted-foreground lg:text-left">Preview only — orders are saved in this browser.</p>
-        </div>
-      </div>
-
-      {filtersOpen && (
-        <Dialog.Root open onOpenChange={(next) => { if (!next) setFiltersOpen(false); }}>
-          <Dialog.Portal>
-            <Dialog.Overlay className="fixed inset-0 z-50 bg-foreground/40" />
-            <Dialog.Content aria-describedby={undefined} className="fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col gap-4 overflow-y-auto rounded-t-2xl border-t border-border bg-background p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] outline-none">
-              <div className="mx-auto h-1 w-10 rounded-full bg-border" />
-              <div className="flex items-center justify-between">
-                <Dialog.Title className="font-display text-lg font-semibold">Filters</Dialog.Title>
-                <Dialog.Close asChild><Button variant="ghost" size="icon" aria-label="Close"><X /></Button></Dialog.Close>
-              </div>
-              <div className="grid grid-cols-2 gap-3">{selects}</div>
-              <div><p className="mb-2 text-sm font-medium">Date range</p>{dateFields}</div>
-              <div className="grid grid-cols-2 gap-3 pt-2">
-                <Button variant="outline" className="h-12" onClick={() => { setStore("All"); setCity("All"); setFrom(""); setTo(""); }}>Clear</Button>
-                <Button className="h-12" onClick={() => setFiltersOpen(false)}>Show {shown.length} {shown.length === 1 ? "order" : "orders"}</Button>
-              </div>
-            </Dialog.Content>
-          </Dialog.Portal>
-        </Dialog.Root>
-      )}
-
-      {openOrder && <OrderDetail key={openOrder.id} order={openOrder} canEdit={canEdit} onClose={() => setOpenId(null)} />}
-    </main>
-  );
-}
-
-function OrderDetail({ order, canEdit, onClose }: { order: Order; canEdit: boolean; onClose: () => void }) {
-  const { updateOrder, deleteOrder } = useWorkspaceData();
-  const [editing, setEditing] = useState(false);
-  const [lines, setLines] = useState(order.lines);
-  const [remark, setRemark] = useState(order.remark ?? "");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const draft: Order = { ...order, lines: editing ? lines.filter((l) => l.quantity > 0) : order.lines };
-  const t = orderTotals(draft);
-  const setQty = (id: string, q: number) => setLines((cur) => cur.map((l) => (l.productId === id ? { ...l, quantity: Math.max(0, Math.floor(q) || 0) } : l)));
-
-  function save() {
-    const kept = lines.filter((l) => l.quantity > 0);
-    const { remark: _r, ...rest } = order;
-    updateOrder({ ...rest, lines: kept, ...(remark.trim() ? { remark: remark.trim() } : {}) });
-    setEditing(false);
-  }
-
-  return (
-    <Dialog.Root open onOpenChange={(next) => { if (!next) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-foreground/40" />
-        <Dialog.Content aria-describedby={undefined} className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-2xl border-t border-border bg-background outline-none lg:inset-y-0 lg:left-auto lg:right-0 lg:max-h-none lg:w-[460px] lg:rounded-none lg:border-l lg:border-t-0">
-          <div className="flex items-start justify-between gap-3 border-b border-border p-5">
+            <Link to="/" aria-label="Back to new order" className="grid size-10 place-items-center rounded-full hover:bg-secondary">
+              <ArrowLeft className="size-5" />
+            </Link>
             <div className="min-w-0">
-              <Dialog.Title className="truncate font-display text-lg font-semibold">{order.storeName} · {order.area}</Dialog.Title>
-              <p className="mt-0.5 text-xs text-muted-foreground">{order.number} · {formatExpenseDate(order.date)}, {new Date(order.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>
+              <span className="block truncate text-sm font-semibold">Order history</span>
+              <span className="block truncate text-[11px] text-muted-foreground">{me.name}</span>
             </div>
-            <Dialog.Close asChild><Button variant="ghost" size="icon" aria-label="Close"><X /></Button></Dialog.Close>
+          </div>
+        </header>
+
+        <header className="sticky top-0 z-30 hidden h-[66px] items-center justify-between gap-4 border-b border-border bg-card/95 px-6 backdrop-blur lg:flex xl:px-8">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="text-muted-foreground">Field sales</span>
+            <span className="text-muted-foreground">/</span>
+            <span className="font-semibold">Order history</span>
+          </div>
+          <span className="truncate text-xs text-muted-foreground">
+            Signed in as <span className="font-semibold text-foreground">{me.name}</span>
+          </span>
+        </header>
+
+        {/* Content container matching expenses.tsx padding and max-width */}
+        <div className="mx-auto max-w-3xl px-4 pb-28 pt-5 lg:max-w-[1440px] lg:px-6 lg:pb-12 lg:pt-8 xl:px-8">
+          {/* Header matching expenses.tsx without excessive border/padding */}
+          <div className="mb-6 flex items-end justify-between gap-4">
+            <div className="min-w-0">
+              <p className="mb-1.5 text-[10px] font-semibold text-primary">FIELD SALES</p>
+              <h1 className="font-display text-2xl font-semibold">Order history</h1>
+              <p className="mt-1 text-sm text-muted-foreground">Orders you have sent from this device.</p>
+            </div>
+            <Button asChild className="hidden h-10 shrink-0 gap-2 lg:inline-flex">
+              <Link to="/">
+                <Plus className="size-4" /> Take new order
+              </Link>
+            </Button>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-5">
-            {confirmDelete ? (
-              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-                <p className="text-sm font-semibold">Delete order {order.number}?</p>
-                <p className="mt-1 text-xs text-muted-foreground">It will be removed from your order history. This cannot be undone.</p>
-                <div className="mt-4 grid grid-cols-2 gap-2">
-                  <Button variant="outline" onClick={() => setConfirmDelete(false)}>Keep</Button>
-                  <Button variant="destructive" onClick={() => { deleteOrder(order.id); onClose(); }}>Delete</Button>
+          {/* Mobile summary strip */}
+          <div className="mb-6 grid grid-cols-2 gap-3 lg:hidden">
+            <div className="rounded-lg border border-border bg-card p-4">
+              <p className="text-xs text-muted-foreground">Today</p>
+              <p className="mt-1 text-xl font-semibold">{formatRupees(todayTotal)}</p>
+            </div>
+            <div className="rounded-lg border border-border bg-card p-4">
+              <p className="text-xs text-muted-foreground">This month</p>
+              <p className="mt-1 text-xl font-semibold">{formatRupees(monthTotal)}</p>
+            </div>
+          </div>
+
+          {/* Desktop summary strip */}
+          <div className="mb-6 hidden divide-x divide-border rounded-lg border border-border bg-card lg:flex">
+            {summary.map((s) => (
+              <div key={s.label} className="min-w-0 flex-1 px-5 py-3.5">
+                <p className="truncate text-xs text-muted-foreground">{s.label}</p>
+                <p className="mt-0.5 text-lg font-semibold tabular-nums">
+                  {s.isCount ? `${s.count} orders` : formatRupees(s.value)}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          {/* Mobile toolbar + list */}
+          <div className="lg:hidden">
+            {mine.length > 0 && (
+              <div className="sticky top-14 z-20 -mx-4 mb-5 space-y-3 border-b border-border bg-background/95 px-4 py-3 backdrop-blur">
+                <div className="flex gap-2">
+                  {searchBox}
+                  <Button variant="outline" className="h-10 shrink-0 gap-2 shadow-none" onClick={() => setFiltersOpen(true)}>
+                    <SlidersHorizontal className="size-4" /> Filters
+                    {activeFilters > 0 && (
+                      <span className="grid size-5 place-items-center rounded-full bg-primary text-[11px] text-primary-foreground">
+                        {activeFilters}
+                      </span>
+                    )}
+                  </Button>
+                </div>
+                <div className="flex items-center justify-between gap-3 text-sm">
+                  <span className="text-muted-foreground">
+                    {shown.length} of {mine.length} orders
+                    {anyFilter && (
+                      <button type="button" onClick={clearFilters} className="ml-3 font-medium text-primary hover:underline">
+                        Clear filters
+                      </button>
+                    )}
+                  </span>
+                  <span className="font-semibold">{formatRupees(shownTotal)}</span>
                 </div>
               </div>
+            )}
+
+            {shown.length === 0 ? (
+              <OrderEmptyState hasOrders={mine.length > 0} onClear={clearFilters} />
             ) : (
-              <>
-                <dl className="grid grid-cols-2 gap-3 text-sm">
-                  <div><dt className="text-xs text-muted-foreground">City</dt><dd className="font-medium">{order.city}</dd></div>
-                  <div><dt className="text-xs text-muted-foreground">Price list</dt><dd className="font-medium">{order.agency}</dd></div>
-                  <div className="col-span-2"><dt className="text-xs text-muted-foreground">Visit location</dt><dd className="font-medium">{order.visitLocation || "Not captured"}</dd></div>
-                </dl>
-                <h3 className="mb-2 mt-6 text-sm font-semibold">Items</h3>
-                <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-                  {(editing ? lines : order.lines).map((l) => (
-                    <li key={l.productId} className="flex items-center gap-3 px-4 py-3">
-                      <div className="min-w-0 flex-1">
-                        <p className={`truncate text-sm font-medium ${editing && l.quantity === 0 ? "text-muted-foreground line-through" : ""}`}>{l.name}</p>
-                        <p className="text-xs text-muted-foreground">{formatRupees(l.unitPrice)} · {l.unit}</p>
-                      </div>
-                      {editing ? (
-                        <div className="flex shrink-0 items-center rounded-md border border-border">
-                          <button type="button" aria-label={`Decrease ${l.name}`} onClick={() => setQty(l.productId, l.quantity - 1)} className="grid size-9 place-items-center text-muted-foreground"><Minus className="size-3.5" /></button>
-                          <input aria-label={`${l.name} quantity`} inputMode="numeric" value={l.quantity} onChange={(e) => setQty(l.productId, Number(e.target.value))} className="w-10 bg-transparent text-center text-sm font-semibold outline-none" />
-                          <button type="button" aria-label={`Increase ${l.name}`} onClick={() => setQty(l.productId, l.quantity + 1)} className="grid size-9 place-items-center text-muted-foreground"><Plus className="size-3.5" /></button>
-                        </div>
-                      ) : (
-                        <span className="shrink-0 text-xs text-muted-foreground">× {l.quantity}</span>
-                      )}
-                      <span className="w-20 shrink-0 text-right text-sm font-semibold tabular-nums">{formatRupees(l.unitPrice * l.quantity)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="mt-4 space-y-2 text-sm">
-                  <div className="flex justify-between text-muted-foreground"><span>Subtotal</span><span>{formatRupees(t.subtotal)}</span></div>
-                  {t.discount > 0 && <div className="flex justify-between text-success"><span>Coupon {order.couponCode}</span><span>−{formatRupees(t.discount)}</span></div>}
-                  <div className="flex justify-between text-muted-foreground"><span>GST</span><span>{formatRupees(t.gst)}</span></div>
-                  <div className="flex justify-between border-t border-border pt-2 text-base font-semibold"><span>Total</span><span>{formatRupees(t.total)}</span></div>
-                </div>
-                <h3 className="mb-2 mt-6 text-sm font-semibold">Remark</h3>
-                {editing ? (
-                  <Textarea rows={2} maxLength={300} value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Optional note for the sales team" />
-                ) : (
-                  <p className="text-sm text-muted-foreground">{order.remark || "No remark"}</p>
-                )}
-              </>
+              <div className="space-y-4">
+                {groups.map((g) => (
+                  <section key={g.date}>
+                    <div className="mb-2 flex items-center justify-between px-1">
+                      <h2 className="text-sm font-semibold">{g.date === today ? "Today" : formatExpenseDate(g.date)}</h2>
+                      <span className="text-sm font-semibold">{formatRupees(g.items.reduce((s, o) => s + orderTotals(o).total, 0))}</span>
+                    </div>
+                    <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+                      {g.items.map((o) => {
+                        const t = orderTotals(o);
+                        return (
+                          <li key={o.id}>
+                            <button
+                              type="button"
+                              onClick={() => setOpenId(o.id)}
+                              className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-secondary/60"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="truncate text-sm font-semibold">
+                                    {o.storeName} <span className="font-normal text-muted-foreground">· {o.area}</span>
+                                  </p>
+                                  <OrderStatusBadge status={o.status} rejectionReason={o.rejectionReason} />
+                                </div>
+                                <p className="truncate text-xs text-muted-foreground">
+                                  {o.number} · {t.items} items · {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+                                </p>
+                              </div>
+                              <span className="shrink-0 text-sm font-semibold tabular-nums">{formatRupees(t.total)}</span>
+                              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                ))}
+              </div>
             )}
           </div>
 
-          {!confirmDelete && (
-            <div className="border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-              {editing ? (
-                <div className="grid grid-cols-2 gap-2">
-                  <Button variant="outline" className="h-12" onClick={() => { setEditing(false); setLines(order.lines); setRemark(order.remark ?? ""); }}>Cancel</Button>
-                  <Button className="h-12" disabled={!lines.some((l) => l.quantity > 0)} onClick={save}>Save changes</Button>
+          {/* Desktop toolbar + table matching expenses.tsx structure */}
+          <div className="hidden lg:block">
+            <div className="overflow-hidden rounded-lg border border-border bg-card shadow-xs">
+              <div className="flex flex-wrap items-center gap-3 border-b border-border bg-card p-3 sm:px-4">
+                <div className="flex min-w-[260px] flex-1">{searchBox}</div>
+                <DropdownSelect
+                  value={store}
+                  onChange={(val) => {
+                    setStore(val);
+                    setPage(1);
+                  }}
+                  options={["All", ...stores]}
+                  placeholder="All stores"
+                  searchPlaceholder="Search store..."
+                  searchable={true}
+                  creatable={false}
+                  className="w-44"
+                  triggerClassName="h-10 text-sm bg-background"
+                />
+
+                <DropdownSelect
+                  value={city}
+                  onChange={(val) => {
+                    setCity(val);
+                    setPage(1);
+                  }}
+                  options={["All", ...cities]}
+                  placeholder="All cities"
+                  searchPlaceholder="Search city..."
+                  searchable={true}
+                  creatable={false}
+                  className="w-36"
+                  triggerClassName="h-10 text-sm bg-background"
+                />
+
+                <DropdownSelect
+                  value={customOpen ? "custom" : datePreset}
+                  onChange={(v) => {
+                    setPage(1);
+                    if (v === "all") {
+                      setFrom("");
+                      setTo("");
+                      setDateCustom(false);
+                    } else if (v === "custom") {
+                      setCustomOpen(true);
+                    } else {
+                      const q = quick.find((x) => x.label === v)!;
+                      setFrom(q.from);
+                      setTo(q.to);
+                      setDateCustom(false);
+                    }
+                  }}
+                  options={[
+                    { value: "all", label: "All dates" },
+                    ...quick.map((q) => ({ value: q.label, label: q.label })),
+                    { value: "custom", label: "Custom range" },
+                  ]}
+                  placeholder="All dates"
+                  searchPlaceholder="Search dates..."
+                  searchable={true}
+                  creatable={false}
+                  className="w-40"
+                  triggerClassName="h-10 text-sm bg-background"
+                />
+                {customOpen && (
+                  <>
+                    <Input
+                      type="date"
+                      aria-label="From date"
+                      value={from}
+                      max={to || today}
+                      onChange={(e) => {
+                        setFrom(e.target.value);
+                        setPage(1);
+                      }}
+                      className="h-10 w-40"
+                    />
+                    <span className="text-sm text-muted-foreground">to</span>
+                    <Input
+                      type="date"
+                      aria-label="To date"
+                      value={to}
+                      min={from || undefined}
+                      max={today}
+                      onChange={(e) => {
+                        setTo(e.target.value);
+                        setPage(1);
+                      }}
+                      className="h-10 w-40"
+                    />
+                  </>
+                )}
+                {anyFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearFilters();
+                      setDateCustom(false);
+                    }}
+                    className="text-sm font-medium text-primary hover:underline"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
+                <span>{shown.length} of {mine.length} orders</span>
+                <span>
+                  Total <span className="ml-1 text-sm font-semibold tabular-nums text-foreground">{formatRupees(shownTotal)}</span>
+                </span>
+              </div>
+
+              {shown.length === 0 ? (
+                <div className="p-6">
+                  <OrderEmptyState hasOrders={mine.length > 0} onClear={() => { clearFilters(); setDateCustom(false); }} />
                 </div>
               ) : (
-                <div className="flex gap-2">
-                  {canEdit && <Button variant="outline" size="icon" className="size-12 shrink-0" aria-label="Edit order" onClick={() => setEditing(true)}><Pencil className="size-4" /></Button>}
-                  {canEdit && <Button variant="outline" size="icon" className="size-12 shrink-0 text-destructive" aria-label="Delete order" onClick={() => setConfirmDelete(true)}><Trash2 className="size-4" /></Button>}
-                  <Button className="h-12 flex-1 gap-2" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(orderWhatsappText(order))}`, "_blank", "noopener,noreferrer")}><Send className="size-4" /> Send again in WhatsApp</Button>
-                </div>
+                <table className="w-full text-sm">
+                  <thead className="bg-secondary/60 text-left text-xs font-semibold text-muted-foreground">
+                    <tr>
+                      <th className="px-5 py-3 font-semibold">Order No.</th>
+                      <th className="px-5 py-3 font-semibold">Date &amp; Time</th>
+                      <th className="px-5 py-3 font-semibold">Store</th>
+                      <th className="px-5 py-3 font-semibold">City / Area</th>
+                      <th className="px-5 py-3 text-center font-semibold">Items</th>
+                      <th className="px-5 py-3 text-right font-semibold">Total</th>
+                      <th className="px-5 py-3 text-center font-semibold">Status</th>
+                      <th className="w-28 px-5 py-3 text-right font-semibold">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {pageRows.map((o) => {
+                      const t = orderTotals(o);
+                      return (
+                        <tr key={o.id} className="hover:bg-secondary/40">
+                          <td className="whitespace-nowrap px-5 py-3 font-semibold text-primary">{o.number}</td>
+                          <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">
+                            {o.date === today ? "Today" : formatExpenseDate(o.date)}, {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+                          </td>
+                          <td className="px-5 py-3 font-medium text-foreground">{o.storeName}</td>
+                          <td className="px-5 py-3 text-muted-foreground">
+                            {o.city} · {o.area}
+                          </td>
+                          <td className="whitespace-nowrap px-5 py-3 text-center tabular-nums">{t.items} items</td>
+                          <td className="whitespace-nowrap px-5 py-3 text-right font-semibold tabular-nums">{formatRupees(t.total)}</td>
+                          <td className="whitespace-nowrap px-5 py-3 text-center">
+                            <OrderStatusBadge status={o.status} rejectionReason={o.rejectionReason} />
+                          </td>
+                          <td className="whitespace-nowrap px-5 py-3 text-right">
+                            <Button variant="ghost" size="sm" className="h-8 px-2.5 text-xs text-primary" onClick={() => setOpenId(o.id)}>
+                              View details
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               )}
+
+              <div className="flex items-center justify-between border-t border-border px-5 py-3 text-sm">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Page {safePage} of {pageCount} ({shown.length} entries)
+                </span>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" disabled={safePage <= 1} onClick={() => setPage(safePage - 1)}>
+                    Previous
+                  </Button>
+                  <Button variant="outline" size="sm" disabled={safePage >= pageCount} onClick={() => setPage(safePage + 1)}>
+                    Next
+                  </Button>
+                </div>
+              </div>
             </div>
-          )}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </div>
+        </div>
+
+        {/* Mobile floating action button matching expenses.tsx */}
+        <div className="fixed inset-x-0 bottom-[58px] z-30 border-t border-border bg-background/95 p-3 backdrop-blur lg:hidden">
+          <Button asChild className="h-12 w-full gap-2 text-sm font-semibold">
+            <Link to="/">
+              <Plus className="size-4" /> Take new order
+            </Link>
+          </Button>
+        </div>
+      </div>
+
+      {/* Mobile filter sheet */}
+      <OrdersFilterDialog
+        open={filtersOpen}
+        onOpenChange={setFiltersOpen}
+        store={store}
+        setStore={setStore}
+        city={city}
+        setCity={setCity}
+        from={from}
+        setFrom={setFrom}
+        to={to}
+        setTo={setTo}
+        stores={stores}
+        cities={cities}
+        shownCount={shown.length}
+        onClear={() => {
+          setStore("All");
+          setCity("All");
+          setFrom("");
+          setTo("");
+        }}
+        quick={quick}
+        today={today}
+      />
+
+      {openOrder && <OrderDetailDialog key={openOrder.id} order={openOrder} canEdit={canEdit} onClose={() => setOpenId(null)} />}
+      <FieldBottomNav />
+    </main>
   );
 }

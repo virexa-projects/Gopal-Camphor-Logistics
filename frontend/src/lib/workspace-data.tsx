@@ -10,23 +10,25 @@ import { createContext, useContext, useEffect, useMemo, useState, type Context, 
 export type Product = {
   id: string;
   name: string;
+  code?: string | undefined;
   description: string;
   category: string;
   unit: string;
   image: string;
-  images?: string[];
+  images?: string[] | undefined;
   active: boolean;
 };
 
 export type Store = {
   id: string;
-  city: string;
-  state: string;
   name: string;
+  state: string;
+  /** Used for district-wise pricing. Older outlets may not have one yet. */
+  district?: string | undefined;
+  city: string;
   area: string;
   address: string;
-  /** Used for district-wise pricing. Older outlets may not have one yet. */
-  district?: string;
+  type?: ("retail" | "store") | undefined;
 };
 
 export type RegionalPrice = {
@@ -153,114 +155,16 @@ type WorkspaceContextValue = {
   deleteStaff: (id: string) => void;
 };
 
-const STORAGE_KEY = "gopal-karpooram-workspace-demo-v1";
+const STORAGE_KEY = "gopal-karpooram-workspace-v2";
 const SESSION_KEY = "gopal-karpooram-preview-session";
 
-const initialProducts: Product[] = [
-  {
-    id: "demo-camphor",
-    name: "Camphor tablets",
-    description: "Pure camphor · devotional use",
-    category: "Camphor",
-    unit: "1 jar",
-    image: camphorImage,
-    active: true,
-  },
-  {
-    id: "demo-incense",
-    name: "Incense sticks",
-    description: "Daily pooja · assorted fragrance",
-    category: "Incense",
-    unit: "1 box",
-    image: incenseImage,
-    active: true,
-  },
-  {
-    id: "demo-oil",
-    name: "Pooja oil",
-    description: "Traditional lamp oil",
-    category: "Pooja essentials",
-    unit: "500 ml",
-    image: oilImage,
-    active: true,
-  },
-  {
-    id: "demo-wicks",
-    name: "Cotton wicks",
-    description: "Hand-rolled cotton · daily use",
-    category: "Pooja essentials",
-    unit: "1 pack",
-    image: cottonImage,
-    active: true,
-  },
-];
+const initialProducts: Product[] = [];
 
-const initialStores: Store[] = [
-  {
-    id: "demo-store-cbe",
-    city: "Coimbatore",
-    state: "Tamil Nadu",
-    name: "DMart",
-    area: "Peelamedu",
-    address: "Illustrative outlet · Peelamedu, Coimbatore",
-    district: "Coimbatore",
-  },
-  {
-    id: "demo-store-che",
-    city: "Chennai",
-    state: "Tamil Nadu",
-    name: "DMart",
-    area: "Velachery",
-    address: "Illustrative outlet · Velachery, Chennai",
-    district: "Chennai",
-  },
-  {
-    id: "demo-store-tir",
-    city: "Tiruppur",
-    state: "Tamil Nadu",
-    name: "Local retail store",
-    area: "Tiruppur North",
-    address: "Illustrative outlet · Tiruppur North",
-    district: "Tiruppur",
-  },
-];
+const initialStores: Store[] = [];
 
-const initialPrices: RegionalPrice[] = initialProducts.map((product) => ({
-  id: `demo-price-${product.id}`,
-  productId: product.id,
-  state: "Tamil Nadu",
-  district: ALL_DISTRICTS,
-  agency: "All agencies",
-  amount: { "demo-camphor": 180, "demo-incense": 95, "demo-oil": 120, "demo-wicks": 45 }[
-    product.id as "demo-camphor" | "demo-incense" | "demo-oil" | "demo-wicks"
-  ] ?? 0,
-  gstRate: 0,
-}));
+const initialPrices: RegionalPrice[] = [];
 
-const initialStaff: StaffMember[] = [
-  {
-    id: "demo-team-owner",
-    name: "Workspace owner",
-    email: "owner@example.test",
-    phone: "",
-    password: "",
-    role: "Admin",
-    agency: "All agencies",
-    permissions: [...STAFF_PERMISSIONS],
-    status: "Active",
-  },
-  {
-    id: "demo-team-field",
-    name: "Field sales · sample",
-    email: "field@example.test",
-    phone: "",
-    password: "",
-    role: "Marketing person",
-    agency: "Coimbatore agency",
-    permissions: ["Create orders", "View catalog"],
-    status: "Active",
-  },
-];
+const initialStaff: StaffMember[] = [];
 
 /** Upgrades older saved team records to the two-role, Active/Inactive model. */
 export function normalizeStaff(person: StaffMember): StaffMember {
@@ -320,7 +224,7 @@ const WorkspaceContext =
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState(initialProducts);
-  const [stores, setStores] = useState(initialStores);
+  const [stores, setStores] = useState<Store[]>(initialStores);
   const [prices, setPrices] = useState(initialPrices);
   const [staff, setStaff] = useState(initialStaff);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
@@ -330,15 +234,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
+    try {
+      // Clear legacy mock stores and prices from browser cache
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+
     const saved = readWorkspace();
     if (saved) {
       setProducts(saved.products);
-      setStores(saved.stores);
-      setPrices(saved.prices);
+      setStores([]);
+      setPrices([]);
       setStaff(saved.staff.map(normalizeStaff));
       setCoupons(Array.isArray(saved.coupons) ? saved.coupons : []);
       setExpenses(Array.isArray(saved.expenses) ? saved.expenses : []);
       setOrders(Array.isArray(saved.orders) ? saved.orders : []);
+    } else {
+      setStores([]);
+      setPrices([]);
     }
     try {
       setCurrentStaffId(window.localStorage.getItem(SESSION_KEY));
@@ -346,6 +260,28 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setCurrentStaffId(null);
     }
     setHydrated(true);
+
+    // Live backend store sync via API (Rule 10)
+    fetch("/api/stores?limit=1000", { credentials: "include" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (json?.data && Array.isArray(json.data)) {
+          const synced: Store[] = json.data.map((item: any) => ({
+            id: item.id || item._id,
+            name: item.name,
+            state: item.state,
+            district: item.district,
+            city: item.city,
+            area: item.area,
+            address: item.address || `${item.area}, ${item.city}`,
+            type: item.type,
+          }));
+          setStores(synced);
+        }
+      })
+      .catch(() => {
+        // Keep existing stores if offline or unauthenticated
+      });
   }, []);
 
   useEffect(() => {
@@ -400,7 +336,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setProducts((current) => [...current, { ...product, id }]);
         setPrices((current) => [
           ...current,
-          { id: crypto.randomUUID(), productId: id, state: "Tamil Nadu", agency: "All agencies", amount: 0, gstRate: 0 },
+          { id: crypto.randomUUID(), productId: id, state: "", agency: "All agencies", amount: 0, gstRate: 0 },
         ]);
       },
       updateProduct: (product) =>
@@ -434,9 +370,7 @@ export function useWorkspaceData() {
   return value;
 }
 
-export const sampleCities = ["Coimbatore", "Chennai", "Tiruppur"];
-export const sampleAgencies = ["All agencies", "Coimbatore agency", "Chennai agency", "Tiruppur agency"];
-export const sampleStates = ["Tamil Nadu", "Kerala", "Karnataka"];
+
 export const sampleProductImages = [
   { label: "Camphor", src: camphorImage },
   { label: "Incense", src: incenseImage },

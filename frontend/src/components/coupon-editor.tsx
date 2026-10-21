@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Save, TicketPercent, Trash2, X } from "lucide-react";
+import { Save, Sparkles, TicketPercent, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Coupon } from "@/lib/coupons";
@@ -58,6 +58,13 @@ export function CouponEditor({ coupon, coupons, agencies, open, onClose, onSave,
   ].filter(Boolean) as string[];
   const ready = cleanCode && title.trim() && minOrder.trim() && min >= 0 && amount > 0 && !errors.length;
 
+  function handleGenerateCode() {
+    const prefixes = ["GK", "SAVE", "FEST", "DEAL", "BULK"];
+    const randomPrefix = prefixes[Math.floor(Math.random() * prefixes.length)];
+    const randomSuffix = Math.floor(100 + Math.random() * 900);
+    setCode(`${randomPrefix}${randomSuffix}`);
+  }
+
   const label = "block text-xs font-medium text-muted-foreground";
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
@@ -93,8 +100,38 @@ export function CouponEditor({ coupon, coupons, agencies, open, onClose, onSave,
                 The marketing person sees this offer only when the order value (before GST) falls inside the range you set.
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className={label}>Coupon code<Input className="mt-1.5 uppercase" required maxLength={20} value={code} onChange={(e) => setCode(e.target.value.replace(/\s/g, ""))} placeholder="e.g. BULK60" /></label>
-                <label className={label}>Title staff see<Input className="mt-1.5" required maxLength={60} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Bulk order discount" /></label>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className={label}>Coupon code</span>
+                    <button
+                      type="button"
+                      onClick={handleGenerateCode}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                      title="Click to auto-generate random promo code"
+                    >
+                      <Sparkles className="size-3" /> Auto-generate
+                    </button>
+                  </div>
+                  <Input
+                    className="mt-1.5 uppercase font-mono font-semibold"
+                    required
+                    maxLength={20}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\s/g, ""))}
+                    placeholder="e.g. GK500"
+                  />
+                </div>
+                <div>
+                  <span className={label}>Title staff see</span>
+                  <Input
+                    className="mt-1.5"
+                    required
+                    maxLength={60}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g. Bulk order discount"
+                  />
+                </div>
               </div>
 
               <fieldset className="rounded-md border border-border p-3">

@@ -2,23 +2,64 @@ import { useEffect } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ClipboardList, LogOut, Wallet } from "lucide-react";
 import { useWorkspaceData, type StaffMember } from "@/lib/workspace-data";
+import { useAuthStore } from "@/store/useAuthStore";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
 
-/** Returns the signed-in staff member, or null while redirecting to /login. Preview only. */
+/** Returns the signed-in staff member, supporting both real backend auth and workspace sessions. */
 export function useRequireStaff(): StaffMember | null {
   const { sessionReady, currentStaff } = useWorkspaceData();
+  const { user, isAuthenticated, isLoading } = useAuthStore();
   const navigate = useNavigate();
+  useCurrentUser();
+
   useEffect(() => {
-    if (sessionReady && !currentStaff) navigate({ to: "/login", replace: true });
-  }, [sessionReady, currentStaff, navigate]);
+    if (!isLoading && sessionReady && !isAuthenticated && !currentStaff) {
+      navigate({ to: "/login", replace: true });
+    }
+  }, [isLoading, sessionReady, isAuthenticated, currentStaff, navigate]);
+
+  if (isAuthenticated && user) {
+    return {
+      id: user.id || "staff-user",
+      name: user.name || "Field Marketing",
+      email: `${user.phone}@gk.com`,
+      phone: user.phone,
+      password: "",
+      role: "Marketing person",
+      agency: "All agencies",
+      permissions: ["Create orders", "View catalog", "Edit expenses"],
+      status: "Active",
+    };
+  }
+
   return sessionReady ? currentStaff : null;
 }
 
 export function useSignOut() {
   const { signOut } = useWorkspaceData();
-  const navigate = useNavigate();
-  return () => {
+  const logoutMutation = useLogoutMutation();
+  const clearUser = useAuthStore((s) => s.clearUser);
+  const queryClient = useQueryClient();
+
+  return async () => {
+    // 1. Immediately clear workspace staff session
     signOut();
-    navigate({ to: "/login", replace: true });
+    // 2. Clear client-side Zustand auth state
+    clearUser();
+    // 3. Clear all cached TanStack queries (including auth and admin queries)
+    queryClient.clear();
+
+    // 4. Request backend to clear HTTP-only cookie
+    try {
+      await logoutMutation.mutateAsync();
+    } catch {
+      // Backend may be offline or already unauthenticated, continue cleanly
+    } finally {
+      clearUser();
+      queryClient.clear();
+      window.location.replace("/login");
+    }
   };
 }
 

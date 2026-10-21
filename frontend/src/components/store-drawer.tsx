@@ -1,0 +1,368 @@
+import * as React from "react";
+import { useFormik } from "formik";
+import { z } from "zod";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetFooter,
+} from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { validateWithZod } from "@/lib/zod-formik";
+import { Store as StoreIcon, Save, Plus, Loader2 } from "lucide-react";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
+import type { StoreItem, CreateStorePayload, UpdateStorePayload } from "@/lib/store-api";
+
+const storeClientSchema = z.object({
+  name: z
+    .string({ required_error: "Store name is required" })
+    .trim()
+    .min(2, "Store name must be at least 2 characters")
+    .max(120, "Store name cannot exceed 120 characters"),
+  area: z
+    .string({ required_error: "Area / locality is required" })
+    .trim()
+    .min(2, "Area must be at least 2 characters")
+    .max(120, "Area cannot exceed 120 characters"),
+  city: z
+    .string({ required_error: "City is required" })
+    .trim()
+    .min(2, "City must be at least 2 characters")
+    .max(80, "City cannot exceed 80 characters"),
+  state: z
+    .string({ required_error: "State is required" })
+    .trim()
+    .min(2, "State must be at least 2 characters")
+    .max(80, "State cannot exceed 80 characters"),
+  district: z.string().trim().max(80).optional(),
+  address: z.string().trim().max(255).optional(),
+  contactPhone: z
+    .string()
+    .trim()
+    .regex(/^[0-9+\-\s()]*$/, "Please enter a valid phone number")
+    .max(20, "Phone cannot exceed 20 characters")
+    .optional(),
+  type: z.enum(["retail", "store"]),
+  status: z.enum(["active", "inactive"]),
+});
+
+type StoreFormValues = z.infer<typeof storeClientSchema>;
+
+interface StoreDrawerProps {
+  open: boolean;
+  store: StoreItem | null;
+  onClose: () => void;
+  onSaveCreate: (data: CreateStorePayload) => Promise<void>;
+  onSaveUpdate: (id: string, data: UpdateStorePayload) => Promise<void>;
+  isPending: boolean;
+  sampleStates?: readonly string[] | undefined;
+  sampleCities?: readonly string[] | undefined;
+  sampleDistricts?: readonly string[] | undefined;
+}
+
+/**
+ * Reusable side Drawer component for creating and editing Store outlets (Rule 3).
+ * Built with Radix Sheet, Formik, and Zod validation. Supports dynamic State, City, and District entries.
+ */
+export function StoreDrawer({
+  open,
+  store,
+  onClose,
+  onSaveCreate,
+  onSaveUpdate,
+  isPending,
+  sampleStates = [],
+  sampleCities = [],
+  sampleDistricts = [],
+}: StoreDrawerProps) {
+  const isEditing = !!store;
+
+  const [extraStates, setExtraStates] = React.useState<string[]>([]);
+  const [extraCities, setExtraCities] = React.useState<string[]>([]);
+  const [extraDistricts, setExtraDistricts] = React.useState<string[]>([]);
+
+  const statesList = React.useMemo(() => {
+    const list = [...sampleStates, ...extraStates];
+    return Array.from(new Set(list)).filter(Boolean).sort();
+  }, [sampleStates, extraStates]);
+
+  const citiesList = React.useMemo(() => {
+    const list = [...(sampleCities || []), ...extraCities];
+    return Array.from(new Set(list)).filter(Boolean).sort();
+  }, [sampleCities, extraCities]);
+
+  const districtsList = React.useMemo(() => {
+    const list = [...(sampleDistricts || []), ...extraDistricts];
+    return Array.from(new Set(list)).filter(Boolean).sort();
+  }, [sampleDistricts, extraDistricts]);
+
+  const formik = useFormik<StoreFormValues>({
+    enableReinitialize: true,
+    initialValues: {
+      name: store?.name || "",
+      area: store?.area || "",
+      city: store?.city || "",
+      state: store?.state || "",
+      district: store?.district || "",
+      address: store?.address || "",
+      contactPhone: store?.contactPhone || "",
+      type: store?.type || "retail",
+      status: store?.status || "active",
+    },
+    validate: validateWithZod(storeClientSchema),
+    onSubmit: async (values) => {
+      try {
+        if (isEditing && store) {
+          await onSaveUpdate(store.id, {
+            name: values.name.trim(),
+            area: values.area.trim(),
+            city: values.city.trim(),
+            state: values.state.trim(),
+            district: values.district?.trim() || undefined,
+            address: values.address?.trim() || undefined,
+            contactPhone: values.contactPhone?.trim() || undefined,
+            type: values.type,
+            status: values.status,
+          });
+        } else {
+          await onSaveCreate({
+            name: values.name.trim(),
+            area: values.area.trim(),
+            city: values.city.trim(),
+            state: values.state.trim(),
+            district: values.district?.trim() || undefined,
+            address: values.address?.trim() || undefined,
+            contactPhone: values.contactPhone?.trim() || undefined,
+            type: values.type,
+            status: values.status,
+          });
+        }
+        onClose();
+      } catch {
+        // Errors handled by TanStack mutation toast
+      }
+    },
+  });
+
+  return (
+    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
+      <SheetContent side="right" className="flex flex-col sm:max-w-md w-full overflow-y-auto">
+        <SheetHeader className="border-b border-border pb-4">
+          <div className="flex items-center gap-2.5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+              <StoreIcon className="size-5" />
+            </span>
+            <div>
+              <SheetTitle className="text-base font-bold text-foreground">
+                {isEditing ? `Edit Store (${store?.code || "Outlet"})` : "Add New Store Outlet"}
+              </SheetTitle>
+              <SheetDescription className="text-xs text-muted-foreground mt-0.5">
+                {isEditing
+                  ? "Update store details, regional pricing territory, and location."
+                  : "Register an authorized retail store or delivery outlet."}
+              </SheetDescription>
+            </div>
+          </div>
+        </SheetHeader>
+
+        <form onSubmit={formik.handleSubmit} noValidate className="flex-1 space-y-4 py-4">
+          {/* Store Name */}
+          <div>
+            <label htmlFor="store-name" className="block text-xs font-semibold text-muted-foreground mb-1">
+              Store / Outlet Name <span className="text-destructive">*</span>
+            </label>
+            <Input
+              id="store-name"
+              name="name"
+              value={formik.values.name}
+              onChange={formik.handleChange}
+              onBlur={formik.handleBlur}
+              placeholder="e.g. DMart or Sri Murugan Stores"
+              error={formik.touched.name && formik.errors.name ? formik.errors.name : undefined}
+            />
+          </div>
+
+          {/* State & District (Creatable Dropdowns) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* State Selection */}
+            <div>
+              <label htmlFor="store-state" className="block text-xs font-semibold text-muted-foreground mb-1">
+                State <span className="text-destructive">*</span>
+              </label>
+              <DropdownSelect
+                id="store-state"
+                name="state"
+                value={formik.values.state}
+                onChange={(val) => formik.setFieldValue("state", val)}
+                onBlur={() => formik.setFieldTouched("state", true)}
+                options={statesList}
+                placeholder="Select state..."
+                searchPlaceholder="Search or type new state..."
+                creatable={true}
+                onCreateOption={(newVal) => setExtraStates((prev) => [...prev, newVal])}
+                error={formik.touched.state && formik.errors.state ? formik.errors.state : undefined}
+              />
+            </div>
+
+            {/* District Selection */}
+            <div>
+              <label htmlFor="store-district" className="block text-xs font-semibold text-muted-foreground mb-1">
+                District <span className="text-[11px] font-normal text-muted-foreground">(Pricing territory)</span>
+              </label>
+              <DropdownSelect
+                id="store-district"
+                name="district"
+                value={formik.values.district || ""}
+                onChange={(val) => formik.setFieldValue("district", val)}
+                onBlur={() => formik.setFieldTouched("district", true)}
+                options={districtsList}
+                placeholder="Select district (optional)..."
+                searchPlaceholder="Search or type new district..."
+                creatable={true}
+                onCreateOption={(newVal) => setExtraDistricts((prev) => [...prev, newVal])}
+              />
+            </div>
+          </div>
+
+          {/* City & Area (Two Column Layout) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* City Selection (Creatable Dropdown) */}
+            <div>
+              <label htmlFor="store-city" className="block text-xs font-semibold text-muted-foreground mb-1">
+                City <span className="text-destructive">*</span>
+              </label>
+              <DropdownSelect
+                id="store-city"
+                name="city"
+                value={formik.values.city}
+                onChange={(val) => formik.setFieldValue("city", val)}
+                onBlur={() => formik.setFieldTouched("city", true)}
+                options={citiesList}
+                placeholder="Select city..."
+                searchPlaceholder="Search or type new city..."
+                creatable={true}
+                onCreateOption={(newVal) => setExtraCities((prev) => [...prev, newVal])}
+                error={formik.touched.city && formik.errors.city ? formik.errors.city : undefined}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="store-area" className="block text-xs font-semibold text-muted-foreground mb-1">
+                Area / Locality <span className="text-destructive">*</span>
+              </label>
+              <Input
+                id="store-area"
+                name="area"
+                value={formik.values.area}
+                onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                placeholder="e.g. Peelamedu"
+                error={formik.touched.area && formik.errors.area ? formik.errors.area : undefined}
+              />
+            </div>
+          </div>
+
+          {/* Store Type & Status */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="store-type" className="block text-xs font-semibold text-muted-foreground mb-1">
+                Store Type <span className="text-destructive">*</span>
+              </label>
+              <DropdownSelect
+                id="store-type"
+                name="type"
+                value={formik.values.type || "store"}
+                onChange={(val) => formik.setFieldValue("type", val)}
+                onBlur={() => formik.setFieldTouched("type", true)}
+                options={[
+                  { value: "retail", label: "Retail" },
+                  { value: "store", label: "Store" },
+                ]}
+                placeholder="Select type..."
+                searchPlaceholder="Search type..."
+                searchable={true}
+                creatable={false}
+                triggerClassName="h-10 text-sm bg-background border-input"
+              />
+            </div>
+            <div>
+              <label htmlFor="store-status" className="block text-xs font-semibold text-muted-foreground mb-1">
+                Status
+              </label>
+              <DropdownSelect
+                id="store-status"
+                name="status"
+                value={formik.values.status || "active"}
+                onChange={(val) => formik.setFieldValue("status", val)}
+                onBlur={() => formik.setFieldTouched("status", true)}
+                options={[
+                  { value: "active", label: "Active" },
+                  { value: "inactive", label: "Inactive" },
+                ]}
+                placeholder="Select status..."
+                searchPlaceholder="Search status..."
+                searchable={true}
+                creatable={false}
+                triggerClassName="h-10 text-sm bg-background border-input"
+              />
+            </div>
+          </div>
+
+          {/* Contact Phone */}
+          <div>
+            <label htmlFor="store-phone" className="block text-xs font-semibold text-muted-foreground mb-1">
+              Contact Phone
+            </label>
+            <Input
+              id="store-phone"
+              name="contactPhone"
+              type="tel"
+              value={formik.values.contactPhone}
+              onChange={formik.handleChange}
+              onBlur={formik.handleBlur}
+              placeholder="e.g. 98765 43210"
+              error={formik.touched.contactPhone && formik.errors.contactPhone ? formik.errors.contactPhone : undefined}
+            />
+          </div>
+
+          {/* Full Address */}
+          <div>
+            <label htmlFor="store-address" className="block text-xs font-semibold text-muted-foreground mb-1">
+              Full Postal Address
+            </label>
+            <Textarea
+              id="store-address"
+              name="address"
+              value={formik.values.address}
+              onChange={formik.handleChange}
+              onBlur={formik.handleBlur}
+              placeholder="e.g. 42 Main Bazaar, Peelamedu, Coimbatore - 641004"
+              rows={3}
+              className="text-xs resize-none"
+            />
+          </div>
+
+          <SheetFooter className="mt-6 flex flex-row items-center justify-end gap-2 border-t border-border pt-4">
+            <Button type="button" variant="outline" size="sm" onClick={onClose} disabled={isPending}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={isPending} className="gap-1.5 font-semibold">
+              {isPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : isEditing ? (
+                <Save className="size-4" />
+              ) : (
+                <Plus className="size-4" />
+              )}
+              {isEditing ? "Save Changes" : "Create Store"}
+            </Button>
+          </SheetFooter>
+        </form>
+      </SheetContent>
+    </Sheet>
+  );
+}

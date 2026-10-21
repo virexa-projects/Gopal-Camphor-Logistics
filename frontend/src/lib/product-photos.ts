@@ -14,7 +14,7 @@ const exampleDetails: Record<string, string> = {
   [cottonImage]: cottonDetail,
 };
 
-export function productPhotos(product: { image: string; images?: string[] }) {
+export function productPhotos(product: { image: string; images?: string[] | undefined }) {
   const additional = product.images ?? [exampleDetails[product.image] ?? ""];
   return Array.from(new Set([product.image, ...additional].filter((image) => image.trim())));
 }
