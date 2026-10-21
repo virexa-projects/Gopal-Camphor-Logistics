@@ -1,14 +1,23 @@
 export const EXPENSE_TYPES = ["Petrol", "Tea / food", "Other"] as const;
 export type ExpenseType = (typeof EXPENSE_TYPES)[number];
 
+export const EXPENSE_STATUSES = ["pending", "approved", "rejected"] as const;
+export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number];
+
 export type Expense = {
   id: string;
+  _id?: string | undefined;
   staffId: string;
+  staffName?: string | undefined;
   type: ExpenseType;
   amount: number;
   date: string; // YYYY-MM-DD
-  remark?: string;
-  photo?: string;
+  remark?: string | undefined;
+  photo?: string | undefined;
+  status?: ExpenseStatus | undefined;
+  approvedBy?: string | undefined;
+  approvedAt?: string | undefined;
+  rejectionReason?: string | undefined;
   createdAt: string;
 };
 
@@ -22,8 +31,15 @@ export function validateExpense(draft: ExpenseDraft): string | null {
   return null;
 }
 
-export function expenseTotal(expenses: Pick<Expense, "amount">[]) {
-  return Math.round(expenses.reduce((sum, item) => sum + item.amount, 0) * 100) / 100;
+/** Calculates total expense amount, automatically excluding rejected expenses. */
+export function expenseTotal(expenses: (Pick<Expense, "amount"> & { status?: string | undefined })[]) {
+  return (
+    Math.round(
+      expenses
+        .filter((item) => item.status !== "rejected")
+        .reduce((sum, item) => sum + item.amount, 0) * 100
+    ) / 100
+  );
 }
 
 /** Groups expenses by date, newest day first, newest entry first inside a day. */

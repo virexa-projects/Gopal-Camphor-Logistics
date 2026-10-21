@@ -3,7 +3,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Eye, EyeOff, Save, Trash2, UserRoundPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ROLE_PERMISSIONS, STAFF_PERMISSIONS, STAFF_ROLES, sampleAgencies } from "@/lib/workspace-data";
+import { DropdownSelect } from "@/components/ui/dropdown-select";
+import { ALL_AGENCIES, ROLE_PERMISSIONS, STAFF_PERMISSIONS, STAFF_ROLES } from "@/lib/workspace-data";
 import type { StaffMember, StaffRole, StaffStatus } from "@/lib/workspace-data";
 
 const ROLE_HINTS: Record<StaffRole, string> = {
@@ -26,7 +27,7 @@ export function TeamMemberEditor({ member, agencies, open, onClose, onSave, onDe
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<StaffRole>("Marketing person");
   const [status, setStatus] = useState<StaffStatus>("Active");
-  const [agency, setAgency] = useState<string>(sampleAgencies[1] ?? "All agencies");
+  const [agency, setAgency] = useState<string>(agencies[0] ?? ALL_AGENCIES);
   const [permissions, setPermissions] = useState<string[]>(ROLE_PERMISSIONS["Marketing person"]);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -39,15 +40,15 @@ export function TeamMemberEditor({ member, agencies, open, onClose, onSave, onDe
     setShowPassword(false);
     setRole(member?.role ?? "Marketing person");
     setStatus(member?.status ?? "Active");
-    setAgency(member?.agency ?? sampleAgencies[1] ?? "All agencies");
+    setAgency(member?.agency ?? agencies[0] ?? ALL_AGENCIES);
     setPermissions(member?.permissions ?? [...ROLE_PERMISSIONS["Marketing person"]]);
     setConfirmingDelete(false);
-  }, [open, member]);
+  }, [open, member, agencies]);
 
   function chooseRole(next: StaffRole) {
     setRole(next);
     setPermissions([...ROLE_PERMISSIONS[next]]);
-    if (next === "Admin") setAgency("All agencies");
+    if (next === "Admin") setAgency(ALL_AGENCIES);
   }
 
   function togglePermission(permission: string) {
@@ -56,7 +57,7 @@ export function TeamMemberEditor({ member, agencies, open, onClose, onSave, onDe
     );
   }
 
-  const agencyOptions = Array.from(new Set([...sampleAgencies, ...agencies]));
+  const agencyOptions = Array.from(new Set([ALL_AGENCIES, ...agencies]));
 
   return (
     <Dialog.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
@@ -110,11 +111,21 @@ export function TeamMemberEditor({ member, agencies, open, onClose, onSave, onDe
                     </button>
                   </span>
                 </label>
-                <label className="block text-xs font-medium text-muted-foreground sm:col-span-2">Agency assignment
-                  <select value={agency} onChange={(event) => setAgency(event.target.value)} className="mt-1.5 h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus:border-ring">
-                    {agencyOptions.map((item) => <option key={item}>{item}</option>)}
-                  </select>
-                </label>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-muted-foreground mb-1.5">
+                    Agency assignment
+                  </label>
+                  <DropdownSelect
+                    value={agency}
+                    onChange={(val) => setAgency(val)}
+                    options={agencyOptions}
+                    placeholder="Select agency"
+                    searchPlaceholder="Search or type agency..."
+                    searchable={true}
+                    creatable={true}
+                    triggerClassName="h-9 w-full bg-background border-input text-sm"
+                  />
+                </div>
               </div>
 
               <fieldset>

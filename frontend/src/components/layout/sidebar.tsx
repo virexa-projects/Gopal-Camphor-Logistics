@@ -1,0 +1,235 @@
+import * as React from "react";
+import { Link } from "@tanstack/react-router";
+import {
+  ArrowLeft,
+  Package,
+  Settings2,
+  TicketPercent,
+  Store,
+  UsersRound,
+  ClipboardList,
+  Wallet,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+
+export type AdminSection = "Products" | "Pricing" | "Offers" | "Stores" | "Team" | "Expenses" | "Orders";
+
+export interface NavGroupItem {
+  label: AdminSection;
+  href: string;
+  icon: LucideIcon;
+}
+
+export interface NavGroup {
+  label: string;
+  items: readonly NavGroupItem[];
+}
+
+export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
+  {
+    label: "Catalog",
+    items: [
+      { label: "Products", href: "/admin/products", icon: Package },
+      { label: "Pricing", href: "/admin/pricing", icon: Settings2 },
+      { label: "Offers", href: "/admin/offers", icon: TicketPercent },
+    ],
+  },
+  {
+    label: "Field team",
+    items: [
+      { label: "Stores", href: "/admin/stores", icon: Store },
+      { label: "Team", href: "/admin/team", icon: UsersRound },
+      { label: "Orders", href: "/admin/orders", icon: ClipboardList },
+      { label: "Expenses", href: "/admin/expenses", icon: Wallet },
+    ],
+  },
+] as const;
+
+interface SidebarProps {
+  section?: AdminSection;
+  onSelectSection?: (section: AdminSection) => void;
+  user: { name?: string; phone: string; role?: string } | null;
+  onSignOut: () => void;
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
+}
+
+/**
+ * Reusable Sidebar component for Admin and Management interfaces.
+ * Provides sticky desktop navigation and mobile drawer toggle overlay (Rule 1, Rule 3, Rule 6).
+ */
+export function Sidebar({
+  section,
+  onSelectSection,
+  user,
+  onSignOut,
+  isMobileOpen = false,
+  onCloseMobile,
+}: SidebarProps) {
+  // Listen for Escape key to close mobile drawer
+  React.useEffect(() => {
+    if (!isMobileOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCloseMobile?.();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isMobileOpen, onCloseMobile]);
+
+  const renderContent = (isMobile: boolean) => (
+    <div className="flex h-full flex-col">
+      {/* Brand Logo Header */}
+      {isMobile ? (
+        <div className="flex items-center justify-between pb-4 border-b border-sidebar-border">
+          <Link
+            to="/"
+            onClick={onCloseMobile}
+            className="flex items-center gap-2.5 rounded-lg transition-colors hover:bg-muted/60"
+          >
+            <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
+              <span className="font-display text-xs font-bold">GK</span>
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate font-display text-[13px] font-bold">Gopal Karpooram</span>
+              <span className="block text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                Admin setup
+              </span>
+            </span>
+          </Link>
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            title="Close menu"
+            aria-label="Close navigation menu"
+            className="grid size-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      ) : (
+        <Link to="/" className="flex items-center gap-3 rounded-lg px-2 py-1 transition-colors hover:bg-muted/60">
+          <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
+            <span className="font-display text-sm font-bold">GK</span>
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate font-display text-[14px] font-bold">Gopal Karpooram</span>
+            <span className="mt-0.5 block text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              Admin setup
+            </span>
+          </span>
+        </Link>
+      )}
+
+      {/* Nav Group List with direct URL routing */}
+      <nav aria-label="Admin sections" className="mt-6 flex-1 overflow-y-auto pr-1">
+        {ADMIN_NAV_GROUPS.map((group) => (
+          <div key={group.label} className="mb-6 last:mb-0">
+            <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground/70">
+              {group.label}
+            </p>
+            <div className="flex flex-col gap-1">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.label}
+                    to={item.href}
+                    onClick={() => {
+                      onSelectSection?.(item.label);
+                      if (isMobile) onCloseMobile?.();
+                    }}
+                    className="relative flex h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium outline-none transition-colors text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                    activeProps={{
+                      className:
+                        "relative flex h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium outline-none transition-colors bg-primary/10 text-primary font-semibold focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+                    }}
+                  >
+                    {({ isActive }) => {
+                      const isCurrent = isActive || section === item.label;
+                      return (
+                        <>
+                          {isCurrent && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary"
+                            />
+                          )}
+                          <Icon className="size-4 shrink-0" />
+                          <span>{item.label}</span>
+                        </>
+                      );
+                    }}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      {/* Footer Navigation & Profile Pill */}
+      <div className="mt-auto border-t border-sidebar-border pt-4">
+        <Link
+          to="/"
+          onClick={() => {
+            if (isMobile) onCloseMobile?.();
+          }}
+          className="flex h-10 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <ArrowLeft className="size-4 shrink-0" /> Back to order entry
+        </Link>
+
+        <div className="mt-3 flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
+              GK
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-[11px] font-semibold">{user?.name || "Admin"}</span>
+              <span className="block truncate text-[10px] text-muted-foreground">{user?.phone}</span>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="text-[11px] font-medium text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
+          >
+            Sign out
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      {/* 1. Desktop Permanent Sidebar (Hidden on mobile/tablet < 1280px) */}
+      <aside className="hidden xl:sticky xl:top-0 xl:flex xl:h-screen xl:w-[248px] xl:flex-col xl:border-r xl:border-sidebar-border xl:bg-sidebar xl:px-3 xl:py-5">
+        {renderContent(false)}
+      </aside>
+
+      {/* 2. Mobile Drawer Overlay (Slide-over toggleable on mobile screens) */}
+      {isMobileOpen && (
+        <div
+          className="fixed inset-0 z-50 xl:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
+          {/* Dimmed backdrop */}
+          <div
+            className="fixed inset-0 bg-foreground/50 backdrop-blur-xs transition-opacity duration-300"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+
+          {/* Drawer content */}
+          <aside className="fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col border-r border-sidebar-border bg-sidebar p-4 shadow-2xl transition-transform duration-300 ease-in-out">
+            {renderContent(true)}
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}
