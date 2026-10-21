@@ -19,20 +19,22 @@ export interface UseAccurateGeolocationResult {
 }
 
 /**
- * High-Accuracy Geolocation Hook for Field Marketing Sales (Rule 1 & Rule 9).
- * Continuously tracks satellite fixes via watchPosition with enableHighAccuracy.
- * - Stops immediately when high precision (accuracy <= 15m) is acquired.
- * - Samples up to 30s to allow hardware GPS chip to lock satellites.
- * - Cleans up active watch on completion or component unmount.
+ * High-Speed & High-Accuracy Geolocation Hook for Field Marketing Sales (Rule 1 & Rule 9).
+ * Optimized for instant response (< 1-3 seconds) instead of waiting for a 30s timeout:
+ * 1. Immediate fast-fix via getCurrentPosition with short cache acceptance (maximumAge: 15s).
+ * 2. Adaptive accuracy threshold: immediately accepts good fixes (<= 50m) in milliseconds.
+ * 3. Short progressive refinement window (max 3.5s) to acquire tighter satellite accuracy without stalling.
+ * 4. Dual-strategy fallback (high accuracy -> standard cell/wifi) if GPS satellite lock takes too long.
+ * 5. Asynchronous non-blocking reverse geocoding with fast abort timeout (2.5s).
  */
 export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeolocationResult {
   const [location, setLocation] = useState<AccurateLocation | null>(null);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Active watch ID reference to prevent background leaks on unmount
   const activeWatchIdRef = useRef<number | null>(null);
   const timeoutIdRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bestPositionRef = useRef<GeolocationPosition | null>(null);
 
   // Clean up any pending watch or timer on unmount
   useEffect(() => {
@@ -46,11 +48,11 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
     };
   }, []);
 
-  // Reverse geocode lat/lng to readable locality name using Nominatim API
+  // Fast reverse geocoding with 2.5s timeout and graceful fallback
   const reverseGeocode = async (lat: number, lon: number): Promise<string> => {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 6000);
+      const timeoutId = setTimeout(() => controller.abort(), 2500);
       const res = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}`,
         {
@@ -87,7 +89,7 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
       return null;
     }
 
-    // Clean up any previously running watch
+    // Clean up any previously running watch or timers
     if (activeWatchIdRef.current !== null) {
       navigator.geolocation.clearWatch(activeWatchIdRef.current);
       activeWatchIdRef.current = null;
@@ -99,14 +101,14 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
 
     setError(null);
     setLocating(true);
+    bestPositionRef.current = null;
 
     return new Promise<AccurateLocation | null>((resolve) => {
-      let bestPosition: GeolocationPosition | null = null;
-      let finished = false;
+      let isSettled = false;
 
-      const finish = async (position: GeolocationPosition | null) => {
-        if (finished) return;
-        finished = true;
+      const finishWithPosition = (position: GeolocationPosition | null) => {
+        if (isSettled) return;
+        isSettled = true;
 
         if (activeWatchIdRef.current !== null) {
           navigator.geolocation.clearWatch(activeWatchIdRef.current);
@@ -118,7 +120,7 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
         }
 
         if (!position) {
-          setError("Location unavailable. Check device GPS and permissions.");
+          setError("Location unavailable. Please check device GPS and permissions.");
           setLocating(false);
           resolve(null);
           return;
@@ -141,72 +143,90 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
         setLocating(false);
         resolve(result);
 
-        // Resolve human-readable address asynchronously without blocking coordinate storage
-        try {
-          const address = await reverseGeocode(latitude, longitude);
+        // Fetch human-readable locality asynchronously without blocking coordinates
+        void reverseGeocode(latitude, longitude).then((address) => {
           if (address) {
             setLocation((prev) => (prev ? { ...prev, address } : prev));
           }
-        } catch {
-          // Keep coordinates as fallback address
-        }
+        });
       };
 
+      // 1. FAST FIX: Use cached position if available within last 15s or fast GPS fix (<= 50m)
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (!bestPositionRef.current || pos.coords.accuracy < bestPositionRef.current.coords.accuracy) {
+            bestPositionRef.current = pos;
+          }
+          // If accuracy is good (<= 50m), finish immediately within milliseconds!
+          if (pos.coords.accuracy <= 50) {
+            finishWithPosition(pos);
+          }
+        },
+        () => {
+          // If high-accuracy getCurrentPosition fails fast, fallback to standard accuracy
+          navigator.geolocation.getCurrentPosition(
+            (fallbackPos) => {
+              if (!bestPositionRef.current || fallbackPos.coords.accuracy < bestPositionRef.current.coords.accuracy) {
+                bestPositionRef.current = fallbackPos;
+              }
+              if (!isSettled && fallbackPos.coords.accuracy <= 100) {
+                finishWithPosition(fallbackPos);
+              }
+            },
+            () => {},
+            { enableHighAccuracy: false, timeout: 3000, maximumAge: 30000 }
+          );
+        },
+        { enableHighAccuracy: true, timeout: 2500, maximumAge: 15000 }
+      );
+
+      // 2. PRECISION REFINEMENT: Watch position concurrently for quick updates
       try {
-        // 1. Immediate fast-fix via getCurrentPosition (fast network/GPS cache)
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            if (!bestPosition || pos.coords.accuracy < bestPosition.coords.accuracy) {
-              bestPosition = pos;
-            }
-            if (!finished && pos.coords.accuracy <= 40) {
-              void finish(pos);
-            }
-          },
-          () => {},
-          { enableHighAccuracy: true, timeout: 5000, maximumAge: 30000 }
-        );
-
-        // 2. Continuous watchPosition for precision refinement
         activeWatchIdRef.current = navigator.geolocation.watchPosition(
-          (position) => {
-            if (!bestPosition || position.coords.accuracy < bestPosition.coords.accuracy) {
-              bestPosition = position;
+          (pos) => {
+            if (!bestPositionRef.current || pos.coords.accuracy < bestPositionRef.current.coords.accuracy) {
+              bestPositionRef.current = pos;
             }
 
-            // Stop early when the reported accuracy is 15m or better (true satellite GPS fix)
-            if (position.coords.accuracy <= 15) {
-              void finish(position);
+            // High accuracy satellite fix (<= 25m) triggers immediate finish
+            if (pos.coords.accuracy <= 25) {
+              finishWithPosition(pos);
             }
           },
           (err) => {
-            if (finished) return;
-            console.error("Geolocation error:", err.code, err.message);
-            const errMsg =
-              err.code === 1
-                ? "Location permission denied. Please allow precise location access."
-                : err.code === 2
-                  ? "Location unavailable. Please turn on device GPS."
-                  : "Location request timed out. Please try again.";
-            setError(errMsg);
-            void finish(bestPosition);
+            if (isSettled) return;
+            // Permission denied is terminal
+            if (err.code === 1) {
+              setError("Location permission denied. Please allow precise location access in browser settings.");
+              finishWithPosition(null);
+            }
           },
           {
             enableHighAccuracy: true,
-            maximumAge: 0,
-            timeout: 30000,
-          },
+            maximumAge: 10000,
+            timeout: 4500,
+          }
         );
-
-        // 30 seconds progressive window to allow GPS chip to acquire satellite lock
-        timeoutIdRef.current = setTimeout(() => {
-          void finish(bestPosition);
-        }, 30000);
-      } catch (err) {
-        setLocating(false);
-        setError("Error initializing geolocation service.");
-        resolve(null);
+      } catch {
+        // Ignore watchPosition error if unsupported
       }
+
+      // 3. Adaptive short timeout: Maximum 3.5 seconds instead of 30 seconds!
+      // If we got any position (even 60m-100m), accept it immediately after 3.5s.
+      timeoutIdRef.current = setTimeout(() => {
+        if (!isSettled) {
+          if (bestPositionRef.current) {
+            finishWithPosition(bestPositionRef.current);
+          } else {
+            // Last attempt: standard cell/wi-fi geolocation
+            navigator.geolocation.getCurrentPosition(
+              (finalPos) => finishWithPosition(finalPos),
+              () => finishWithPosition(null),
+              { enableHighAccuracy: false, timeout: 2000, maximumAge: 60000 }
+            );
+          }
+        }
+      }, 3500);
     });
   }, []);
 

@@ -40,7 +40,7 @@ async function generateNextStoreCode(): Promise<string> {
 export async function getStores(req: Request, res: Response) {
   try {
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
-    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 12));
+    const limit = Math.min(1000, Math.max(1, parseInt(req.query.limit as string) || 50));
     const search = ((req.query.search as string) || "").trim();
     const city = ((req.query.city as string) || "").trim();
     const state = ((req.query.state as string) || "").trim();
