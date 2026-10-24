@@ -190,7 +190,7 @@ function AdminLayout() {
   return (
     <>
       <main className="min-h-screen bg-background text-foreground">
-        <div className="mx-auto grid min-h-screen max-w-[1660px] grid-cols-1 xl:grid-cols-[248px_minmax(0,1fr)]">
+        <div className="mx-auto grid min-h-screen max-w-[1660px] grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)]">
           <Sidebar
             user={currentUser || null}
             onSignOut={() => setShowSignOutConfirm(true)}

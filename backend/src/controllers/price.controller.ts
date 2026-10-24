@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { Price } from "../models/price.model.js";
 import { Product } from "../models/product.model.js";
 import { Store } from "../models/store.model.js";
+import { broadcastCatalogUpdate } from "../websocket.js";
 import type {
   CreatePriceInput,
   UpdatePriceInput,
@@ -196,6 +197,10 @@ export async function createPrice(req: Request, res: Response) {
       message: "Price rule created successfully",
       data: price,
     });
+
+    try {
+      broadcastCatalogUpdate("PRICES_UPDATED");
+    } catch {}
   } catch (error: any) {
     console.error("[createPrice Error]:", error);
     res.status(500).json({
@@ -236,6 +241,10 @@ export async function updatePrice(req: Request, res: Response) {
       message: "Price rule updated successfully",
       data: price,
     });
+
+    try {
+      broadcastCatalogUpdate("PRICES_UPDATED");
+    } catch {}
   } catch (error: any) {
     console.error("[updatePrice Error]:", error);
     res.status(500).json({
@@ -266,6 +275,10 @@ export async function deletePrice(req: Request, res: Response) {
       success: true,
       message: "Price rule deleted successfully",
     });
+
+    try {
+      broadcastCatalogUpdate("PRICES_UPDATED");
+    } catch {}
   } catch (error: any) {
     console.error("[deletePrice Error]:", error);
     res.status(500).json({
@@ -328,6 +341,10 @@ export async function batchSavePrices(req: Request, res: Response) {
       message: "Prices saved successfully",
       data: allProductPrices,
     });
+
+    try {
+      broadcastCatalogUpdate("PRICES_UPDATED");
+    } catch {}
   } catch (error: any) {
     console.error("[batchSavePrices Error]:", error);
     res.status(500).json({

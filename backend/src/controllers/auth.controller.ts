@@ -2,7 +2,7 @@ import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { User, UserRole } from "../models/user.model.js";
-import { RegisterInput, LoginInput } from "../schemas/auth.schema.js";
+import { RegisterInput, LoginInput, UpdateProfileInput, ChangePasswordInput } from "../schemas/auth.schema.js";
 import { ENV } from "../config/env.js";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -32,26 +32,87 @@ function setAuthCookie(res: Response, token: string): void {
 }
 
 /**
+/**
+ * Helper to fetch the official enterprise company admin profile (prioritizes admin with uploaded logo).
+ */
+async function getEnterpriseAdmin() {
+  return (
+    (await User.findOne({
+      role: "admin",
+      photo: { $exists: true, $ne: "" },
+    })
+      .sort({ updatedAt: -1 })
+      .select("companyName photo tagline address email phone gstin")
+      .lean()) ||
+    (await User.findOne({
+      role: "admin",
+      companyName: { $exists: true, $ne: "Gopal Karpooram" },
+    })
+      .sort({ updatedAt: -1 })
+      .select("companyName photo tagline address email phone gstin")
+      .lean()) ||
+    (await User.findOne({ role: "admin" })
+      .sort({ updatedAt: -1 })
+      .select("companyName photo tagline address email phone gstin")
+      .lean())
+  );
+}
+
+/**
  * GET /api/auth/status
- * High-performance count query to determine if any users exist in the system.
- * If 0 users exist, frontend forces the Register tab and assigns the first user as Admin.
+ * High-performance query to determine if any users exist in the system and return company branding.
  */
 export async function getAuthStatus(_req: Request, res: Response): Promise<void> {
   try {
-    const adminCount = await User.countDocuments({ role: "admin" });
+    const adminUser = await getEnterpriseAdmin();
+    const adminCount = adminUser ? 1 : await User.countDocuments({ role: "admin" });
     const userCount = await User.estimatedDocumentCount();
     res.json({
       success: true,
-      hasAdmin: adminCount > 0,
+      hasAdmin: Boolean(adminUser),
       hasUsers: userCount > 0,
       userCount,
       adminCount,
+      company: {
+        name: (adminUser as any)?.companyName || "Gopal Karpooram",
+        logo: (adminUser as any)?.photo || "",
+        tagline: (adminUser as any)?.tagline || "Field sales",
+      },
     });
   } catch (error) {
     console.error("[Auth] Error checking auth status:", error);
     res.status(500).json({
       success: false,
       message: "Unable to verify user registration status",
+    });
+  }
+}
+
+/**
+ * GET /api/auth/company
+ * Public endpoint to fetch official company profile (logo, name, tagline, address).
+ */
+export async function getCompanyPublic(_req: Request, res: Response): Promise<void> {
+  try {
+    const admin = await getEnterpriseAdmin();
+
+    res.json({
+      success: true,
+      company: {
+        name: (admin as any)?.companyName || "Gopal Karpooram",
+        logo: (admin as any)?.photo || "",
+        tagline: (admin as any)?.tagline || "Field sales",
+        address: (admin as any)?.address || "",
+        email: (admin as any)?.email || "",
+        phone: admin?.phone || "",
+        gstin: (admin as any)?.gstin || "",
+      },
+    });
+  } catch (error) {
+    console.error("[Auth] Error fetching company profile:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to retrieve company profile",
     });
   }
 }
@@ -240,12 +301,132 @@ export async function getMe(req: Request, res: Response): Promise<void> {
       user: {
         id: user._id,
         phone: user.phone,
-        name: user.name,
+        name: user.name || "",
+        companyName: (user as any).companyName || "Gopal Karpooram",
+        email: (user as any).email || "",
+        gstin: (user as any).gstin || "",
+        tagline: (user as any).tagline || "",
         role: user.role,
+        address: user.address || "",
+        photo: user.photo || "",
+        staffId: user.staffId || "",
+        createdAt: user.createdAt,
       },
     });
   } catch (error) {
     console.error("[Auth] Get current user error:", error);
     res.status(500).json({ success: false, message: "Failed to retrieve user profile" });
+  }
+}
+
+/**
+ * PUT /api/auth/profile
+ * Updates the authenticated user's company profile information.
+ */
+export async function updateProfile(req: Request, res: Response): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, message: "Not authenticated" });
+      return;
+    }
+
+    const { name, companyName, email, gstin, tagline, address, photo } = req.body as UpdateProfileInput;
+    const updateFields: Record<string, string> = {};
+
+    if (name !== undefined) updateFields["name"] = name.trim();
+    if (companyName !== undefined) updateFields["companyName"] = companyName.trim();
+    if (email !== undefined) updateFields["email"] = email.trim();
+    if (gstin !== undefined) updateFields["gstin"] = gstin.trim();
+    if (tagline !== undefined) updateFields["tagline"] = tagline.trim();
+    if (address !== undefined) updateFields["address"] = address.trim();
+    if (photo !== undefined) updateFields["photo"] = photo.trim();
+
+    const updatedUser = await User.findByIdAndUpdate(
+      req.user.id,
+      { $set: updateFields },
+      { new: true, runValidators: true }
+    )
+      .select("-password")
+      .lean();
+
+    if (!updatedUser) {
+      res.status(404).json({ success: false, message: "User not found" });
+      return;
+    }
+
+    // If admin is updating company branding, synchronize across all admin accounts
+    if (req.user.role === "admin") {
+      const enterpriseSync: Record<string, string> = {};
+      if (companyName !== undefined) enterpriseSync["companyName"] = companyName.trim();
+      if (email !== undefined) enterpriseSync["email"] = email.trim();
+      if (gstin !== undefined) enterpriseSync["gstin"] = gstin.trim();
+      if (tagline !== undefined) enterpriseSync["tagline"] = tagline.trim();
+      if (address !== undefined) enterpriseSync["address"] = address.trim();
+      if (photo !== undefined) enterpriseSync["photo"] = photo.trim();
+      if (Object.keys(enterpriseSync).length > 0) {
+        await User.updateMany({ role: "admin" }, { $set: enterpriseSync });
+      }
+    }
+
+    res.json({
+      success: true,
+      message: "Company profile updated successfully",
+      user: {
+        id: updatedUser._id,
+        phone: updatedUser.phone,
+        name: updatedUser.name || "",
+        companyName: (updatedUser as any).companyName || "Gopal Karpooram",
+        email: (updatedUser as any).email || "",
+        gstin: (updatedUser as any).gstin || "",
+        tagline: (updatedUser as any).tagline || "",
+        role: updatedUser.role,
+        address: updatedUser.address || "",
+        photo: updatedUser.photo || "",
+        staffId: updatedUser.staffId || "",
+        createdAt: updatedUser.createdAt,
+      },
+    });
+  } catch (error: any) {
+    console.error("[Auth] Update profile error:", error);
+    res.status(500).json({ success: false, message: error.message || "Failed to update profile" });
+  }
+}
+
+/**
+ * PUT /api/auth/change-password
+ * Securely verifies current password with bcrypt and hashes new password.
+ */
+export async function changePassword(req: Request, res: Response): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, message: "Not authenticated" });
+      return;
+    }
+
+    const { currentPassword, newPassword } = req.body as ChangePasswordInput;
+
+    const user = await User.findById(req.user.id).select("+password");
+    if (!user) {
+      res.status(404).json({ success: false, message: "User not found" });
+      return;
+    }
+
+    const isMatch = await bcrypt.compare(currentPassword, user.password);
+    if (!isMatch) {
+      res.status(400).json({ success: false, message: "Current password is incorrect" });
+      return;
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    user.password = await bcrypt.hash(newPassword, salt);
+    await user.save();
+
+    res.json({
+      success: true,
+      message: "Password changed successfully",
+    });
+  } catch (error: any) {
+    console.error("[Auth] Change password error:", error);
+    res.status(500).json({ success: false, message: error.message || "Failed to change password" });
   }
 }

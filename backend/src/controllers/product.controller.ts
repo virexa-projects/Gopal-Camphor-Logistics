@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import mongoose from "mongoose";
 import { Product } from "../models/product.model.js";
+import { broadcastCatalogUpdate } from "../websocket.js";
 import type { CreateProductInput, UpdateProductInput } from "../schemas/product.schema.js";
 
 /**
@@ -246,6 +247,10 @@ export async function createProduct(req: Request, res: Response) {
         updatedAt: product.updatedAt,
       },
     });
+
+    try {
+      broadcastCatalogUpdate("PRODUCTS_UPDATED");
+    } catch {}
   } catch (error: any) {
     res.status(500).json({
       success: false,
@@ -305,6 +310,10 @@ export async function updateProduct(req: Request, res: Response) {
         updatedAt: product.updatedAt,
       },
     });
+
+    try {
+      broadcastCatalogUpdate("PRODUCTS_UPDATED");
+    } catch {}
   } catch (error: any) {
     res.status(500).json({
       success: false,
@@ -348,6 +357,10 @@ export async function toggleProductActive(req: Request, res: Response) {
         active: product.active,
       },
     });
+
+    try {
+      broadcastCatalogUpdate("PRODUCTS_UPDATED");
+    } catch {}
   } catch (error: any) {
     res.status(500).json({
       success: false,
@@ -384,6 +397,10 @@ export async function deleteProduct(req: Request, res: Response) {
       success: true,
       message: `Product ${deleted.name} (${deleted.code}) deleted successfully`,
     });
+
+    try {
+      broadcastCatalogUpdate("PRODUCTS_UPDATED");
+    } catch {}
   } catch (error: any) {
     res.status(500).json({
       success: false,

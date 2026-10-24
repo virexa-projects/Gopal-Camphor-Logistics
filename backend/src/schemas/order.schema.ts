@@ -56,7 +56,6 @@ export const orderQuerySchema = z.object({
   staffId: z.string().trim().optional(),
   city: z.string().trim().optional(),
   agency: z.string().trim().optional(),
-  status: z.enum(ORDER_STATUSES).optional(),
   from: z.string().trim().optional(),
   to: z.string().trim().optional(),
 });

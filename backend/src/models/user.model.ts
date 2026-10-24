@@ -11,6 +11,10 @@ export interface IUser extends Document {
   phone: string;
   password: string;
   name?: string;
+  companyName?: string;
+  email?: string;
+  gstin?: string;
+  tagline?: string;
   role: UserRole;
   address?: string;
   photo?: string;
@@ -41,6 +45,26 @@ const userSchema = new Schema<IUser>(
       select: false, // Don't expose password hash by default in queries
     },
     name: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    companyName: {
+      type: String,
+      trim: true,
+      default: "Gopal Karpooram",
+    },
+    email: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    gstin: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    tagline: {
       type: String,
       trim: true,
       default: "",

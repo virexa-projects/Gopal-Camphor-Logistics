@@ -177,8 +177,9 @@ export function OrderCatalogStep({
                     </span>
                   </div>
                   <h3
-                    className="min-h-9 text-xs font-semibold leading-[18px] sm:text-sm line-clamp-2"
+                    className="min-h-9 text-xs font-semibold leading-[18px] sm:text-sm line-clamp-2 cursor-pointer hover:text-primary transition-colors"
                     title={product.name}
+                    onClick={() => onOpenProductSheet(product.id)}
                   >
                     {product.name}
                   </h3>
@@ -211,9 +212,9 @@ export function OrderCatalogStep({
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-8 w-full gap-1.5 text-xs font-semibold cursor-pointer"
+                          className="h-8 w-full gap-1.5 text-xs font-semibold cursor-pointer hover:border-primary hover:text-primary hover:bg-primary/5 transition-colors"
                           disabled={!price}
-                          onClick={() => onUpdateQuantity(product.id, 1)}
+                          onClick={() => onOpenProductSheet(product.id)}
                         >
                           <ShoppingCart className="size-3.5" />
                           <span>Add</span>
@@ -229,9 +230,15 @@ export function OrderCatalogStep({
       ) : (
         <div className="my-8 rounded-xl border border-dashed border-border py-10 text-center bg-card/30">
           <ShoppingBasket className="mx-auto size-8 text-muted-foreground" />
-          <p className="mt-3 text-sm font-semibold">No matching products found</p>
+          <p className="mt-3 text-sm font-semibold">
+            {search || category !== "All items"
+              ? "No matching products found"
+              : "No priced products available for this outlet"}
+          </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Try clearing your search or choosing another category
+            {search || category !== "All items"
+              ? "Try clearing your search or choosing another category"
+              : "Prices have not been configured for this outlet or region yet."}
           </p>
         </div>
       )}

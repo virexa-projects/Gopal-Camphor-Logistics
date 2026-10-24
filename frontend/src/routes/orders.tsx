@@ -15,7 +15,7 @@ import { filterOrders, groupOrdersByDay, orderTotals, type Order } from "@/lib/o
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { useOrdersQuery } from "@/hooks/useOrders";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
-import { OrderStatusBadge } from "@/components/order-status-badge";
+import { FieldProfileDropdown } from "@/components/field-header";
 
 export const Route = createFileRoute("/orders")({
   head: () => ({
@@ -235,9 +235,7 @@ function OrdersPage() {
             <span className="text-muted-foreground">/</span>
             <span className="font-semibold">Order history</span>
           </div>
-          <span className="truncate text-xs text-muted-foreground">
-            Signed in as <span className="font-semibold text-foreground">{me.name}</span>
-          </span>
+          <FieldProfileDropdown />
         </header>
 
         {/* Content container matching expenses.tsx padding and max-width */}
@@ -334,7 +332,6 @@ function OrdersPage() {
                                   <p className="truncate text-sm font-semibold">
                                     {o.storeName} <span className="font-normal text-muted-foreground">· {o.area}</span>
                                   </p>
-                                  <OrderStatusBadge status={o.status} rejectionReason={o.rejectionReason} />
                                 </div>
                                 <p className="truncate text-xs text-muted-foreground">
                                   {o.number} · {t.items} items · {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
@@ -480,7 +477,6 @@ function OrdersPage() {
                       <th className="px-5 py-3 font-semibold">City / Area</th>
                       <th className="px-5 py-3 text-center font-semibold">Items</th>
                       <th className="px-5 py-3 text-right font-semibold">Total</th>
-                      <th className="px-5 py-3 text-center font-semibold">Status</th>
                       <th className="w-28 px-5 py-3 text-right font-semibold">Actions</th>
                     </tr>
                   </thead>
@@ -499,9 +495,6 @@ function OrdersPage() {
                           </td>
                           <td className="whitespace-nowrap px-5 py-3 text-center tabular-nums">{t.items} items</td>
                           <td className="whitespace-nowrap px-5 py-3 text-right font-semibold tabular-nums">{formatRupees(t.total)}</td>
-                          <td className="whitespace-nowrap px-5 py-3 text-center">
-                            <OrderStatusBadge status={o.status} rejectionReason={o.rejectionReason} />
-                          </td>
                           <td className="whitespace-nowrap px-5 py-3 text-right">
                             <Button variant="ghost" size="sm" className="h-8 px-2.5 text-xs text-primary" onClick={() => setOpenId(o.id)}>
                               View details

@@ -164,14 +164,11 @@ const csvCell = (v: string | number) => {
 
 /** One CSV row per product line; order details repeat so the file filters cleanly in Excel. */
 export function ordersToCsv(list: Order[]) {
-  const head = ["Order no", "Status", "Approved by", "Rejection reason", "Date", "Staff", "Store", "Address", "City", "Agency", "Latitude", "Longitude", "Accuracy", "Maps URL", "Product", "Unit", "Qty", "Unit price", "GST %", "Line amount", "Coupon", "Order discount", "Order GST", "Order total", "Remark"];
+  const head = ["Order no", "Date", "Staff", "Store", "Address", "City", "Agency", "Latitude", "Longitude", "Accuracy", "Maps URL", "Product", "Unit", "Qty", "Unit price", "GST %", "Line amount", "Coupon", "Order discount", "Order GST", "Order total", "Remark"];
   const rows = list.flatMap((o) => {
     const t = orderTotals(o);
     return o.lines.map((l) => [
       o.number,
-      o.status || "pending",
-      o.approvedBy ?? "",
-      o.rejectionReason ?? "",
       o.date,
       o.staffName,
       o.storeName,

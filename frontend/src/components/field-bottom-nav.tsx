@@ -54,7 +54,7 @@ export function FieldBottomNav() {
     <>
       <nav
         aria-label="Field navigation"
-        className="fixed bottom-0 inset-x-0 z-40 border-t border-border bg-card/95 backdrop-blur-md pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-lg print:hidden"
+        className="fixed bottom-0 inset-x-0 z-40 border-t border-border bg-card/95 backdrop-blur-md pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-1.5 shadow-lg print:hidden lg:hidden"
       >
         <div className="mx-auto flex max-w-md items-center justify-around px-2">
           {tabs.map(({ to, label, icon: Icon, isActive }) => (

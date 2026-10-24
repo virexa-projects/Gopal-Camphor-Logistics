@@ -58,25 +58,7 @@ export function useRealtimeOrders() {
                 }
               );
             } else if (message.type === "ORDER_STATUS_UPDATED" && message.data) {
-              const order = message.data;
               queryClient.invalidateQueries({ queryKey: ORDERS_QUERY_KEY });
-              if (order.status === "approved") {
-                toast.success(
-                  `✅ Order ${order.orderNumber || "GK"} Approved!`,
-                  {
-                    description: `${order.storeName || "Store"} · Approved by ${order.approvedBy || "Admin"}.`,
-                    duration: 7000,
-                  }
-                );
-              } else if (order.status === "rejected") {
-                toast.error(
-                  `❌ Order ${order.orderNumber || "GK"} Rejected`,
-                  {
-                    description: `${order.storeName || "Store"} — ${order.rejectionReason || "Rejected by admin"}.`,
-                    duration: 7000,
-                  }
-                );
-              }
             } else if (message.type === "NEW_EXPENSE" && message.data) {
               const exp = message.data;
               queryClient.invalidateQueries({ queryKey: ["expenses"] });
@@ -107,6 +89,19 @@ export function useRealtimeOrders() {
                   }
                 );
               }
+            } else if (message.type === "PRODUCTS_UPDATED") {
+              queryClient.invalidateQueries({ queryKey: ["products"], refetchType: "all" });
+              queryClient.invalidateQueries({ queryKey: ["product-categories"], refetchType: "all" });
+            } else if (message.type === "PRICES_UPDATED") {
+              queryClient.invalidateQueries({ queryKey: ["prices"], refetchType: "all" });
+              queryClient.invalidateQueries({ queryKey: ["price-filter-options"], refetchType: "all" });
+            } else if (message.type === "STORES_UPDATED") {
+              queryClient.invalidateQueries({ queryKey: ["stores"], refetchType: "all" });
+              queryClient.invalidateQueries({ queryKey: ["store-filter-options"], refetchType: "all" });
+            } else if (message.type === "OFFERS_UPDATED") {
+              queryClient.invalidateQueries({ queryKey: ["coupons"], refetchType: "all" });
+            } else if (message.type === "LOCATIONS_UPDATED") {
+              queryClient.invalidateQueries({ queryKey: ["locations"], refetchType: "all" });
             }
           } catch (e) {
             console.warn("[WebSocket] Error parsing stream message:", e);

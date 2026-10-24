@@ -13,6 +13,7 @@ import priceRoutes from "./routes/price.routes.js";
 import orderRoutes from "./routes/order.routes.js";
 import expenseRoutes from "./routes/expense.routes.js";
 import couponRoutes from "./routes/coupon.routes.js";
+import locationRoutes from "./routes/location.routes.js";
 import { initWebSocket } from "./websocket.js";
 import { ENV } from "./config/env.js";
 
@@ -83,6 +84,7 @@ app.use("/api/prices", priceRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/expenses", expenseRoutes);
 app.use("/api/coupons", couponRoutes);
+app.use("/api/locations", locationRoutes);
 
 // 404 Route Handler
 app.use((_req: Request, res: Response) => {

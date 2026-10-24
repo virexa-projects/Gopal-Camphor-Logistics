@@ -7,11 +7,9 @@ import { Input } from "@/components/ui/input";
 import { formatExpenseDate } from "@/lib/expenses";
 import { filterOrders, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
-import { useOrdersQuery, useUpdateOrderStatusMutation } from "@/hooks/useOrders";
+import { useOrdersQuery } from "@/hooks/useOrders";
 import { useProductsQuery } from "@/hooks/useProducts";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
-import { OrderStatusBadge } from "@/components/order-status-badge";
-import { AdminOrderRejectionModal } from "@/components/admin-order-rejection-modal";
 import { downloadOrdersCsv } from "@/lib/order-export";
 
 function isoOffset(days: number) {
@@ -25,20 +23,16 @@ export function AdminOrders() {
   const { orders: localOrders } = useWorkspaceData();
   useRealtimeOrders();
   const ordersQuery = useOrdersQuery({ limit: 1000 });
-  const updateStatusMutation = useUpdateOrderStatusMutation();
 
   const [query, setQuery] = useState("");
   const [staffId, setStaffId] = useState("All");
   const [city, setCity] = useState("All");
   const [store, setStore] = useState("All");
-  const [statusFilter, setStatusFilter] = useState("All");
   const [range, setRange] = useState("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(0);
   const [viewing, setViewing] = useState<Order | null>(null);
-  const [rejectingOrder, setRejectingOrder] = useState<Order | null>(null);
-  const [rejectionReason, setRejectionReason] = useState("");
 
   // Merge live database orders from backend with realtime WebSocket updates (Rule 7 & Rule 10)
   const orders: Order[] = useMemo(() => {
@@ -88,15 +82,15 @@ export function AdminOrders() {
   const stores = useMemo(() => [...new Set(orders.map((o) => o.storeName))].sort(), [orders]);
 
   const rows = useMemo(
-    () => filterOrders(orders, { query, staffId, city, store, status: statusFilter, from, to }).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [orders, query, staffId, city, store, statusFilter, from, to],
+    () => filterOrders(orders, { query, staffId, city, store, from, to }).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [orders, query, staffId, city, store, from, to],
   );
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const visible = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
   const reset = (fn: () => void) => { fn(); setPage(0); };
   const sum = rows.reduce((s, o) => s + orderTotals(o).total, 0);
-  const anyFilter = query || staffId !== "All" || city !== "All" || store !== "All" || statusFilter !== "All" || from || to;
+  const anyFilter = query || staffId !== "All" || city !== "All" || store !== "All" || from || to;
 
   function pickRange(v: string) {
     setRange(v);
@@ -106,44 +100,9 @@ export function AdminOrders() {
     if (v === "month") { setFrom(`${today.slice(0, 7)}-01`); setTo(today); }
     setPage(0);
   }
-  function clearAll() { setQuery(""); setStaffId("All"); setCity("All"); setStore("All"); setStatusFilter("All"); pickRange("all"); }
+  function clearAll() { setQuery(""); setStaffId("All"); setCity("All"); setStore("All"); pickRange("all"); }
 
-  function handleApprove(o: Order) {
-    updateStatusMutation.mutate(
-      { id: o.id, status: "approved" },
-      {
-        onSuccess: () => {
-          if (viewing?.id === o.id) {
-            setViewing((prev) => (prev ? { ...prev, status: "approved" } : null));
-          }
-        },
-      }
-    );
-  }
-
-  function handleRejectClick(o: Order) {
-    setRejectingOrder(o);
-    setRejectionReason(o.rejectionReason || "");
-  }
-
-  function handleRejectConfirm() {
-    if (!rejectingOrder) return;
-    const reason = rejectionReason.trim() || "Rejected by admin";
-    updateStatusMutation.mutate(
-      { id: rejectingOrder.id, status: "rejected", rejectionReason: reason },
-      {
-        onSuccess: () => {
-          if (viewing?.id === rejectingOrder.id) {
-            setViewing((prev) => (prev ? { ...prev, status: "rejected", rejectionReason: reason } : null));
-          }
-          setRejectingOrder(null);
-          setRejectionReason("");
-        },
-      }
-    );
-  }
-
-  const COLS = "0.75fr 0.75fr 0.85fr minmax(0,1.2fr) 0.65fr 0.4fr 0.7fr 0.8fr 1.35fr";
+  const COLS = "0.9fr 0.9fr 0.9fr minmax(0,1.4fr) 0.8fr 0.5fr 0.9fr 0.9fr";
   return (
     <section aria-label="Orders">
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -174,12 +133,6 @@ export function AdminOrders() {
             <option value="All">All stores</option>
             {stores.map((s) => <option key={s} value={s}>{s}</option>)}
           </TableFilter>
-          <TableFilter label="Status" value={statusFilter} onChange={(v) => reset(() => setStatusFilter(v))}>
-            <option value="All">All statuses</option>
-            <option value="pending">Pending</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-          </TableFilter>
           <TableFilter label="Date" value={range} onChange={pickRange}>
             <option value="all">All dates</option>
             <option value="today">Today</option>
@@ -195,7 +148,7 @@ export function AdminOrders() {
         </TableToolbar>
         <TableSummary shown={rows.length} total={orders.length} noun="orders" totalValue={formatRupees(sum)} />
         <TableScroll>
-          <TableHead cols={COLS} minWidth="1140px">
+          <TableHead cols={COLS} minWidth="960px">
             <span>Order no.</span>
             <span>Date</span>
             <span>Staff</span>
@@ -203,7 +156,6 @@ export function AdminOrders() {
             <span>City</span>
             <span className="text-right">Items</span>
             <span className="text-right">Total</span>
-            <span className="text-center">Status</span>
             <span className="text-right">Action</span>
           </TableHead>
           {visible.length === 0 ? (
@@ -223,7 +175,7 @@ export function AdminOrders() {
                   }
                 }}
                 className={`${ROW_CLASS} ${ROW_INTERACTIVE} cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary/40`}
-                style={{ gridTemplateColumns: COLS, minWidth: "1140px" }}
+                style={{ gridTemplateColumns: COLS, minWidth: "960px" }}
               >
                 {/* Brand Primary Color styled order number matching user request & screenshot */}
                 <span className="truncate text-sm font-semibold text-primary">{o.number}</span>
@@ -233,76 +185,17 @@ export function AdminOrders() {
                 <span className={CELL}>{o.city}</span>
                 <span className={`${CELL} text-right tabular-nums`}>{t.items}</span>
                 <span className={MONEY}>{formatRupees(t.total)}</span>
-                <div className="flex items-center justify-center">
-                  <OrderStatusBadge status={o.status} rejectionReason={o.rejectionReason} />
-                </div>
-                {/* Direct 1-Click Admin Update Status Mode */}
-                <div className="flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                  {(!o.status || o.status === "pending") ? (
-                    <>
-                      <Button
-                        size="sm"
-                        className="h-8 gap-1 bg-emerald-600 px-2.5 text-xs font-semibold text-white hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-700 cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleApprove(o);
-                        }}
-                        disabled={updateStatusMutation.isPending}
-                        title="Accept & approve order"
-                      >
-                        <Check className="size-3.5" /> Accept
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        className="h-8 gap-1 px-2.5 text-xs font-semibold cursor-pointer"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleRejectClick(o);
-                        }}
-                        disabled={updateStatusMutation.isPending}
-                        title="Reject order with reason"
-                      >
-                        <X className="size-3.5" /> Reject
-                      </Button>
-                    </>
-                  ) : o.status === "approved" ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs text-rose-600 hover:bg-rose-500/10 dark:text-rose-400 cursor-pointer"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleRejectClick(o);
-                      }}
-                      disabled={updateStatusMutation.isPending}
-                    >
-                      Reject
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-xs text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400 cursor-pointer"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleApprove(o);
-                      }}
-                      disabled={updateStatusMutation.isPending}
-                    >
-                      Accept
-                    </Button>
-                  )}
+                <div className="flex items-center justify-end" onClick={(e) => e.stopPropagation()}>
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                    className="h-8 px-2.5 text-xs text-primary hover:bg-primary/10 cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();
                       setViewing(o);
                     }}
                   >
-                    View
+                    View details
                   </Button>
                 </div>
               </div>
@@ -315,22 +208,8 @@ export function AdminOrders() {
         <OrderPanel
           order={viewing}
           onClose={() => setViewing(null)}
-          onApprove={handleApprove}
-          onReject={handleRejectClick}
-          isMutating={updateStatusMutation.isPending}
         />
       )}
-      <AdminOrderRejectionModal
-        order={rejectingOrder}
-        rejectionReason={rejectionReason}
-        setRejectionReason={setRejectionReason}
-        onConfirm={handleRejectConfirm}
-        onClose={() => {
-          setRejectingOrder(null);
-          setRejectionReason("");
-        }}
-        isPending={updateStatusMutation.isPending}
-      />
     </section>
   );
 }
@@ -350,15 +229,9 @@ const PRODUCT_CODE_FALLBACKS: Record<string, string> = {
 function OrderPanel({
   order: o,
   onClose,
-  onApprove,
-  onReject,
-  isMutating,
 }: {
   order: Order;
   onClose: () => void;
-  onApprove: (order: Order) => void;
-  onReject: (order: Order) => void;
-  isMutating: boolean;
 }) {
   const { stores, products } = useWorkspaceData();
   const { data: dbRes } = useProductsQuery({ limit: 100 });
@@ -374,83 +247,12 @@ function OrderPanel({
         <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 right-0 z-50 flex w-full max-w-2xl flex-col border-l border-border bg-background outline-none shadow-2xl">
           <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-4">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <Dialog.Title className="font-display text-lg font-semibold">Order {o.number}</Dialog.Title>
-                <OrderStatusBadge status={o.status} rejectionReason={o.rejectionReason} />
-              </div>
+              <Dialog.Title className="font-display text-lg font-semibold">Order {o.number}</Dialog.Title>
               <p className="mt-0.5 text-xs text-muted-foreground">{formatExpenseDate(o.date)} · {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>
             </div>
             <Dialog.Close asChild><Button variant="ghost" size="icon" aria-label="Close"><X /></Button></Dialog.Close>
           </div>
           <div className="flex-1 space-y-6 overflow-y-auto px-6 py-5 text-sm">
-            {o.status === "pending" && (
-              <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-amber-800 dark:text-amber-200">
-                    Review Decision Required
-                  </span>
-                  <span className="text-[11px] text-amber-700 dark:text-amber-300">Default Status: Pending</span>
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Accept this order to approve dispatch, or reject with a reason to notify marketing staff.
-                </p>
-                <div className="mt-3 flex gap-2">
-                  <Button
-                    className="h-9 flex-1 gap-1.5 bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-700 cursor-pointer"
-                    onClick={() => onApprove(o)}
-                    disabled={isMutating}
-                  >
-                    <Check className="size-3.5" /> Accept Order
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    className="h-9 flex-1 gap-1.5 text-xs font-semibold cursor-pointer"
-                    onClick={() => onReject(o)}
-                    disabled={isMutating}
-                  >
-                    <X className="size-3.5" /> Reject Order
-                  </Button>
-                </div>
-              </div>
-            )}
-            {o.status === "approved" && (
-              <div className="flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
-                <div>
-                  <p className="font-semibold flex items-center gap-1.5"><Check className="size-3.5" /> Order Approved</p>
-                  <p className="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
-                    Accepted{o.approvedBy ? ` by ${o.approvedBy}` : ""}
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 text-xs text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"
-                  onClick={() => onReject(o)}
-                  disabled={isMutating}
-                >
-                  Reject Instead
-                </Button>
-              </div>
-            )}
-            {o.status === "rejected" && (
-              <div className="flex flex-col gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
-                <div className="flex items-center justify-between">
-                  <p className="font-semibold flex items-center gap-1.5"><X className="size-3.5" /> Order Rejected</p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 text-xs text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400"
-                    onClick={() => onApprove(o)}
-                    disabled={isMutating}
-                  >
-                    Accept Order
-                  </Button>
-                </div>
-                <p className="font-medium text-[11px]">
-                  Reason: {o.rejectionReason || "Rejected by admin"}
-                </p>
-              </div>
-            )}
             <dl className="grid grid-cols-[110px_minmax(0,1fr)] gap-x-4 gap-y-2">
               <dt className="text-muted-foreground">Store</dt><dd className="font-medium">{o.storeName}</dd>
               <dt className="text-muted-foreground">State</dt><dd>{matchedStore?.state || (o as { state?: string }).state || "—"}</dd>

@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useRequireStaff } from "@/components/field-session";
 import { useOrderStoreSelection } from "@/hooks/useOrderStoreSelection";
 import { FieldBottomNav } from "@/components/field-bottom-nav";
+import { FieldHeader } from "@/components/field-header";
 import { todayIso, couponDiscount, eligibleCoupons, isCouponEligible } from "@/lib/coupons";
 import { useOrderCartStore } from "@/store/useOrderCartStore";
 import { OrderStoreStep } from "@/components/order-store-step";
@@ -10,6 +11,7 @@ import { OrderSendStep } from "@/components/order-send-step";
 import { OrderCatalogStep } from "@/components/order-catalog-step";
 import { OrderProductDialog } from "@/components/order-product-dialog";
 import { OrderDesktopCartSidebar } from "@/components/order-desktop-cart-sidebar";
+import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { OrderMobileBars } from "@/components/order-mobile-bars";
 import { useAccurateGeolocation } from "@/lib/use-accurate-geolocation";
 import {
@@ -25,6 +27,7 @@ import { useProductsQuery, useProductCategoriesQuery } from "@/hooks/useProducts
 import { usePricesQuery } from "@/hooks/usePrices";
 import { useCouponsQuery } from "@/hooks/useCoupons";
 import { buildWhatsappOrderUrl, buildOrderApiPayload } from "@/lib/order-whatsapp";
+import { useOrderDeskSync, invalidateOrderDeskQueries } from "@/hooks/useOrderDeskSync";
 
 type OrderSearch = {
   step?: "details" | "products" | "send";
@@ -46,6 +49,11 @@ export const Route = createFileRoute("/")({
       { name: "description", content: "Select a store, add products and quantities, then send your field order." },
     ],
   }),
+  loader: async ({ context }: any) => {
+    if (context?.queryClient) {
+      await invalidateOrderDeskQueries(context.queryClient);
+    }
+  },
   component: OrderDesk,
 });
 
@@ -58,6 +66,7 @@ function OrderDesk() {
 }
 
 function OrderDeskScreen({ staffName }: { staffName: string }) {
+  const { isSyncing, syncNow } = useOrderDeskSync();
   const remark = useOrderCartStore((s) => s.remark);
   const setRemark = useOrderCartStore((s) => s.setRemark);
   const [savedOrderNumber, setSavedOrderNumber] = useState("");
@@ -226,15 +235,6 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     }
     return ["Camphor", "Incense", "Pooja essentials", "Dhoop", "Oils"];
   }, [categoriesQuery.data?.data]);
-  const filteredProducts = availableProducts.filter((product) => {
-    const searchMatch = `${product.name} ${product.description} ${product.category}`
-      .toLowerCase()
-      .includes(search.toLowerCase());
-    return searchMatch && (category === "All items" || product.category === category);
-  });
-
-  const activeProduct = availableProducts.find((product) => product.id === activeProductId) ?? null;
-
   function priceFor(product: Product, outlet: Store | undefined) {
     if (outlet?.state) {
       const targetAgency = agency || (outlet.type?.toLowerCase() === "store" ? "Store" : "Retail");
@@ -244,8 +244,23 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       if (stateMatch) return stateMatch;
     }
     const fallback = state ? resolveProductPrice(livePrices, product.id, state, undefined, "All agencies") : undefined;
-    return fallback || livePrices.find((p) => p.productId === product.id) || prices.find((p) => p.productId === product.id);
+    return fallback;
   }
+
+  // Only list products if a valid price is configured for the selected outlet/region (Rule 1 & Rule 3)
+  const filteredProducts = useMemo(() => {
+    return availableProducts.filter((product) => {
+      const price = priceFor(product, selectedStore);
+      if (!price || !price.amount || price.amount <= 0) return false;
+
+      const searchMatch = `${product.name} ${product.description} ${product.category}`
+        .toLowerCase()
+        .includes(search.toLowerCase());
+      return searchMatch && (category === "All items" || product.category === category);
+    });
+  }, [availableProducts, selectedStore, agency, livePrices, state, search, category]);
+
+  const activeProduct = availableProducts.find((product) => product.id === activeProductId) ?? null;
 
   const cartDetails = useMemo(
     () =>
@@ -406,9 +421,11 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const detailsReady = Boolean(selectedStore) && hasPinnedLocation && (agencies.length === 0 || agencies.includes(agency));
 
   return (
-    <main className="min-h-screen bg-background text-foreground pb-24">
-      <div className="min-w-0 w-full">
-        <div className="mx-auto max-w-3xl px-2 pb-48 pt-4 sm:pb-32 sm:pt-6 lg:max-w-[1440px] lg:px-6 xl:px-8">
+    <main className="min-h-screen bg-background text-foreground pb-24 lg:flex lg:items-start lg:pb-0 w-full max-w-full overflow-x-hidden">
+      <OrderDesktopSidebar />
+      <div className="min-w-0 flex-1 w-full max-w-full overflow-x-hidden">
+        <FieldHeader currentSection="New order" onRefresh={syncNow} isRefreshing={isSyncing} />
+        <div className="mx-auto max-w-3xl px-2 pb-48 pt-4 sm:px-4 sm:pb-32 sm:pt-6 lg:max-w-[1440px] lg:px-6 xl:px-8">
           <div
             className={
               step === "send"
