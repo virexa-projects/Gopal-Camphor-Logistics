@@ -96,12 +96,12 @@ export function OrderSendStep({
   const hasCoordinates = Boolean(location?.latitude && location?.longitude);
 
   return (
-    <section aria-label="Send order" className="lg:grid lg:grid-cols-[minmax(0,1fr)_256px] lg:items-start lg:gap-x-6 xl:grid-cols-[minmax(0,1fr)_288px] xl:gap-x-8">
+    <section aria-label="Send order" className="w-full max-w-full overflow-x-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_256px] lg:items-start lg:gap-x-6 xl:grid-cols-[minmax(0,1fr)_288px] xl:gap-x-8">
       <div className="mb-5 lg:col-span-2 lg:mb-8">
         <Button
           variant="ghost"
           size="sm"
-          className="-ml-2 mb-2 inline-flex h-8 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+          className="mb-2 inline-flex h-8 gap-1.5 px-0 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
           onClick={onBackToProducts}
         >
           <ArrowLeft className="size-4" /> Back to products
@@ -261,7 +261,7 @@ export function OrderSendStep({
                   </div>
 
                   {/* Mobile Quantity Stepper & Total Bar */}
-                  <div className="mt-2.5 flex items-center justify-between border-t border-dashed border-border/60 pt-2 pl-15 sm:hidden">
+                  <div className="mt-2.5 flex items-center justify-between border-t border-dashed border-border/60 pt-2 pl-0 xs:pl-10 sm:hidden">
                     <QuantityStepper
                       label={line.product.name}
                       value={line.quantity}
@@ -296,6 +296,7 @@ export function OrderSendStep({
                 subtotal={subtotal}
                 appliedCode={appliedCoupon?.code ?? ""}
                 note={offerNote}
+                agency={agency}
                 onApply={(code) => {
                   onApplyCoupon(code);
                   onSetOfferNote("");
@@ -338,6 +339,7 @@ export function OrderSendStep({
             subtotal={subtotal}
             appliedCode={appliedCoupon?.code ?? ""}
             note={offerNote}
+            agency={agency}
             onApply={(code) => {
               onApplyCoupon(code);
               onSetOfferNote("");

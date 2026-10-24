@@ -421,11 +421,11 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const detailsReady = Boolean(selectedStore) && hasPinnedLocation && (agencies.length === 0 || agencies.includes(agency));
 
   return (
-    <main className="min-h-screen bg-background text-foreground pb-24 lg:flex lg:items-start lg:pb-0">
+    <main className="min-h-screen bg-background text-foreground pb-24 lg:flex lg:items-start lg:pb-0 w-full max-w-full overflow-x-hidden">
       <OrderDesktopSidebar />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 w-full max-w-full overflow-x-hidden">
         <FieldHeader currentSection="New order" onRefresh={syncNow} isRefreshing={isSyncing} />
-        <div className="mx-auto max-w-3xl px-2 pb-48 pt-4 sm:pb-32 sm:pt-6 lg:max-w-[1440px] lg:px-6 xl:px-8">
+        <div className="mx-auto max-w-3xl px-2 pb-48 pt-4 sm:px-4 sm:pb-32 sm:pt-6 lg:max-w-[1440px] lg:px-6 xl:px-8">
           <div
             className={
               step === "send"

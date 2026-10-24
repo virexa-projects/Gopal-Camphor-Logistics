@@ -8,9 +8,8 @@
     "dev": "nodemon",
     "build": "tsc",
     "start": "node dist/server.js",
-    "seed": "tsx src/seed/index.ts",
-    "seed:locations": "tsx src/seed/seed-locations.ts",
-    "seed:all": "tsx src/seed/seed-all.ts"
+    "dev:seed": "tsx src/seed/index.ts",
+    "seed:locations": "tsx src/seed/seed-locations.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
