@@ -1,6 +1,6 @@
 /**
  * Mock Stores Dataset for Gopal Camphor Logistics (Rule 1, Rule 9)
- * Types: strictly "retail" | "store"
+ * Types: strictly "agency" | "store"
  */
 
 export interface MockStore {
@@ -12,7 +12,7 @@ export interface MockStore {
   district: string;
   address: string;
   contactPhone: string;
-  type: "retail" | "store";
+  type: "agency" | "store";
   status: "active" | "inactive";
 }
 
@@ -50,7 +50,7 @@ export const MOCK_STORES: MockStore[] = [
     district: "Madurai",
     address: "East Chithirai Street, Meenakshi Amman Temple Zone, Madurai - 625001",
     contactPhone: "98765 11003",
-    type: "retail",
+    type: "agency",
     status: "active",
   },
   {
@@ -62,7 +62,7 @@ export const MOCK_STORES: MockStore[] = [
     district: "Tiruppur",
     address: "Kumaran Road, Near Railway Station, Tiruppur - 641601",
     contactPhone: "98765 11004",
-    type: "retail",
+    type: "agency",
     status: "active",
   },
   {
@@ -86,7 +86,7 @@ export const MOCK_STORES: MockStore[] = [
     district: "Ernakulam",
     address: "Toll Junction, Edappally, Kochi - 682024",
     contactPhone: "98765 11006",
-    type: "retail",
+    type: "agency",
     status: "active",
   },
   {
@@ -98,7 +98,7 @@ export const MOCK_STORES: MockStore[] = [
     district: "Chittoor",
     address: "Bhavani Nagar Main Road, Tirupati - 517501",
     contactPhone: "98765 11007",
-    type: "retail",
+    type: "agency",
     status: "active",
   },
   {
@@ -114,7 +114,7 @@ export const MOCK_STORES: MockStore[] = [
     status: "active",
   },
   {
-    name: "Kovai Murugan Retail",
+    name: "Kovai Murugan Agency",
     code: "STR-1009",
     city: "Coimbatore",
     state: "Tamil Nadu",
@@ -122,7 +122,7 @@ export const MOCK_STORES: MockStore[] = [
     district: "Coimbatore",
     address: "Cross Cut Road, Gandhipuram, Coimbatore - 641012",
     contactPhone: "98765 11009",
-    type: "retail",
+    type: "agency",
     status: "active",
   },
   {
@@ -134,7 +134,7 @@ export const MOCK_STORES: MockStore[] = [
     district: "Tiruchirappalli",
     address: "South Chithra Street, Srirangam, Trichy - 620006",
     contactPhone: "98765 11010",
-    type: "retail",
+    type: "agency",
     status: "active",
   },
 ];

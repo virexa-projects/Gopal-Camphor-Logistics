@@ -159,21 +159,19 @@ export function AdminStaff() {
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
-            size="sm"
+            className="h-9 px-3.5 text-xs font-semibold gap-2 rounded-lg cursor-pointer"
             onClick={() => refetch()}
             disabled={isFetching}
-            className="gap-1.5 text-xs"
           >
             <RefreshCw className={`size-3.5 ${isFetching ? "animate-spin" : ""}`} />
             Refresh
           </Button>
           <Button
-            size="sm"
+            className="h-9 px-4 text-xs font-semibold gap-2 rounded-lg shadow-xs cursor-pointer"
             onClick={() => {
               setEditingStaff(null);
               setStaffModalOpen(true);
             }}
-            className="gap-1.5 text-xs font-semibold"
           >
             <UserPlus className="size-4" />
             Add Staff Member

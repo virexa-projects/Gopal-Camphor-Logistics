@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Clock, Eye, Wallet, X } from "lucide-react";
+import { Check, Clock, Eye, RefreshCw, Wallet, X } from "lucide-react";
 import {
   CELL,
   MONEY,
@@ -14,8 +14,8 @@ import {
   TableSummary,
   TableToolbar,
 } from "@/components/admin-table";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { EXPENSE_TYPES, expenseTotal, formatExpenseDate } from "@/lib/expenses";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { useExpensesQuery, useUpdateExpenseStatusMutation } from "@/hooks/useExpenses";
@@ -23,6 +23,7 @@ import { useStaffListQuery } from "@/hooks/useStaff";
 import type { ExpenseItem, ExpenseStatus } from "@/lib/expense-api";
 import { BillPreviewModal, RejectionReasonModal } from "./admin-expense-modals";
 import { ExpenseDetailDrawer } from "@/components/expense-detail-drawer";
+import { cn } from "@/lib/utils";
 
 interface StaffOption {
   id: string;
@@ -228,28 +229,6 @@ export function AdminExpenses() {
     );
   };
 
-  const setMonthRange = () => {
-    reset(() => {
-      setFrom(getMonthStart());
-      setTo(getToday());
-    });
-  };
-
-  const setTodayRange = () => {
-    const today = getToday();
-    reset(() => {
-      setFrom(today);
-      setTo(today);
-    });
-  };
-
-  const setAllDates = () => {
-    reset(() => {
-      setFrom("");
-      setTo("");
-    });
-  };
-
   const COLS = "0.85fr 1fr 0.75fr minmax(0,1.2fr) 52px 0.75fr 1fr 1.15fr";
 
   return (
@@ -266,31 +245,15 @@ export function AdminExpenses() {
           </p>
         </div>
 
-        {/* Quick Date Shortcuts */}
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-2">
           <Button
-            variant={from === getMonthStart() && to === getToday() ? "default" : "outline"}
-            size="sm"
-            className="h-8 text-xs font-medium"
-            onClick={setMonthRange}
+            variant="outline"
+            className="h-9 px-3.5 text-xs font-semibold gap-2 rounded-lg cursor-pointer"
+            onClick={() => expensesQuery.refetch()}
+            disabled={expensesQuery.isFetching}
           >
-            This Month
-          </Button>
-          <Button
-            variant={from === getToday() && to === getToday() ? "default" : "outline"}
-            size="sm"
-            className="h-8 text-xs font-medium"
-            onClick={setTodayRange}
-          >
-            Today
-          </Button>
-          <Button
-            variant={!from && !to ? "default" : "outline"}
-            size="sm"
-            className="h-8 text-xs font-medium"
-            onClick={setAllDates}
-          >
-            All Dates
+            <RefreshCw className={cn("size-3.5", expensesQuery.isFetching && "animate-spin")} />
+            Refresh
           </Button>
         </div>
       </div>
@@ -339,23 +302,34 @@ export function AdminExpenses() {
             <option value="rejected">Rejected</option>
           </TableFilter>
 
-          <div className="flex items-center gap-2">
-            <Input
-              aria-label="From date"
-              type="date"
-              value={from}
-              onChange={(e) => reset(() => setFrom(e.target.value))}
-              className="h-10 sm:w-36"
-            />
-            <span className="text-xs text-muted-foreground">to</span>
-            <Input
-              aria-label="To date"
-              type="date"
-              value={to}
-              onChange={(e) => reset(() => setTo(e.target.value))}
-              className="h-10 sm:w-36"
-            />
-          </div>
+          <DateRangePicker
+            from={from}
+            to={to}
+            onChange={(newFrom, newTo) => {
+              reset(() => {
+                setFrom(newFrom);
+                setTo(newTo);
+              });
+            }}
+          />
+
+          {(person !== "all" || type !== "all" || status !== "all" || from || to) && (
+            <button
+              type="button"
+              onClick={() => {
+                reset(() => {
+                  setPerson("all");
+                  setType("all");
+                  setStatus("all");
+                  setFrom("");
+                  setTo("");
+                });
+              }}
+              className="text-sm font-medium text-primary hover:underline cursor-pointer"
+            >
+              Clear
+            </button>
+          )}
         </TableToolbar>
 
         <TableSummary

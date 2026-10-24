@@ -2,7 +2,7 @@ import { z } from "zod";
 import { STORE_STATUSES, STORE_TYPES } from "../models/store.model.js";
 
 /**
- * Zod validation schema for creating a new retail store / outlet.
+ * Zod validation schema for creating a new store or agency outlet.
  */
 export const createStoreSchema = z.object({
   name: z
@@ -33,7 +33,7 @@ export const createStoreSchema = z.object({
     .regex(/^[0-9+\-\s()]*$/, "Please enter a valid phone number")
     .max(20, "Contact phone cannot exceed 20 characters")
     .optional(),
-  type: z.enum(STORE_TYPES).optional().default("retail"),
+  type: z.enum(STORE_TYPES).optional().default("store"),
   status: z.enum(STORE_STATUSES).optional(),
 });
 

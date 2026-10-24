@@ -3,7 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Check, ClipboardList, Download, ExternalLink, FileText, MapPin, X } from "lucide-react";
 import { CELL, MONEY, PAGE_SIZE, ROW_CLASS, ROW_INTERACTIVE, TableEmpty, TableFilter, TableHead, TablePager, TableScroll, TableSearch, TableShell, TableSummary, TableToolbar } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { formatExpenseDate } from "@/lib/expenses";
 import { filterOrders, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
@@ -11,12 +11,6 @@ import { useOrdersQuery } from "@/hooks/useOrders";
 import { useProductsQuery } from "@/hooks/useProducts";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { downloadOrdersCsv } from "@/lib/order-export";
-
-function isoOffset(days: number) {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 /** View-only list of all orders sent by field staff, with CSV download. */
 export function AdminOrders() {
@@ -28,7 +22,6 @@ export function AdminOrders() {
   const [staffId, setStaffId] = useState("All");
   const [city, setCity] = useState("All");
   const [store, setStore] = useState("All");
-  const [range, setRange] = useState("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(0);
@@ -76,7 +69,6 @@ export function AdminOrders() {
     return localOrders;
   }, [ordersQuery.data?.data, localOrders]);
 
-  const today = isoOffset(0);
   const staffOptions = useMemo(() => [...new Map(orders.map((o) => [o.staffId, o.staffName])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [orders]);
   const cities = useMemo(() => [...new Set(orders.map((o) => o.city))].sort(), [orders]);
   const stores = useMemo(() => [...new Set(orders.map((o) => o.storeName))].sort(), [orders]);
@@ -92,15 +84,15 @@ export function AdminOrders() {
   const sum = rows.reduce((s, o) => s + orderTotals(o).total, 0);
   const anyFilter = query || staffId !== "All" || city !== "All" || store !== "All" || from || to;
 
-  function pickRange(v: string) {
-    setRange(v);
-    if (v === "all") { setFrom(""); setTo(""); }
-    if (v === "today") { setFrom(today); setTo(today); }
-    if (v === "7") { setFrom(isoOffset(6)); setTo(today); }
-    if (v === "month") { setFrom(`${today.slice(0, 7)}-01`); setTo(today); }
+  function clearAll() {
+    setQuery("");
+    setStaffId("All");
+    setCity("All");
+    setStore("All");
+    setFrom("");
+    setTo("");
     setPage(0);
   }
-  function clearAll() { setQuery(""); setStaffId("All"); setCity("All"); setStore("All"); pickRange("all"); }
 
   const COLS = "0.9fr 0.9fr 0.9fr minmax(0,1.4fr) 0.8fr 0.5fr 0.9fr 0.9fr";
   return (
@@ -109,12 +101,20 @@ export function AdminOrders() {
         <div>
           <div className="mb-2 flex items-center gap-2">
             <p className="text-xs font-semibold text-primary">FIELD OPERATIONS</p>
-           
           </div>
           <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Orders</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
             Realtime orders sent by field sales staff with GPS proof &amp; invoice tracking.
           </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            variant="outline"
+            className="h-9 px-3.5 text-xs font-semibold gap-2 rounded-lg cursor-pointer"
+            onClick={() => downloadOrdersCsv(rows, `orders-${from || "all"}-to-${to || "all"}.csv`)}
+          >
+            <Download className="size-4" /> Export CSV
+          </Button>
         </div>
       </div>
 
@@ -133,18 +133,17 @@ export function AdminOrders() {
             <option value="All">All stores</option>
             {stores.map((s) => <option key={s} value={s}>{s}</option>)}
           </TableFilter>
-          <TableFilter label="Date" value={range} onChange={pickRange}>
-            <option value="all">All dates</option>
-            <option value="today">Today</option>
-            <option value="7">Last 7 days</option>
-            <option value="month">This month</option>
-            <option value="custom">Custom range</option>
-          </TableFilter>
-          {range === "custom" && <>
-            <Input aria-label="From date" type="date" value={from} max={to || today} onChange={(e) => reset(() => setFrom(e.target.value))} className="h-10 sm:w-40" />
-            <Input aria-label="To date" type="date" value={to} min={from || undefined} max={today} onChange={(e) => reset(() => setTo(e.target.value))} className="h-10 sm:w-40" />
-          </>}
-          {anyFilter && <button type="button" onClick={clearAll} className="text-sm font-medium text-primary hover:underline">Clear</button>}
+          <DateRangePicker
+            from={from}
+            to={to}
+            onChange={(newFrom, newTo) => {
+              reset(() => {
+                setFrom(newFrom);
+                setTo(newTo);
+              });
+            }}
+          />
+          {anyFilter && <button type="button" onClick={clearAll} className="text-sm font-medium text-primary hover:underline cursor-pointer">Clear</button>}
         </TableToolbar>
         <TableSummary shown={rows.length} total={orders.length} noun="orders" totalValue={formatRupees(sum)} />
         <TableScroll>

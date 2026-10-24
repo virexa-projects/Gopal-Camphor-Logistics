@@ -20,7 +20,7 @@ export interface MockCoupon {
 export const MOCK_COUPONS: MockCoupon[] = [
   {
     code: "GOPAL10",
-    title: "10% off for retail orders above ₹2,000",
+    title: "10% off for store orders above ₹2,000",
     minOrder: 2000,
     maxOrder: 10000,
     type: "percent",

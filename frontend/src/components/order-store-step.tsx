@@ -13,7 +13,7 @@ interface OrderStoreStepProps {
   storeName: string;
   storeId: string;
   agency: string;
-  storeType?: ("retail" | "store") | undefined;
+  storeType?: ("agency" | "store") | undefined;
 
   // Options
   states: string[];

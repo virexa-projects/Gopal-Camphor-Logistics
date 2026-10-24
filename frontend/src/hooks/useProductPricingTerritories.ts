@@ -67,20 +67,20 @@ export function useProductPricingTerritories(options: UseProductPricingTerritori
     return [];
   }, [options.overrideDistricts, storeDistricts]);
 
-  // Resolved dynamic agencies from Store DB (Retail / Store outlets) + Price DB (Rule 7 & Rule 10)
+  // Resolved dynamic agencies from Store DB (Agency / Store outlets) + Price DB (Rule 7 & Rule 10)
   const priceAgencies = React.useMemo(() => {
     const fromPrices = (priceFilterOptionsQuery.data?.agencies || []).filter(
-      (a) => a && a !== ALL_AGENCIES && a !== "Local retail store"
+      (a) => a && a !== ALL_AGENCIES && a !== "Local store"
     );
     const combined = Array.from(new Set([...storeNames, ...fromPrices])).filter(
-      (a) => Boolean(a && a !== ALL_AGENCIES && a !== "Local retail store")
+      (a) => Boolean(a && a !== ALL_AGENCIES && a !== "Local store")
     );
     if (combined.length > 0) {
       return combined.sort();
     }
     if (options.overrideAgencies && options.overrideAgencies.length > 0) {
       return options.overrideAgencies.filter(
-        (a) => a && a !== ALL_AGENCIES && a !== "Local retail store"
+        (a) => a && a !== ALL_AGENCIES && a !== "Local store"
       );
     }
     return [];

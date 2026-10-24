@@ -65,7 +65,7 @@ export function AdminPricing() {
     }));
   }, [rawProducts]);
 
-  // Live State, District, and Store/Retail outlet names sourced directly from Master Location DB
+  // Live State, District, and Agency / Store outlet names sourced directly from Master Location DB
   const { states: storeStates, districts: storeDistricts, districtsByState, storeNames, quickAddLocation } = useStoreLocations();
 
   // Live Price Filter Options (Agencies) from Backend API
@@ -103,13 +103,13 @@ export function AdminPricing() {
     return priceDistricts;
   }, [priceStateFilter, districtsByState, priceDistricts]);
 
-  // Dynamic Agencies from Store DB (Retail / Store outlets) + Price DB
+  // Dynamic Agencies from Store DB (Agency / Store outlets) + Price DB
   const priceAgencies = React.useMemo(() => {
     const fromPrices = (priceFilterOptionsQuery.data?.agencies || []).filter(
-      (a) => a && a !== ALL_AGENCIES && a !== "Local retail store"
+      (a) => a && a !== ALL_AGENCIES && a !== "Local store"
     );
     const combined = Array.from(new Set([...storeNames, ...fromPrices])).filter(
-      (a) => Boolean(a && a !== ALL_AGENCIES && a !== "Local retail store")
+      (a) => Boolean(a && a !== ALL_AGENCIES && a !== "Local store")
     );
     return combined.sort();
   }, [storeNames, priceFilterOptionsQuery.data]);
@@ -202,7 +202,7 @@ export function AdminPricing() {
           </p>
         </div>
         <Button
-          className="gap-2"
+          className="h-9 px-4 text-xs font-semibold gap-2 rounded-lg shadow-xs cursor-pointer"
           onClick={() => {
             setPricesProductId(null);
             setPriceEditorOpen(true);

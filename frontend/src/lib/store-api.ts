@@ -1,4 +1,4 @@
-export type StoreType = "retail" | "store";
+export type StoreType = "agency" | "store";
 
 export interface StoreItem {
   id: string;

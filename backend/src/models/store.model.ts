@@ -3,7 +3,7 @@ import { Schema, model, Document } from "mongoose";
 export const STORE_STATUSES = ["active", "inactive"] as const;
 export type StoreStatus = (typeof STORE_STATUSES)[number];
 
-export const STORE_TYPES = ["retail", "store"] as const;
+export const STORE_TYPES = ["agency", "store"] as const;
 export type StoreType = (typeof STORE_TYPES)[number];
 
 export interface IStore extends Document {
@@ -75,7 +75,7 @@ const storeSchema = new Schema<IStore>(
         values: STORE_TYPES,
         message: "{VALUE} is not a valid store type",
       },
-      default: "retail",
+      default: "store",
       index: true,
     },
     status: {

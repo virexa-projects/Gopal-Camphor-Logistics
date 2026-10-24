@@ -74,9 +74,9 @@ export function useOrderStoreSelection({
     return stores.find((store) => store.id === storeId) || storeOutlets.find((store) => store.id === storeId);
   }, [storeId, stores, storeOutlets]);
 
-  // Agency options including "Retail", "Store", "All agencies" and custom price agencies
+  // Agency options including "Agency", "Store", "All agencies" and custom price agencies
   const agencies = useMemo(() => {
-    const list = new Set<string>(["Retail", "Store", "All agencies"]);
+    const list = new Set<string>(["Agency", "Store", "All agencies"]);
     for (const p of prices) if (p.agency) list.add(p.agency);
     return Array.from(list);
   }, [prices]);
@@ -90,7 +90,7 @@ export function useOrderStoreSelection({
       return;
     }
     const typeLower = selectedStore.type.toLowerCase();
-    setAgency(typeLower === "store" ? "Store" : "Retail");
+    setAgency(typeLower === "store" ? "Store" : "Agency");
   }, [selectedStore?.id, selectedStore?.type]);
 
   // Hydrate store from URL search query (?storeId=...) on page reload (zero localStorage, Rule 7)
@@ -110,7 +110,7 @@ export function useOrderStoreSelection({
         if (matched.city) setCity(matched.city);
         if (matched.name) setStoreName(matched.name);
         setStoreId(matched.id);
-        if (matched.type) setAgency(matched.type.toLowerCase() === "store" ? "Store" : "Retail");
+        if (matched.type) setAgency(matched.type.toLowerCase() === "store" ? "Store" : "Agency");
       }
       isHydratingRef.current = false;
     }
@@ -146,7 +146,7 @@ export function useOrderStoreSelection({
           if (targetOutlet) {
             setStoreId(targetOutlet.id);
             if (targetOutlet.type) {
-              setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Retail");
+              setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Agency");
             }
             onSyncStoreId(targetOutlet.id);
             return;
@@ -186,7 +186,7 @@ export function useOrderStoreSelection({
         if (targetOutlet) {
           setStoreId(targetOutlet.id);
           if (targetOutlet.type) {
-            setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Retail");
+            setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Agency");
           }
           onSyncStoreId(targetOutlet.id);
           return;
@@ -220,7 +220,7 @@ export function useOrderStoreSelection({
       if (targetOutlet) {
         setStoreId(targetOutlet.id);
         if (targetOutlet.type) {
-          setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Retail");
+          setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Agency");
         }
         onSyncStoreId(targetOutlet.id);
         return;
@@ -258,7 +258,7 @@ export function useOrderStoreSelection({
     if (targetOutlet) {
       setStoreId(targetOutlet.id);
       if (targetOutlet.type) {
-        setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Retail");
+        setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Agency");
       }
       if (!state && targetOutlet.state) setState(targetOutlet.state);
       if (!district && targetOutlet.district) setDistrict(targetOutlet.district);
@@ -281,7 +281,7 @@ export function useOrderStoreSelection({
       if (matched.city) setCity(matched.city);
       if (matched.name) setStoreName(matched.name);
       if (matched.type) {
-        setAgency(matched.type.toLowerCase() === "store" ? "Store" : "Retail");
+        setAgency(matched.type.toLowerCase() === "store" ? "Store" : "Agency");
       }
     }
     onSyncStoreId(nextId || undefined);

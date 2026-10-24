@@ -68,14 +68,7 @@ export async function getStores(req: Request, res: Response) {
     }
 
     if (type && type !== "All" && type.toLowerCase() !== "all" && type.toLowerCase() !== "all types") {
-      const lower = type.toLowerCase();
-      if (lower === "retail") {
-        andClauses.push({
-          $or: [{ type: "retail" }, { type: { $exists: false } }, { type: null }],
-        });
-      } else {
-        andClauses.push({ type: lower });
-      }
+      andClauses.push({ type: type.toLowerCase() });
     }
 
     if (search) {
@@ -118,7 +111,7 @@ export async function getStores(req: Request, res: Response) {
       district: s.district || "",
       address: s.address || "",
       contactPhone: s.contactPhone || "",
-      type: s.type || "retail",
+      type: s.type || "store",
       status: s.status || "active",
       createdAt: s.createdAt,
       updatedAt: s.updatedAt,
@@ -212,7 +205,7 @@ export async function getStoreById(req: Request, res: Response) {
         district: store.district || "",
         address: store.address || "",
         contactPhone: store.contactPhone || "",
-        type: store.type || "retail",
+        type: store.type || "store",
         status: store.status,
         createdAt: store.createdAt,
         updatedAt: store.updatedAt,
@@ -247,7 +240,7 @@ export async function createStore(req: Request, res: Response) {
         district: body.district?.trim() || "",
         address: body.address?.trim() || "",
         contactPhone: body.contactPhone?.trim() || "",
-        type: body.type || "retail",
+        type: body.type || "store",
         status: body.status || "active",
       });
     } catch (err: any) {
@@ -262,7 +255,7 @@ export async function createStore(req: Request, res: Response) {
           district: body.district?.trim() || "",
           address: body.address?.trim() || "",
           contactPhone: body.contactPhone?.trim() || "",
-          type: body.type || "retail",
+          type: body.type || "store",
           status: body.status || "active",
         });
       } else {
@@ -331,7 +324,7 @@ export async function updateStore(req: Request, res: Response) {
         district: body.district?.trim() || "",
         address: body.address?.trim() || "",
         contactPhone: body.contactPhone?.trim() || "",
-        type: body.type || "retail",
+        type: body.type || "store",
         status: body.status || "active",
       });
 

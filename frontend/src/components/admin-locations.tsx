@@ -163,7 +163,10 @@ export function AdminLocations() {
             Authoritative States, Districts, and Cities database. All dropdowns in Stores, Product Pricing, and Orders use this master catalog.
           </p>
         </div>
-        <Button className="gap-2 cursor-pointer" onClick={openAddDialog}>
+        <Button
+          className="h-9 px-4 text-xs font-semibold gap-2 rounded-lg shadow-xs cursor-pointer"
+          onClick={openAddDialog}
+        >
           <Plus className="size-4" /> Add location
         </Button>
       </div>

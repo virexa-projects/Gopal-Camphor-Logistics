@@ -288,12 +288,15 @@ export function AdminProducts(props: AdminProductsProps = {}) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <Button variant="outline" size="sm" className="gap-2" onClick={downloadCatalog}>
+          <Button
+            variant="outline"
+            className="h-9 px-3.5 text-xs font-semibold gap-2 rounded-lg cursor-pointer"
+            onClick={downloadCatalog}
+          >
             <FileSpreadsheet className="size-4" /> Export CSV
           </Button>
           <Button
-            size="sm"
-            className="gap-2"
+            className="h-9 px-4 text-xs font-semibold gap-2 rounded-lg shadow-xs cursor-pointer"
             onClick={() => {
               setEditingProduct(null);
               setDrawerOpen(true);
