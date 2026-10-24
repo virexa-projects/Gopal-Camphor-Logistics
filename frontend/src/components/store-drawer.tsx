@@ -16,6 +16,8 @@ import { validateWithZod } from "@/lib/zod-formik";
 import { Store as StoreIcon, Save, Plus, Loader2 } from "lucide-react";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import type { StoreItem, CreateStorePayload, UpdateStorePayload } from "@/lib/store-api";
+import { useQuickAddLocationMutation } from "@/hooks/useLocations";
+import { useStoreLocations } from "@/hooks/useStoreLocations";
 
 const storeClientSchema = z.object({
   name: z
@@ -80,6 +82,8 @@ export function StoreDrawer({
   sampleDistricts = [],
 }: StoreDrawerProps) {
   const isEditing = !!store;
+  const quickAddLocationMutation = useQuickAddLocationMutation();
+  const { districtsByState, citiesByDistrict, citiesByState } = useStoreLocations();
 
   const [extraStates, setExtraStates] = React.useState<string[]>([]);
   const [extraCities, setExtraCities] = React.useState<string[]>([]);
@@ -89,16 +93,6 @@ export function StoreDrawer({
     const list = [...sampleStates, ...extraStates];
     return Array.from(new Set(list)).filter(Boolean).sort();
   }, [sampleStates, extraStates]);
-
-  const citiesList = React.useMemo(() => {
-    const list = [...(sampleCities || []), ...extraCities];
-    return Array.from(new Set(list)).filter(Boolean).sort();
-  }, [sampleCities, extraCities]);
-
-  const districtsList = React.useMemo(() => {
-    const list = [...(sampleDistricts || []), ...extraDistricts];
-    return Array.from(new Set(list)).filter(Boolean).sort();
-  }, [sampleDistricts, extraDistricts]);
 
   const formik = useFormik<StoreFormValues>({
     enableReinitialize: true,
@@ -116,6 +110,13 @@ export function StoreDrawer({
     validate: validateWithZod(storeClientSchema),
     onSubmit: async (values) => {
       try {
+        // Auto-save location hierarchy to Master Location DB
+        void quickAddLocationMutation.mutateAsync({
+          state: values.state.trim(),
+          district: values.district?.trim() || null,
+          city: values.city.trim(),
+        });
+
         if (isEditing && store) {
           await onSaveUpdate(store.id, {
             name: values.name.trim(),
@@ -140,14 +141,38 @@ export function StoreDrawer({
             type: values.type,
             status: values.status,
           });
-          formik.resetForm();
         }
         onClose();
-      } catch {
-        // Errors handled by TanStack mutation toast
+      } catch (error) {
+        console.error("Store submit error:", error);
       }
     },
   });
+
+  const currentState = formik.values.state?.trim();
+  const currentDistrict = formik.values.district?.trim();
+
+  const districtsList = React.useMemo(() => {
+    let list: string[] = [];
+    if (currentState && districtsByState[currentState]) {
+      list = [...districtsByState[currentState], ...extraDistricts];
+    } else {
+      list = [...(sampleDistricts || []), ...extraDistricts];
+    }
+    return Array.from(new Set(list)).filter(Boolean).sort();
+  }, [currentState, districtsByState, sampleDistricts, extraDistricts]);
+
+  const citiesList = React.useMemo(() => {
+    let list: string[] = [];
+    if (currentDistrict && citiesByDistrict[currentDistrict]) {
+      list = [...citiesByDistrict[currentDistrict], ...extraCities];
+    } else if (currentState && citiesByState[currentState]) {
+      list = [...citiesByState[currentState], ...extraCities];
+    } else {
+      list = [...(sampleCities || []), ...extraCities];
+    }
+    return Array.from(new Set(list)).filter(Boolean).sort();
+  }, [currentState, currentDistrict, citiesByDistrict, citiesByState, sampleCities, extraCities]);
 
   // Automatically reset form fields when drawer is closed so Add Outlet starts clean
   React.useEffect(() => {
@@ -208,13 +233,22 @@ export function StoreDrawer({
                 id="store-state"
                 name="state"
                 value={formik.values.state}
-                onChange={(val) => formik.setFieldValue("state", val)}
+                onChange={(val) => {
+                  formik.setFieldValue("state", val);
+                  const validDistricts = val && districtsByState[val] ? districtsByState[val] : [];
+                  if (formik.values.district && !validDistricts.includes(formik.values.district)) {
+                    formik.setFieldValue("district", "");
+                  }
+                }}
                 onBlur={() => formik.setFieldTouched("state", true)}
                 options={statesList}
                 placeholder="Select state..."
                 searchPlaceholder="Search or type new state..."
                 creatable={true}
-                onCreateOption={(newVal) => setExtraStates((prev) => [...prev, newVal])}
+                onCreateOption={(newVal) => {
+                  setExtraStates((prev) => [...prev, newVal]);
+                  void quickAddLocationMutation.mutateAsync({ state: newVal });
+                }}
                 error={formik.touched.state && formik.errors.state ? formik.errors.state : undefined}
               />
             </div>
@@ -234,7 +268,13 @@ export function StoreDrawer({
                 placeholder="Select district (optional)..."
                 searchPlaceholder="Search or type new district..."
                 creatable={true}
-                onCreateOption={(newVal) => setExtraDistricts((prev) => [...prev, newVal])}
+                onCreateOption={(newVal) => {
+                  setExtraDistricts((prev) => [...prev, newVal]);
+                  void quickAddLocationMutation.mutateAsync({
+                    state: formik.values.state || "Tamil Nadu",
+                    district: newVal,
+                  });
+                }}
               />
             </div>
           </div>
@@ -256,7 +296,14 @@ export function StoreDrawer({
                 placeholder="Select city..."
                 searchPlaceholder="Search or type new city..."
                 creatable={true}
-                onCreateOption={(newVal) => setExtraCities((prev) => [...prev, newVal])}
+                onCreateOption={(newVal) => {
+                  setExtraCities((prev) => [...prev, newVal]);
+                  void quickAddLocationMutation.mutateAsync({
+                    state: formik.values.state || "Tamil Nadu",
+                    district: formik.values.district || null,
+                    city: newVal,
+                  });
+                }}
                 error={formik.touched.city && formik.errors.city ? formik.errors.city : undefined}
               />
             </div>

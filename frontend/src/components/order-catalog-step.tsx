@@ -230,9 +230,15 @@ export function OrderCatalogStep({
       ) : (
         <div className="my-8 rounded-xl border border-dashed border-border py-10 text-center bg-card/30">
           <ShoppingBasket className="mx-auto size-8 text-muted-foreground" />
-          <p className="mt-3 text-sm font-semibold">No matching products found</p>
+          <p className="mt-3 text-sm font-semibold">
+            {search || category !== "All items"
+              ? "No matching products found"
+              : "No priced products available for this outlet"}
+          </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            Try clearing your search or choosing another category
+            {search || category !== "All items"
+              ? "Try clearing your search or choosing another category"
+              : "Prices have not been configured for this outlet or region yet."}
           </p>
         </div>
       )}

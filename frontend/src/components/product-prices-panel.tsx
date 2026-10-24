@@ -7,22 +7,25 @@ import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { ALL_AGENCIES, ALL_DISTRICTS } from "@/lib/workspace-data";
 import type { Product, RegionalPrice } from "@/lib/workspace-data";
 import { diffPriceRows, rowsFromPrices, validatePriceRows, type PriceRow } from "@/lib/price-rows";
+import { useQuickAddLocationMutation } from "@/hooks/useLocations";
 
 const GST_RATES = [0, 5, 12, 18, 28];
 const newKey = () => `new-${Math.random().toString(36).slice(2)}`;
 
 /** One side panel holding every price for a product; add, copy, remove rows, then save all at once. */
-export function ProductPricesPanel({ open, productId, products, prices, states, districts, agencies, onClose, onSave }: {
+export function ProductPricesPanel({ open, productId, products, prices, states, districts, districtsByState = {}, agencies, onClose, onSave }: {
   open: boolean;
   productId: string | null; // null = ask which product first
   products: Product[];
   prices: RegionalPrice[];
   states: string[];
   districts: string[];
+  districtsByState?: Record<string, string[]>;
   agencies: string[];
   onClose: () => void;
   onSave: (changes: ReturnType<typeof diffPriceRows>, productName: string, productId?: string) => void;
 }) {
+  const quickAddLocationMutation = useQuickAddLocationMutation();
   const [selectedId, setSelectedId] = useState("");
   const [rows, setRows] = useState<PriceRow[]>([]);
   const product = products.find((item) => item.id === selectedId);
@@ -105,12 +108,25 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                   {rows.map((row, index) => {
                     const dup = check.duplicates.has(row.key);
                     const bad = check.incomplete.has(row.key);
+                    const rowState = row.state?.trim();
+                    const rowDistricts = rowState && districtsByState[rowState] ? districtsByState[rowState] : districts;
+
                     return (
                       <div key={row.key} className={`grid grid-cols-2 gap-2 rounded-md border p-2 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,1.2fr)_90px_76px_68px] md:items-center md:border-transparent md:p-1 ${dup ? "border-destructive/40 md:border-destructive/40" : bad ? "border-warning/40 md:border-warning/40" : "border-border"}`}>
                         <DropdownSelect
                           id={`row-${index}-state`}
                           value={row.state}
-                          onChange={(v) => update(row.key, { state: v })}
+                          onChange={(v) => {
+                            const newValid = v && districtsByState[v] ? districtsByState[v] : [];
+                            const shouldReset = row.district && row.district !== ALL_DISTRICTS && !newValid.includes(row.district);
+                            update(row.key, {
+                              state: v,
+                              district: shouldReset ? ALL_DISTRICTS : row.district,
+                            });
+                          }}
+                          onCreateOption={(newVal) => {
+                            void quickAddLocationMutation.mutateAsync({ state: newVal });
+                          }}
                           options={states}
                           placeholder="Select state..."
                           searchPlaceholder="Search or type state..."
@@ -122,7 +138,15 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                           id={`row-${index}-district`}
                           value={row.district || ""}
                           onChange={(v) => update(row.key, { district: v })}
-                          options={[ALL_DISTRICTS, ...districts]}
+                          onCreateOption={(newVal) => {
+                            if (newVal !== ALL_DISTRICTS) {
+                              void quickAddLocationMutation.mutateAsync({
+                                state: row.state || "Tamil Nadu",
+                                district: newVal,
+                              });
+                            }
+                          }}
+                          options={[ALL_DISTRICTS, ...rowDistricts]}
                           placeholder="Select district..."
                           searchPlaceholder="Search or type district..."
                           creatable={true}

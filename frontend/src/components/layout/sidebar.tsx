@@ -10,6 +10,7 @@ import {
   ClipboardList,
   Wallet,
   UserCircle,
+  MapPin,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -21,6 +22,7 @@ export type AdminSection =
   | "Pricing"
   | "Offers"
   | "Stores"
+  | "Locations"
   | "Team"
   | "Expenses"
   | "Orders"
@@ -50,6 +52,7 @@ export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
     label: "Field team",
     items: [
       { label: "Stores", href: "/admin/stores", icon: Store },
+      { label: "Locations", href: "/admin/locations", icon: MapPin },
       { label: "Team", href: "/admin/team", icon: UsersRound },
       { label: "Orders", href: "/admin/orders", icon: ClipboardList },
       { label: "Expenses", href: "/admin/expenses", icon: Wallet },

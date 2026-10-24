@@ -89,6 +89,19 @@ export function useRealtimeOrders() {
                   }
                 );
               }
+            } else if (message.type === "PRODUCTS_UPDATED") {
+              queryClient.invalidateQueries({ queryKey: ["products"], refetchType: "all" });
+              queryClient.invalidateQueries({ queryKey: ["product-categories"], refetchType: "all" });
+            } else if (message.type === "PRICES_UPDATED") {
+              queryClient.invalidateQueries({ queryKey: ["prices"], refetchType: "all" });
+              queryClient.invalidateQueries({ queryKey: ["price-filter-options"], refetchType: "all" });
+            } else if (message.type === "STORES_UPDATED") {
+              queryClient.invalidateQueries({ queryKey: ["stores"], refetchType: "all" });
+              queryClient.invalidateQueries({ queryKey: ["store-filter-options"], refetchType: "all" });
+            } else if (message.type === "OFFERS_UPDATED") {
+              queryClient.invalidateQueries({ queryKey: ["coupons"], refetchType: "all" });
+            } else if (message.type === "LOCATIONS_UPDATED") {
+              queryClient.invalidateQueries({ queryKey: ["locations"], refetchType: "all" });
             }
           } catch (e) {
             console.warn("[WebSocket] Error parsing stream message:", e);

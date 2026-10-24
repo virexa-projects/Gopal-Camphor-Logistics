@@ -19,7 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ChevronDown, History, LogOut, User, Wallet } from "lucide-react";
+import { ChevronDown, History, LogOut, RefreshCw, User, Wallet } from "lucide-react";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useCompanyInfo } from "@/hooks/useAuth";
 
@@ -193,13 +193,15 @@ export function FieldProfileDropdown() {
 
 interface FieldHeaderProps {
   currentSection?: string;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
 }
 
 /**
  * Reusable top navigation header for Field Sales screens (Rule 3 & Rule 6).
  * Renders brand/breadcrumbs on the left and clickable staff profile with logout dropdown on the right.
  */
-export function FieldHeader({ currentSection = "New order" }: FieldHeaderProps) {
+export function FieldHeader({ currentSection = "New order", onRefresh, isRefreshing }: FieldHeaderProps) {
   const { companyName, companyLogo } = useCompanyInfo();
 
   return (
@@ -236,8 +238,20 @@ export function FieldHeader({ currentSection = "New order" }: FieldHeaderProps) 
         <span className="font-semibold text-foreground">{currentSection}</span>
       </div>
 
-      {/* Right Side: Profile Name with Dropdown Menu */}
+      {/* Right Side: Profile Name with Dropdown Menu + Sync Button */}
       <div className="flex items-center gap-2">
+        {onRefresh && (
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            title={isRefreshing ? "Refreshing catalog & pricing..." : "Refresh catalog & pricing"}
+            aria-label="Refresh catalog data"
+            className="flex size-8 items-center justify-center rounded-full border border-border/80 bg-background/80 text-muted-foreground shadow-2xs backdrop-blur-xs transition-colors hover:border-primary/40 hover:bg-secondary/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin text-primary" : ""}`} />
+          </button>
+        )}
         <FieldProfileDropdown />
       </div>
     </header>

@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { Coupon, ICoupon } from "../models/coupon.model.js";
+import { broadcastCatalogUpdate } from "../websocket.js";
 import {
   CreateCouponInput,
   UpdateCouponInput,
@@ -188,6 +189,10 @@ export async function createCoupon(req: Request, res: Response): Promise<void> {
         createdAt: created.createdAt,
       },
     });
+
+    try {
+      broadcastCatalogUpdate("OFFERS_UPDATED");
+    } catch {}
   } catch (error: any) {
     console.error("[Coupon Controller] createCoupon error:", error);
     if (error.code === 11000) {
@@ -258,6 +263,10 @@ export async function updateCoupon(req: Request, res: Response): Promise<void> {
         updatedAt: updated.updatedAt,
       },
     });
+
+    try {
+      broadcastCatalogUpdate("OFFERS_UPDATED");
+    } catch {}
   } catch (error) {
     console.error("[Coupon Controller] updateCoupon error:", error);
     res.status(500).json({ success: false, message: "Failed to update coupon" });
@@ -287,6 +296,10 @@ export async function deleteCoupon(req: Request, res: Response): Promise<void> {
       success: true,
       message: `Coupon '${deleted.code}' deleted successfully`,
     });
+
+    try {
+      broadcastCatalogUpdate("OFFERS_UPDATED");
+    } catch {}
   } catch (error) {
     console.error("[Coupon Controller] deleteCoupon error:", error);
     res.status(500).json({ success: false, message: "Failed to delete coupon" });
