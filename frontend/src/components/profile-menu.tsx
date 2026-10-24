@@ -5,6 +5,7 @@ import { ChevronRight, ClipboardList, History, LogOut, UserRound, Wallet, X } fr
 import { Button } from "@/components/ui/button";
 import { useWorkspaceData } from "@/lib/workspace-data";
 import { useSignOut } from "@/components/field-session";
+import { useCompanyInfo } from "@/hooks/useAuth";
 
 export function staffInitials(name: string) {
   return name.split(" ").filter(Boolean).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
@@ -12,10 +13,24 @@ export function staffInitials(name: string) {
 
 /** Company mark shown at the top-left of every field screen. */
 export function BrandMark() {
+  const { companyName, companyLogo, companyTagline } = useCompanyInfo();
   return (
-    <Link to="/" aria-label="Gopal Karpooram home" className="flex min-w-0 items-center gap-2.5">
-      <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary font-display text-xs font-bold text-primary-foreground">GK</span>
-      <span className="min-w-0"><span className="block truncate font-display text-sm font-semibold">Gopal Karpooram</span><span className="block truncate text-[10px] text-muted-foreground">Field sales</span></span>
+    <Link to="/" aria-label={`${companyName} home`} className="flex min-w-0 items-center gap-2.5">
+      {companyLogo ? (
+        <img
+          src={companyLogo}
+          alt={companyName}
+          className="size-9 shrink-0 rounded-md object-cover border border-border shadow-xs"
+        />
+      ) : (
+        <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary font-display text-xs font-bold text-primary-foreground">
+          {companyName.slice(0, 2).toUpperCase()}
+        </span>
+      )}
+      <span className="min-w-0">
+        <span className="block truncate font-display text-sm font-semibold">{companyName}</span>
+        <span className="block truncate text-[10px] text-muted-foreground">{companyTagline}</span>
+      </span>
     </Link>
   );
 }

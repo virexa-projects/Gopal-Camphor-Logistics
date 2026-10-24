@@ -8,13 +8,16 @@ dotenv.config({ path: path.resolve(process.cwd(), ".env") });
 dotenv.config({ path: path.resolve(process.cwd(), "backend/.env") });
 
 import { User } from "../models/user.model.js";
-import { Store } from "../models/store.model.js";
 import { Product } from "../models/product.model.js";
+import { Store } from "../models/store.model.js";
 import { Price } from "../models/price.model.js";
+import { Coupon } from "../models/coupon.model.js";
 
 import { MOCK_USERS } from "./mock-users.js";
-import { MOCK_STORES } from "./mock-stores.js";
 import { MOCK_PRODUCTS } from "./mock-products.js";
+import { MOCK_STORES } from "./mock-stores.js";
+import { MOCK_COUPONS } from "./mock-coupons.js";
+import { seedLocationsFromCsv } from "./seed-locations.js";
 
 const MONGO_URI =
   process.env.MONGO_URI ||
@@ -23,12 +26,12 @@ const MONGO_URI =
 const DEFAULT_PASSWORD = "Password@123";
 
 /**
- * Main Database Seeder for Gopal Camphor Logistics (Rule 1, Rule 8, Rule 9, Rule 10)
- * Safely upserts Users, Stores, Products, and Regional Pricing into MongoDB.
+ * Main Database Seeder for `npm run dev:seed` (Rule 1, Rule 8, Rule 9, Rule 10).
+ * Safely seeds: Users, Profile, Products, Pricing, Offers, Stores, and Master Locations.
  */
-export async function seedDatabase() {
+export async function seedDevDatabase() {
   console.log("=================================================");
-  console.log("🌱 Gopal Camphor Logistics — Database Seeder");
+  console.log("🌱 Gopal Camphor Logistics — Dev Database Seeder");
   console.log("=================================================");
   console.log(`Connecting to MongoDB at: ${MONGO_URI}`);
 
@@ -37,8 +40,8 @@ export async function seedDatabase() {
 
   const hashedPassword = await bcrypt.hash(DEFAULT_PASSWORD, 10);
 
-  // 1. Seed Users
-  console.log("▶ Seeding Users (Roles: admin, marketing, shop, agency, account)...");
+  // 1. Seed Users & Profile
+  console.log("▶ 1/6 Seeding Users & Company Profiles (Admin, Marketing, Shop, Agency, Account)...");
   let usersSeeded = 0;
   for (const u of MOCK_USERS) {
     await User.findOneAndUpdate(
@@ -49,6 +52,10 @@ export async function seedDatabase() {
           name: u.name,
           phone: u.phone,
           role: u.role,
+          companyName: u.companyName,
+          email: u.email,
+          gstin: u.gstin,
+          tagline: u.tagline,
           address: u.address,
           status: u.status,
           password: hashedPassword,
@@ -58,38 +65,11 @@ export async function seedDatabase() {
     );
     usersSeeded++;
   }
-  console.log(`   ✔ ${usersSeeded} users successfully seeded/updated.`);
+  console.log(`   ✔ ${usersSeeded} users & profiles successfully seeded.`);
   console.log(`   🔑 Default login password: ${DEFAULT_PASSWORD}\n`);
 
-  // 2. Seed Stores
-  console.log("▶ Seeding Stores (Retail & Store Outlets)...");
-  let storesSeeded = 0;
-  for (const s of MOCK_STORES) {
-    await Store.findOneAndUpdate(
-      { code: s.code },
-      {
-        $set: {
-          name: s.name,
-          code: s.code,
-          city: s.city,
-          state: s.state,
-          area: s.area,
-          district: s.district,
-          address: s.address,
-          contactPhone: s.contactPhone,
-          type: s.type,
-          status: s.status,
-        },
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-    storesSeeded++;
-  }
-  console.log(`   ✔ ${storesSeeded} stores successfully seeded/updated.`);
-  console.log(`   🏬 Outlets distributed across Coimbatore, Chennai, Madurai, Tiruppur, Salem, Bengaluru, Kochi, Tirupati.\n`);
-
-  // 3. Seed Products
-  console.log("▶ Seeding Products (Camphor, Incense, Pooja Essentials)...");
+  // 2. Seed Products
+  console.log("▶ 2/6 Seeding Products (Camphor, Incense, Pooja Essentials, Dhoop, Oils)...");
   const createdProducts: Array<{ id: string; name: string; category: string; basePrice: number }> = [];
   for (const p of MOCK_PRODUCTS) {
     const doc = await Product.findOneAndUpdate(
@@ -115,14 +95,38 @@ export async function seedDatabase() {
       basePrice: p.basePrice,
     });
   }
-  console.log(`   ✔ ${createdProducts.length} products successfully seeded/updated.\n`);
+  console.log(`   ✔ ${createdProducts.length} products successfully seeded.\n`);
 
-  // 4. Seed Regional Pricing dynamically from seeded Stores and Products
-  console.log("▶ Seeding Regional Pricing Rules dynamically from Stores & Products...");
+  // 3. Seed Stores & Outlets
+  console.log("▶ 3/6 Seeding Stores (Retail & Outlet Centers across South India)...");
+  let storesSeeded = 0;
+  for (const s of MOCK_STORES) {
+    await Store.findOneAndUpdate(
+      { code: s.code },
+      {
+        $set: {
+          name: s.name,
+          code: s.code,
+          city: s.city,
+          state: s.state,
+          area: s.area,
+          district: s.district,
+          address: s.address,
+          contactPhone: s.contactPhone,
+          type: s.type,
+          status: s.status,
+        },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    storesSeeded++;
+  }
+  console.log(`   ✔ ${storesSeeded} stores & outlets successfully seeded.\n`);
+
+  // 4. Seed Regional Pricing
+  console.log("▶ 4/6 Seeding Regional Pricing Rules dynamically...");
   await Price.deleteMany({});
   let pricesSeeded = 0;
-
-  // Realistic diverse GST rates: 0%, 5%, 12%, 18%, 28%
   const GST_RATES_LIST = [0, 5, 12, 18, 28];
   const getProductBaseGst = (category: string, name: string): number => {
     if (name.toLowerCase().includes("cotton wicks")) return 0;
@@ -132,14 +136,12 @@ export async function seedDatabase() {
     if (category === "Camphor") return 18;
     return 12;
   };
-
   const uniqueStates = Array.from(new Set(MOCK_STORES.map((s) => s.state)));
 
   for (let pIdx = 0; pIdx < createdProducts.length; pIdx++) {
     const prod = createdProducts[pIdx]!;
     const baseGst = getProductBaseGst(prod.category, prod.name);
 
-    // 1. State-level base prices ("All districts", "All agencies")
     for (let sIdx = 0; sIdx < uniqueStates.length; sIdx++) {
       const state = uniqueStates[sIdx]!;
       const stateGst = GST_RATES_LIST[(pIdx + sIdx) % GST_RATES_LIST.length] ?? baseGst;
@@ -155,11 +157,10 @@ export async function seedDatabase() {
       pricesSeeded++;
     }
 
-    // 2. Specific store outlet pricing derived dynamically from MOCK_STORES
     for (let sIdx = 0; sIdx < MOCK_STORES.length; sIdx++) {
       const store = MOCK_STORES[sIdx]!;
       const storeGst = GST_RATES_LIST[(pIdx + sIdx * 2 + 1) % GST_RATES_LIST.length] ?? baseGst;
-      const discountFactor = 0.90 + ((sIdx % 4) * 0.03);
+      const discountFactor = 0.9 + (sIdx % 4) * 0.03;
       const amount = Math.round(prod.basePrice * discountFactor);
 
       await Price.create({
@@ -175,9 +176,47 @@ export async function seedDatabase() {
   }
   console.log(`   ✔ ${pricesSeeded} regional pricing rules dynamically seeded.\n`);
 
+  // 5. Seed Offers & Coupons
+  console.log("▶ 5/6 Seeding Offers & Coupons (GOPAL10, FESTIVE500, POOJA5, WELCOME100)...");
+  let offersSeeded = 0;
+  for (const c of MOCK_COUPONS) {
+    await Coupon.findOneAndUpdate(
+      { code: c.code },
+      {
+        $set: {
+          code: c.code,
+          title: c.title,
+          minOrder: c.minOrder,
+          maxOrder: c.maxOrder,
+          type: c.type,
+          value: c.value,
+          maxDiscount: c.maxDiscount,
+          validFrom: c.validFrom,
+          validTill: c.validTill,
+          agencies: c.agencies,
+          active: c.active,
+        },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    offersSeeded++;
+  }
+  console.log(`   ✔ ${offersSeeded} promotional offers successfully seeded.\n`);
+
+  // 6. Seed Master Locations
+  console.log("▶ 6/6 Seeding Master Locations from CSV & Modern Geography...");
+  const locStats = await seedLocationsFromCsv();
+
   // Summary
   console.log("=================================================");
-  console.log("🎉 DATABASE SEEDING COMPLETED SUCCESSFULLY!");
+  console.log("🎉 DEV DATABASE SEEDING COMPLETED SUCCESSFULLY!");
+  console.log("=================================================");
+  console.log(`   1. Users & Profile:  ${usersSeeded}`);
+  console.log(`   2. Products:         ${createdProducts.length}`);
+  console.log(`   3. Stores:           ${storesSeeded}`);
+  console.log(`   4. Pricing Rules:    ${pricesSeeded}`);
+  console.log(`   5. Offers & Coupons: ${offersSeeded}`);
+  console.log(`   6. Master Locations: ${locStats.uniqueLocations} (${locStats.uniqueStates} States & ${locStats.uniqueDistricts} Districts)`);
   console.log("=================================================");
   console.log("Sample Login Credentials:");
   console.log("  Admin:     Phone: 9876543210   Password: Password@123");
@@ -191,7 +230,7 @@ export async function seedDatabase() {
 }
 
 // Execute if run directly from CLI
-seedDatabase().catch((error) => {
-  console.error("❌ Seeding failed with error:", error);
+seedDevDatabase().catch((error) => {
+  console.error("❌ Dev seeding failed with error:", error);
   process.exit(1);
 });

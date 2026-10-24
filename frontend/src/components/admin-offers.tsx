@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Plus, TicketPercent, Loader2 } from "lucide-react";
+import { Plus, TicketPercent, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import {
   CELL,
@@ -7,11 +7,14 @@ import {
   ROW_INTERACTIVE,
   StatusBadge,
   TableEmpty,
+  TableFilter,
   TableHead,
   TablePager,
   TableScroll,
+  TableSearch,
   TableShell,
   TableSummary,
+  TableToolbar,
   PAGE_SIZE,
   usePaged,
 } from "@/components/admin-table";
@@ -30,13 +33,19 @@ const OFFER_COLS = "minmax(0,1.3fr) 1.2fr 1fr 0.8fr 0.7fr";
 
 /**
  * Reusable AdminOffers component for /admin/offers route.
- * Integrates TanStack Query, Zod validation, and MongoDB API for Coupon Code Management (Rule 7 & Rule 8).
+ * Integrates TanStack Query, Zod validation, search, and multi-criteria filters (Rules 1, 3, 4, 6, 7).
  */
 export function AdminOffers() {
   const { prices } = useWorkspaceData();
 
+  // Search & Filter State
+  const [search, setSearch] = React.useState("");
+  const [statusFilter, setStatusFilter] = React.useState<string>("all");
+  const [typeFilter, setTypeFilter] = React.useState<string>("all");
+  const [agencyFilter, setAgencyFilter] = React.useState<string>("All");
+
   // Query live offers from MongoDB API (Rule 7 & Rule 10)
-  const couponsQuery = useCouponsQuery({ limit: 200 });
+  const couponsQuery = useCouponsQuery({ limit: 500 });
   const createMutation = useCreateCouponMutation();
   const updateMutation = useUpdateCouponMutation();
   const deleteMutation = useDeleteCouponMutation();
@@ -70,12 +79,70 @@ export function AdminOffers() {
     return [];
   }, [couponsQuery.data?.data]);
 
-  const sortedCoupons = React.useMemo(
-    () => [...liveCoupons].sort((a, b) => a.minOrder - b.minOrder),
-    [liveCoupons],
+  // Combined agency list from both active pricing matrix and existing coupon definitions
+  const allAvailableAgencies = React.useMemo(() => {
+    const set = new Set<string>(couponAgencies);
+    liveCoupons.forEach((c) => {
+      c.agencies?.forEach((a) => {
+        if (a) set.add(a);
+      });
+    });
+    return Array.from(set).sort();
+  }, [couponAgencies, liveCoupons]);
+
+  // Client-side instant filtering across live coupons
+  const filteredCoupons = React.useMemo(() => {
+    let list = liveCoupons;
+
+    const trimmed = search.trim().toLowerCase();
+    if (trimmed) {
+      list = list.filter((c) => {
+        const matchCode = c.code.toLowerCase().includes(trimmed);
+        const matchTitle = c.title.toLowerCase().includes(trimmed);
+        const matchAgency = c.agencies?.some((a) => a.toLowerCase().includes(trimmed));
+        const matchValue = String(c.value).includes(trimmed);
+        return matchCode || matchTitle || matchAgency || matchValue;
+      });
+    }
+
+    if (statusFilter === "active") {
+      list = list.filter((c) => c.active);
+    } else if (statusFilter === "inactive") {
+      list = list.filter((c) => !c.active);
+    }
+
+    if (typeFilter === "percent") {
+      list = list.filter((c) => c.type === "percent");
+    } else if (typeFilter === "flat") {
+      list = list.filter((c) => c.type === "flat");
+    }
+
+    if (agencyFilter && agencyFilter !== "All") {
+      if (agencyFilter.toLowerCase() === "universal") {
+        list = list.filter((c) => !c.agencies || c.agencies.length === 0);
+      } else {
+        list = list.filter(
+          (c) => !c.agencies || c.agencies.length === 0 || c.agencies.includes(agencyFilter)
+        );
+      }
+    }
+
+    return [...list].sort((a, b) => a.minOrder - b.minOrder);
+  }, [liveCoupons, search, statusFilter, typeFilter, agencyFilter]);
+
+  const hasActiveFilters = Boolean(
+    search.trim() || statusFilter !== "all" || typeFilter !== "all" || agencyFilter !== "All"
   );
 
-  const offerPaging = usePaged(sortedCoupons);
+  const offerPaging = usePaged(filteredCoupons);
+
+  const handleClearFilters = () => {
+    setSearch("");
+    setStatusFilter("all");
+    setTypeFilter("all");
+    setAgencyFilter("All");
+    offerPaging.reset();
+  };
 
   const handleSaveCoupon = (draft: Omit<Coupon, "id"> & { id?: string }) => {
     if (draft.id) {
@@ -168,8 +235,85 @@ export function AdminOffers() {
       </div>
 
       <TableShell>
+        <TableToolbar>
+          <TableSearch
+            label="Search offers"
+            placeholder="Search code, title, agency, value..."
+            value={search}
+            onChange={(v) => {
+              setSearch(v);
+              offerPaging.reset();
+            }}
+          />
+
+          <TableFilter
+            label="Status"
+            value={statusFilter}
+            onChange={(v) => {
+              setStatusFilter(v);
+              offerPaging.reset();
+            }}
+          >
+            <option value="all">All status</option>
+            <option value="active">Active only</option>
+            <option value="inactive">Inactive only</option>
+          </TableFilter>
+
+          <TableFilter
+            label="Discount Type"
+            value={typeFilter}
+            onChange={(v) => {
+              setTypeFilter(v);
+              offerPaging.reset();
+            }}
+          >
+            <option value="all">All discount types</option>
+            <option value="percent">Percentage (%)</option>
+            <option value="flat">Flat amount (₹)</option>
+          </TableFilter>
+
+          <TableFilter
+            label="Agency"
+            value={agencyFilter}
+            onChange={(v) => {
+              setAgencyFilter(v);
+              offerPaging.reset();
+            }}
+          >
+            <option value="All">All agencies</option>
+            <option value="universal">Universal (All Agencies)</option>
+            {allAvailableAgencies.map((agency) => (
+              <option key={agency} value={agency}>
+                {agency}
+              </option>
+            ))}
+          </TableFilter>
+
+          {hasActiveFilters && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleClearFilters}
+              className="h-10 text-xs font-medium text-primary hover:bg-primary/10 hover:text-primary cursor-pointer"
+            >
+              Clear filters
+            </Button>
+          )}
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-10 shrink-0 text-muted-foreground sm:ml-auto cursor-pointer"
+            title="Refresh live offers"
+            onClick={() => couponsQuery.refetch()}
+          >
+            <RefreshCw className={`size-4 ${couponsQuery.isFetching ? "animate-spin" : ""}`} />
+          </Button>
+        </TableToolbar>
+
         <TableSummary
-          shown={liveCoupons.length}
+          shown={filteredCoupons.length}
           total={liveCoupons.length}
           noun={liveCoupons.length === 1 ? "offer" : "offers"}
         />
@@ -185,8 +329,22 @@ export function AdminOffers() {
             <div className="flex h-40 items-center justify-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" /> Loading live offers...
             </div>
-          ) : offerPaging.visible.length === 0 ? (
+          ) : liveCoupons.length === 0 ? (
             <TableEmpty icon={TicketPercent} title="No offers yet" hint="Add one, e.g. 5% off for orders from ₹60,000." />
+          ) : filteredCoupons.length === 0 ? (
+            <div className="flex flex-col items-center justify-center p-12 text-center text-sm text-muted-foreground">
+              <TicketPercent className="mb-3 size-9 text-muted-foreground/40" />
+              <p className="font-medium text-foreground">No matching offers found</p>
+              <p className="mt-1 text-xs text-muted-foreground">Try adjusting your search keywords or clearing applied filters.</p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleClearFilters}
+                className="mt-4 text-xs font-medium cursor-pointer"
+              >
+                Clear all filters
+              </Button>
+            </div>
           ) : (
             offerPaging.visible.map((coupon) => (
               <button
@@ -201,9 +359,17 @@ export function AdminOffers() {
               >
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-semibold text-primary">{coupon.code}</span>
-                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                    {coupon.title}
-                    {coupon.agencies.length ? ` · ${coupon.agencies.join(", ")}` : ""}
+                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <span className="truncate">{coupon.title}</span>
+                    {coupon.agencies && coupon.agencies.length > 0 ? (
+                      <span className="inline-flex items-center rounded bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-secondary-foreground">
+                        {coupon.agencies.join(", ")}
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                        Universal
+                      </span>
+                    )}
                   </span>
                 </span>
                 <span className={CELL}>{describeRange(coupon)}</span>
@@ -214,7 +380,13 @@ export function AdminOffers() {
             ))
           )}
         </TableScroll>
-        <TablePager page={offerPaging.page} pageCount={offerPaging.pageCount} onPage={offerPaging.setPage} total={sortedCoupons.length} pageSize={PAGE_SIZE} />
+        <TablePager
+          page={offerPaging.page}
+          pageCount={offerPaging.pageCount}
+          onPage={offerPaging.setPage}
+          total={filteredCoupons.length}
+          pageSize={PAGE_SIZE}
+        />
       </TableShell>
 
       <CouponEditor

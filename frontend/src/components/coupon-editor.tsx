@@ -7,10 +7,10 @@ import type { Coupon } from "@/lib/coupons";
 
 type Draft = Omit<Coupon, "id"> & { id?: string };
 
-export function CouponEditor({ coupon, coupons, agencies, open, onClose, onSave, onDelete }: {
+export function CouponEditor({ coupon, coupons, agencies = [], open, onClose, onSave, onDelete }: {
   coupon: Coupon | null;
   coupons: Coupon[];
-  agencies: string[];
+  agencies?: string[];
   open: boolean;
   onClose: () => void;
   onSave: (coupon: Draft) => void;
@@ -25,12 +25,24 @@ export function CouponEditor({ coupon, coupons, agencies, open, onClose, onSave,
   const [maxDiscount, setMaxDiscount] = useState("");
   const [validFrom, setValidFrom] = useState("");
   const [validTill, setValidTill] = useState("");
-  const [chosenAgencies, setChosenAgencies] = useState<string[]>([]);
   const [active, setActive] = useState(true);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setCode("");
+      setTitle("");
+      setMinOrder("");
+      setMaxOrder("");
+      setType("percent");
+      setValue("");
+      setMaxDiscount("");
+      setValidFrom("");
+      setValidTill("");
+      setActive(true);
+      setConfirmingDelete(false);
+      return;
+    }
     setCode(coupon?.code ?? "");
     setTitle(coupon?.title ?? "");
     setMinOrder(coupon ? String(coupon.minOrder) : "");
@@ -40,7 +52,6 @@ export function CouponEditor({ coupon, coupons, agencies, open, onClose, onSave,
     setMaxDiscount(coupon?.maxDiscount ? String(coupon.maxDiscount) : "");
     setValidFrom(coupon?.validFrom ?? "");
     setValidTill(coupon?.validTill ?? "");
-    setChosenAgencies(coupon?.agencies ?? []);
     setActive(coupon?.active ?? true);
     setConfirmingDelete(false);
   }, [open, coupon]);
@@ -93,7 +104,7 @@ export function CouponEditor({ coupon, coupons, agencies, open, onClose, onSave,
                 code: cleanCode, title: title.trim(), minOrder: min, maxOrder: max, type, value: amount,
                 maxDiscount: type === "percent" && maxDiscount.trim() ? Number(maxDiscount) : null,
                 validFrom: validFrom || undefined, validTill: validTill || undefined,
-                agencies: chosenAgencies, active,
+                agencies: [], active, // Empty array = Apply to all agencies in backend
               });
             }}>
               <p className="rounded-md bg-secondary px-3 py-2 text-[11px] leading-5 text-muted-foreground">
@@ -109,7 +120,7 @@ export function CouponEditor({ coupon, coupons, agencies, open, onClose, onSave,
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
                       title="Click to auto-generate random promo code"
                     >
-                      <Sparkles className="size-3" /> Auto-generate
+                    Auto-generate
                     </button>
                   </div>
                   <Input
@@ -161,18 +172,6 @@ export function CouponEditor({ coupon, coupons, agencies, open, onClose, onSave,
                 <label className={label}>Valid from (optional)<Input className="mt-1.5" type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /></label>
                 <label className={label}>Valid till (optional)<Input className="mt-1.5" type="date" value={validTill} onChange={(e) => setValidTill(e.target.value)} /></label>
               </div>
-
-              <fieldset className="rounded-md border border-border p-3">
-                <legend className="px-1 text-xs font-semibold text-foreground">Agencies</legend>
-                <label className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-sm">
-                  <input type="checkbox" checked={!chosenAgencies.length} onChange={() => setChosenAgencies([])} className="size-4 accent-[var(--primary)]" /> All agencies
-                </label>
-                {agencies.map((item) => (
-                  <label key={item} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2 py-2 text-sm">
-                    <input type="checkbox" checked={chosenAgencies.includes(item)} onChange={() => setChosenAgencies((cur) => cur.includes(item) ? cur.filter((a) => a !== item) : [...cur, item])} className="size-4 accent-[var(--primary)]" /> {item}
-                  </label>
-                ))}
-              </fieldset>
 
               <label className="flex cursor-pointer items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
                 <span><span className="block text-sm font-medium">Active</span><span className="block text-[11px] text-muted-foreground">Inactive offers are never shown.</span></span>

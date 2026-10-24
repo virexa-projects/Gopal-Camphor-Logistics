@@ -154,3 +154,31 @@ export function broadcastOrderStatusUpdated(order: any): void {
   console.log(`[WebSocket] Broadcasted ORDER_STATUS_UPDATED (${order.orderNumber || order._id} -> ${order.status}) to ${sentCount} client(s).`);
 }
 
+/**
+ * Broadcast real-time catalog, pricing, stores, offers, and location updates
+ * so all connected field sales/marketing role devices automatically synchronize (Rule 1 & Rule 7).
+ */
+export function broadcastCatalogUpdate(
+  type: "PRODUCTS_UPDATED" | "PRICES_UPDATED" | "STORES_UPDATED" | "OFFERS_UPDATED" | "LOCATIONS_UPDATED",
+  data?: any
+): void {
+  if (!wss) return;
+
+  const payload = JSON.stringify({
+    type,
+    timestamp: new Date().toISOString(),
+    data,
+  });
+
+  let sentCount = 0;
+  wss.clients.forEach((client) => {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(payload);
+      sentCount++;
+    }
+  });
+
+  console.log(`[WebSocket] Broadcasted ${type} to ${sentCount} client(s).`);
+}
+
+

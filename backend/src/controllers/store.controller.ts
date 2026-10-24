@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import mongoose from "mongoose";
 import { Store } from "../models/store.model.js";
+import { broadcastCatalogUpdate } from "../websocket.js";
 import type { CreateStoreInput, UpdateStoreInput } from "../schemas/store.schema.js";
 
 /**
@@ -40,7 +41,7 @@ async function generateNextStoreCode(): Promise<string> {
 export async function getStores(req: Request, res: Response) {
   try {
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
-    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 12));
+    const limit = Math.min(1000, Math.max(1, parseInt(req.query.limit as string) || 50));
     const search = ((req.query.search as string) || "").trim();
     const city = ((req.query.city as string) || "").trim();
     const state = ((req.query.state as string) || "").trim();
@@ -288,6 +289,10 @@ export async function createStore(req: Request, res: Response) {
         updatedAt: store.updatedAt,
       },
     });
+
+    try {
+      broadcastCatalogUpdate("STORES_UPDATED");
+    } catch {}
   } catch (error: any) {
     res.status(500).json({
       success: false,
@@ -381,6 +386,10 @@ export async function updateStore(req: Request, res: Response) {
         updatedAt: store.updatedAt,
       },
     });
+
+    try {
+      broadcastCatalogUpdate("STORES_UPDATED");
+    } catch {}
   } catch (error: any) {
     res.status(500).json({
       success: false,
@@ -418,6 +427,10 @@ export async function deleteStore(req: Request, res: Response) {
       success: true,
       message: `Store ${deleted.name} (${deleted.code || deleted.area}) deleted successfully`,
     });
+
+    try {
+      broadcastCatalogUpdate("STORES_UPDATED");
+    } catch {}
   } catch (error: any) {
     res.status(500).json({
       success: false,

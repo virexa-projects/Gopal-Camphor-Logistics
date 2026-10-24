@@ -21,6 +21,7 @@ export function useCouponsQuery(params: {
   page?: number;
   limit?: number;
   active?: "true" | "false" | "all";
+  type?: "percent" | "flat" | "all";
   agency?: string;
   search?: string;
 } = {}) {

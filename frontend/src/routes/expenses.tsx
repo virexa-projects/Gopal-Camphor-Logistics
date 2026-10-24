@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { FieldBottomNav } from "@/components/field-bottom-nav";
+import { FieldProfileDropdown } from "@/components/field-header";
 import { useRequireStaff } from "@/components/field-session";
 import { EXPENSE_TYPES, expenseTotal, filterExpenses, formatExpenseDate, groupExpensesByDay, type Expense, type ExpenseType } from "@/lib/expenses";
 import { todayIso } from "@/lib/coupons";
@@ -168,7 +169,7 @@ function ExpensesPage() {
         </header>
         <header className="sticky top-0 z-30 hidden h-[66px] items-center justify-between gap-4 border-b border-border bg-card/95 px-6 backdrop-blur lg:flex xl:px-8">
           <div className="flex min-w-0 items-center gap-2 text-xs"><span className="text-muted-foreground">Field sales</span><span className="text-muted-foreground">/</span><span className="font-semibold">Expenses</span></div>
-          <span className="truncate text-xs text-muted-foreground">Signed in as <span className="font-semibold text-foreground">{me.name}</span></span>
+          <FieldProfileDropdown />
         </header>
 
         <div className="mx-auto max-w-3xl px-4 pb-28 pt-5 lg:max-w-[1440px] lg:px-6 lg:pb-12 lg:pt-8 xl:px-8">

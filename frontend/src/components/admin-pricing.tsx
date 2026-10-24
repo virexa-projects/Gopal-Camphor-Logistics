@@ -65,8 +65,8 @@ export function AdminPricing() {
     }));
   }, [rawProducts]);
 
-  // Live State, District, and Store/Retail outlet names sourced directly from Store DB
-  const { states: storeStates, districts: storeDistricts, storeNames } = useStoreLocations();
+  // Live State, District, and Store/Retail outlet names sourced directly from Master Location DB
+  const { states: storeStates, districts: storeDistricts, districtsByState, storeNames, quickAddLocation } = useStoreLocations();
 
   // Live Price Filter Options (Agencies) from Backend API
   const priceFilterOptionsQuery = usePriceFilterOptionsQuery();
@@ -94,6 +94,14 @@ export function AdminPricing() {
       .filter((item) => item && item !== ALL_DISTRICTS)
       .sort();
   }, [storeDistricts]);
+
+  // Dynamic Districts filtered by selected State Filter
+  const filteredPriceDistricts = React.useMemo(() => {
+    if (priceStateFilter && priceStateFilter !== "All states" && districtsByState[priceStateFilter]) {
+      return districtsByState[priceStateFilter];
+    }
+    return priceDistricts;
+  }, [priceStateFilter, districtsByState, priceDistricts]);
 
   // Dynamic Agencies from Store DB (Retail / Store outlets) + Price DB
   const priceAgencies = React.useMemo(() => {
@@ -162,6 +170,17 @@ export function AdminPricing() {
         })),
       });
 
+      // Auto-sync any added or updated territories into Master Location DB
+      const territories = [...changes.added, ...changes.updated];
+      for (const t of territories) {
+        if (t.state && t.state.trim()) {
+          void quickAddLocation({
+            state: t.state.trim(),
+            district: t.district && t.district !== "All districts" ? t.district.trim() : null,
+          });
+        }
+      }
+
       const msg = `Prices saved successfully for ${productName}.`;
       toast.success(msg);
     } catch (err: any) {
@@ -209,6 +228,7 @@ export function AdminPricing() {
             value={priceStateFilter}
             onChange={(v) => {
               setPriceStateFilter(v);
+              setPriceDistrictFilter("All");
               setPricePage(0);
             }}
             options={["All states", ...priceStates]}
@@ -230,7 +250,7 @@ export function AdminPricing() {
             options={[
               { value: "All", label: "Any district" },
               { value: ALL_DISTRICTS, label: "All districts (state-wide)" },
-              ...priceDistricts.map((d) => ({ value: d, label: d })),
+              ...filteredPriceDistricts.map((d) => ({ value: d, label: d })),
             ]}
             placeholder="Any district"
             searchPlaceholder="Search district..."
@@ -366,6 +386,7 @@ export function AdminPricing() {
         prices={allPricesForPanel}
         states={priceStates}
         districts={priceDistricts}
+        districtsByState={districtsByState}
         agencies={priceAgencies}
         onClose={() => setPriceEditorOpen(false)}
         onSave={applyPriceChanges}

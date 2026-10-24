@@ -95,5 +95,7 @@ const couponSchema = new Schema<ICoupon>(
 // High performance compound indexes for 1M+ query scalability (Rule 10)
 couponSchema.index({ active: 1, minOrder: 1 });
 couponSchema.index({ code: 1, active: 1 });
+couponSchema.index({ agencies: 1, active: 1 });
+couponSchema.index({ type: 1, active: 1 });
 
 export const Coupon = mongoose.models.Coupon || mongoose.model<ICoupon>("Coupon", couponSchema);

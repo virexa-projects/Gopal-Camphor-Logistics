@@ -139,6 +139,10 @@ export function ProductDrawer({
             images: allImages,
             active: values.active,
           });
+          formik.resetForm();
+          if (fileInputRef.current) {
+            fileInputRef.current.value = "";
+          }
         }
         onClose();
       } catch {
@@ -146,6 +150,16 @@ export function ProductDrawer({
       }
     },
   });
+
+  // Automatically reset form fields when drawer is closed so Add Product always starts fresh
+  React.useEffect(() => {
+    if (!open) {
+      formik.resetForm();
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  }, [open]);
 
   // Handle batch file upload and automatic WebP conversion
   const handleFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -228,7 +242,7 @@ export function ProductDrawer({
           <div className="rounded-lg border border-border bg-card p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <Sparkles className="size-3.5 text-primary" /> Product Photos ({imageCount}/6)
+                Product Photos ({imageCount}/6)
               </label>
 
               {/* Status indicator */}

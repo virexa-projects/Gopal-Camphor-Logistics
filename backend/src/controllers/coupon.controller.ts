@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { Coupon, ICoupon } from "../models/coupon.model.js";
+import { broadcastCatalogUpdate } from "../websocket.js";
 import {
   CreateCouponInput,
   UpdateCouponInput,
@@ -25,7 +26,7 @@ export async function getCoupons(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const { page, limit, active, agency, search } = parseResult.data as CouponQueryInput;
+    const { page, limit, active, type, agency, search } = parseResult.data as CouponQueryInput & { type?: string };
     const filter: Record<string, unknown> = {};
 
     if (active === "true") {
@@ -34,20 +35,35 @@ export async function getCoupons(req: Request, res: Response): Promise<void> {
       filter.active = false;
     }
 
-    if (agency && agency !== "All agencies") {
-      filter.$or = [{ agencies: { $size: 0 } }, { agencies: agency }];
+    if (type && type !== "all") {
+      filter.type = type;
+    }
+
+    const andConditions: Record<string, unknown>[] = [];
+
+    if (agency && agency !== "All agencies" && agency !== "All") {
+      if (agency.toLowerCase() === "universal") {
+        filter.agencies = { $size: 0 };
+      } else {
+        andConditions.push({ $or: [{ agencies: { $size: 0 } }, { agencies: agency }] });
+      }
     }
 
     if (search) {
       const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const searchRegex = new RegExp(escaped, "i");
-      filter.$or = [{ code: searchRegex }, { title: searchRegex }];
+      andConditions.push({ $or: [{ code: searchRegex }, { title: searchRegex }] });
+    }
+
+    if (andConditions.length > 0) {
+      filter.$and = andConditions;
     }
 
     const skip = (page - 1) * limit;
 
     const [coupons, total] = await Promise.all([
       Coupon.find(filter)
+        .select("code title minOrder maxOrder type value maxDiscount validFrom validTill agencies active createdAt updatedAt")
         .sort({ minOrder: 1, createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -173,6 +189,10 @@ export async function createCoupon(req: Request, res: Response): Promise<void> {
         createdAt: created.createdAt,
       },
     });
+
+    try {
+      broadcastCatalogUpdate("OFFERS_UPDATED");
+    } catch {}
   } catch (error: any) {
     console.error("[Coupon Controller] createCoupon error:", error);
     if (error.code === 11000) {
@@ -243,6 +263,10 @@ export async function updateCoupon(req: Request, res: Response): Promise<void> {
         updatedAt: updated.updatedAt,
       },
     });
+
+    try {
+      broadcastCatalogUpdate("OFFERS_UPDATED");
+    } catch {}
   } catch (error) {
     console.error("[Coupon Controller] updateCoupon error:", error);
     res.status(500).json({ success: false, message: "Failed to update coupon" });
@@ -272,6 +296,10 @@ export async function deleteCoupon(req: Request, res: Response): Promise<void> {
       success: true,
       message: `Coupon '${deleted.code}' deleted successfully`,
     });
+
+    try {
+      broadcastCatalogUpdate("OFFERS_UPDATED");
+    } catch {}
   } catch (error) {
     console.error("[Coupon Controller] deleteCoupon error:", error);
     res.status(500).json({ success: false, message: "Failed to delete coupon" });

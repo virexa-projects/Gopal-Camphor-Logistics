@@ -19,7 +19,7 @@ export function ProductGallery({ images, name }: { images: string[]; name: strin
           if (element.clientWidth) setActive(Math.round(element.scrollLeft / element.clientWidth));
         }}>
           {images.map((image, index) => (
-            <img key={image} src={image} alt={`${name} · photo ${index + 1}`} width={1024} height={1024} className="aspect-[4/3] max-h-[30dvh] w-full shrink-0 snap-center object-contain lg:aspect-square lg:max-h-none" />
+            <img key={image} src={image} alt={`${name} · photo ${index + 1}`} width={1024} height={1024} className="aspect-[4/3] max-h-[30dvh] w-full shrink-0 snap-center object-contain sm:aspect-square sm:max-h-none" />
           ))}
         </div>
         {images.length > 1 && <>
