@@ -4,12 +4,14 @@ import { ChevronLeft, ClipboardList, History, LogOut, PanelLeftClose, PanelLeftO
 import { Button } from "@/components/ui/button";
 import { useWorkspaceData } from "@/lib/workspace-data";
 import { useSignOut } from "@/components/field-session";
+import { useCompanyInfo } from "@/hooks/useAuth";
 
 export function OrderDesktopSidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = useLocation({ select: (l) => l.pathname });
   const { currentStaff } = useWorkspaceData();
   const handleSignOut = useSignOut();
+  const { companyName, companyLogo, companyTagline } = useCompanyInfo();
   const items = [
     { to: "/" as const, label: "New order", icon: ClipboardList },
     { to: "/orders" as const, label: "Order history", icon: History },
@@ -19,9 +21,24 @@ export function OrderDesktopSidebar() {
 
   return (
     <aside aria-label="Desktop navigation" className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-3 py-5 lg:flex ${collapsed ? "w-[76px]" : "w-[224px]"}`}>
-      <Link to="/" className={`flex min-w-0 items-center gap-3 ${collapsed ? "justify-center" : "px-2"}`} title="Gopal Karpooram">
-        <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">GK</span>
-        {!collapsed && <span className="min-w-0"><span className="block font-display text-xs font-semibold">Gopal Karpooram</span><span className="mt-1 block text-[10px] text-muted-foreground">Field sales</span></span>}
+      <Link to="/" className={`flex min-w-0 items-center gap-3 ${collapsed ? "justify-center" : "px-2"}`} title={companyName}>
+        {companyLogo ? (
+          <img
+            src={companyLogo}
+            alt={companyName}
+            className="size-10 shrink-0 rounded-md object-cover border border-border shadow-xs"
+          />
+        ) : (
+          <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
+            {companyName.slice(0, 2).toUpperCase()}
+          </span>
+        )}
+        {!collapsed && (
+          <span className="min-w-0">
+            <span className="block truncate font-display text-xs font-semibold">{companyName}</span>
+            <span className="mt-1 block truncate text-[10px] text-muted-foreground">{companyTagline}</span>
+          </span>
+        )}
       </Link>
 
       <nav aria-label="Workspace" className="mt-9 space-y-1">

@@ -7,7 +7,6 @@ import { formatExpenseDate } from "@/lib/expenses";
 import { orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { buildWhatsappUrlFromOrder } from "@/lib/order-whatsapp";
-import { OrderStatusBadge } from "@/components/order-status-badge";
 
 interface OrderDetailDialogProps {
   order: Order;
@@ -55,7 +54,6 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                 <Dialog.Title className="truncate font-display text-lg font-semibold">
                   {order.storeName}
                 </Dialog.Title>
-                <OrderStatusBadge status={order.status} rejectionReason={order.rejectionReason} />
               </div>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {order.number} · {order.area} · {formatExpenseDate(order.date)},{" "}
@@ -70,36 +68,6 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
-            {order.status === "rejected" && (
-              <div className="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/10 p-3.5 text-xs text-rose-700 dark:text-rose-300">
-                <div className="flex items-center gap-1.5 font-semibold">
-                  <X className="size-4 shrink-0" /> Order Rejected by Admin
-                </div>
-                <p className="mt-1.5 rounded-md bg-rose-500/15 p-2 font-medium">
-                  {order.rejectionReason || "No specific reason provided."}
-                </p>
-              </div>
-            )}
-            {order.status === "approved" && (
-              <div className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-700 dark:text-emerald-300">
-                <div className="flex items-center gap-1.5 font-semibold">
-                  <Check className="size-4 shrink-0" /> Order Approved by Admin
-                </div>
-                <p className="mt-0.5 text-[11px] text-emerald-600 dark:text-emerald-400">
-                  Confirmed &amp; accepted{order.approvedBy ? ` by ${order.approvedBy}` : ""}.
-                </p>
-              </div>
-            )}
-            {(!order.status || order.status === "pending") && (
-              <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
-                <div className="flex items-center gap-1.5 font-semibold">
-                  <Clock className="size-3.5 shrink-0 animate-pulse" /> Pending Admin Approval
-                </div>
-                <p className="mt-0.5 text-[11px] text-muted-foreground">
-                  Order sent to admin. Status will update automatically once reviewed.
-                </p>
-              </div>
-            )}
             {confirmDelete ? (
               <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
                 <p className="text-sm font-semibold">Delete order {order.number}?</p>

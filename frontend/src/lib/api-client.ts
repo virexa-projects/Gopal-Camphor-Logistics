@@ -2,7 +2,15 @@ export interface AuthUser {
   id: string;
   phone: string;
   name?: string;
+  companyName?: string;
+  email?: string;
+  gstin?: string;
+  tagline?: string;
   role: "admin" | "marketing" | "shop" | "agency" | "account";
+  address?: string;
+  photo?: string;
+  staffId?: string;
+  createdAt?: string;
 }
 
 export interface AuthStatusResponse {
@@ -11,12 +19,45 @@ export interface AuthStatusResponse {
   hasUsers: boolean;
   userCount: number;
   adminCount?: number;
+  company?: {
+    name: string;
+    logo: string;
+    tagline: string;
+  };
+}
+
+export interface CompanyProfileResponse {
+  success: boolean;
+  company: {
+    name: string;
+    logo: string;
+    tagline: string;
+    address?: string;
+    email?: string;
+    phone?: string;
+    gstin?: string;
+  };
 }
 
 export interface AuthResponse {
   success: boolean;
   message: string;
   user?: AuthUser;
+}
+
+export interface UpdateProfilePayload {
+  name?: string;
+  companyName?: string;
+  email?: string;
+  gstin?: string;
+  tagline?: string;
+  address?: string;
+  photo?: string;
+}
+
+export interface ChangePasswordPayload {
+  currentPassword: string;
+  newPassword: string;
 }
 
 const API_BASE = (import.meta.env["VITE_API_URL"] as string | undefined) || "";
@@ -103,4 +144,51 @@ export async function getCurrentUser(): Promise<{ success: boolean; user: AuthUs
  */
 export async function verifyAdminAccess(): Promise<{ success: boolean; user: AuthUser }> {
   return apiFetch<{ success: boolean; user: AuthUser }>("/api/auth/verify-admin");
+}
+
+/**
+ * Update authenticated user profile (name, address, photo).
+ */
+export async function updateUserProfile(payload: UpdateProfilePayload): Promise<AuthResponse> {
+  return apiFetch<AuthResponse>("/api/auth/profile", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Change authenticated user password with current password verification.
+ */
+export async function changeUserPassword(payload: ChangePasswordPayload): Promise<{ success: boolean; message: string }> {
+  return apiFetch<{ success: boolean; message: string }>("/api/auth/change-password", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Upload profile photo with Multer and Sharp WebP conversion.
+ */
+export async function uploadProfilePhoto(file: File): Promise<{ success: boolean; photoUrl: string }> {
+  const formData = new FormData();
+  formData.append("photo", file);
+
+  const response = await fetch(`${API_BASE}/api/auth/upload-photo`, {
+    method: "POST",
+    credentials: "include",
+    body: formData,
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || "Failed to upload photo");
+  }
+  return data;
+}
+
+/**
+  * Fetch public enterprise company profile (Rule 10).
+  */
+export async function getCompanyProfile(): Promise<CompanyProfileResponse> {
+  return apiFetch<CompanyProfileResponse>("/api/auth/company");
 }

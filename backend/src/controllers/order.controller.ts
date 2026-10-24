@@ -204,7 +204,7 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
       ? parseRes.data
       : { page: 1, limit: 20 };
 
-    const { page, limit, search, storeId, staffId, city, agency, status, from, to } =
+    const { page, limit, search, storeId, staffId, city, agency, from, to } =
       queryParams;
 
     const filter: Record<string, unknown> = {};
@@ -220,7 +220,6 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
     if (storeId) filter["storeId"] = storeId;
     if (city) filter["city"] = city;
     if (agency && agency !== "All agencies") filter["agency"] = agency;
-    if (status) filter["status"] = status;
 
     if (from || to) {
       const dateFilter: Record<string, string> = {};

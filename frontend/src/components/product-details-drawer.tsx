@@ -127,7 +127,7 @@ export function ProductDetailsDrawer({
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                <Sparkles className="size-3.5 text-primary" /> Photos Gallery ({allImages.length || 1})
+                Photos Gallery ({allImages.length || 1})
               </span>
               {allImages.length > 1 && (
                 <span className="text-[11px] text-muted-foreground">

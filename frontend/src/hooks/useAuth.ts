@@ -1,10 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getAuthStatus,
+  getCompanyProfile,
   getCurrentUser,
   loginUser,
   logoutUser,
   registerUser,
+  updateUserProfile,
+  changeUserPassword,
+  uploadProfilePhoto,
 } from "@/lib/api-client";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useEffect } from "react";
@@ -12,19 +16,48 @@ import { useEffect } from "react";
 export const AUTH_KEYS = {
   status: ["auth", "status"] as const,
   me: ["auth", "me"] as const,
+  company: ["auth", "company"] as const,
 };
 
 /**
- * TanStack Query hook to check if user model has existing users.
- * When count is 0, user model is empty and registration is mandatory.
+ * TanStack Query hook to check if user model has existing users and fetch company branding.
  */
 export function useAuthStatus() {
   return useQuery({
     queryKey: AUTH_KEYS.status,
     queryFn: getAuthStatus,
-    staleTime: 1000 * 30, // 30 seconds
+    staleTime: 1000 * 60, // 1 minute
     retry: 1,
   });
+}
+
+/**
+ * Public company profile query (Rule 10).
+ */
+export function useCompanyQuery() {
+  return useQuery({
+    queryKey: AUTH_KEYS.company,
+    queryFn: getCompanyProfile,
+    staleTime: 1000 * 60 * 5, // 5 minutes
+    retry: 1,
+  });
+}
+
+/**
+ * Reactive hook to get current company branding (name, logo, tagline)
+ * across both admin console and field sales screens.
+ */
+export function useCompanyInfo() {
+  const user = useAuthStore((s) => s.user);
+  const companyQuery = useCompanyQuery();
+  const authStatus = useAuthStatus();
+
+  const company = companyQuery.data?.company || authStatus.data?.company;
+  const companyLogo = (user?.role === "admin" && user?.photo) || company?.logo || user?.photo || "";
+  const companyName = (user?.role === "admin" && user?.companyName) || company?.name || user?.companyName || "Gopal Karpooram";
+  const companyTagline = (user?.role === "admin" && user?.tagline) || company?.tagline || user?.tagline || "Field sales";
+
+  return { companyName, companyLogo, companyTagline, isLoading: companyQuery.isLoading };
 }
 
 /**
@@ -107,3 +140,43 @@ export function useLogoutMutation() {
     },
   });
 }
+
+/**
+ * Mutation hook to update user profile (Name, Address, Photo).
+ * Synchronously syncs TanStack Query cache and Zustand store.
+ */
+export function useUpdateProfileMutation() {
+  const queryClient = useQueryClient();
+  const setUser = useAuthStore((s) => s.setUser);
+
+  return useMutation({
+    mutationFn: updateUserProfile,
+    onSuccess: (data) => {
+      if (data.user) {
+        setUser(data.user);
+        queryClient.setQueryData(AUTH_KEYS.me, { success: true, user: data.user });
+      }
+      queryClient.invalidateQueries({ queryKey: AUTH_KEYS.company });
+      queryClient.invalidateQueries({ queryKey: AUTH_KEYS.status });
+    },
+  });
+}
+
+/**
+ * Mutation hook to change user password with current password verification.
+ */
+export function useChangePasswordMutation() {
+  return useMutation({
+    mutationFn: changeUserPassword,
+  });
+}
+
+/**
+ * Mutation hook to upload avatar photo (Sharp WebP).
+ */
+export function useUploadProfilePhotoMutation() {
+  return useMutation({
+    mutationFn: uploadProfilePhoto,
+  });
+}
+

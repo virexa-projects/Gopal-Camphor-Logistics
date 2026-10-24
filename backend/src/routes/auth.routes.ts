@@ -2,13 +2,18 @@ import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import {
   getAuthStatus,
+  getCompanyPublic,
   register,
   login,
   logout,
   getMe,
+  updateProfile,
+  changePassword,
 } from "../controllers/auth.controller.js";
+import { uploadStaffPhoto } from "../controllers/staff.controller.js";
+import { uploadProfilePhoto, convertToWebp } from "../middleware/upload.js";
 import { validateBody } from "../middleware/validate.js";
-import { registerSchema, loginSchema } from "../schemas/auth.schema.js";
+import { registerSchema, loginSchema, updateProfileSchema, changePasswordSchema } from "../schemas/auth.schema.js";
 import { authenticate, requireRole } from "../middleware/auth.js";
 
 const router = Router();
@@ -27,14 +32,19 @@ const authLimiter = rateLimit({
 
 // Check if any users exist in the database (forces register tab if 0 users)
 router.get("/status", getAuthStatus);
+// Public company profile endpoint (returns company logo, name, tagline)
+router.get("/company", getCompanyPublic);
 
 // Registration & Login with Zod schema validation
 router.post("/register", authLimiter, validateBody(registerSchema), register);
 router.post("/login", authLimiter, validateBody(loginSchema), login);
 router.post("/logout", logout);
 
-// Profile endpoint protected by HTTP-only cookie
+// Profile endpoints protected by HTTP-only cookie
 router.get("/me", authenticate, getMe);
+router.put("/profile", authenticate, validateBody(updateProfileSchema), updateProfile);
+router.put("/change-password", authenticate, validateBody(changePasswordSchema), changePassword);
+router.post("/upload-photo", authenticate, uploadProfilePhoto.single("photo"), convertToWebp, uploadStaffPhoto);
 
 // Dedicated Admin access verification route
 router.get("/verify-admin", authenticate, requireRole("admin"), (req, res) => {

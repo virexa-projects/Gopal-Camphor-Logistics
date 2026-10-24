@@ -203,9 +203,6 @@ export function AdminStaff() {
           >
             <option value="all">All Roles</option>
             <option value="marketing">Marketing</option>
-            <option value="shop">Shop</option>
-            <option value="agency">Agency</option>
-            <option value="account">Account</option>
             <option value="admin">Admin</option>
           </TableFilter>
 

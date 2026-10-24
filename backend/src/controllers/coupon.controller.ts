@@ -25,7 +25,7 @@ export async function getCoupons(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const { page, limit, active, agency, search } = parseResult.data as CouponQueryInput;
+    const { page, limit, active, type, agency, search } = parseResult.data as CouponQueryInput & { type?: string };
     const filter: Record<string, unknown> = {};
 
     if (active === "true") {
@@ -34,20 +34,35 @@ export async function getCoupons(req: Request, res: Response): Promise<void> {
       filter.active = false;
     }
 
-    if (agency && agency !== "All agencies") {
-      filter.$or = [{ agencies: { $size: 0 } }, { agencies: agency }];
+    if (type && type !== "all") {
+      filter.type = type;
+    }
+
+    const andConditions: Record<string, unknown>[] = [];
+
+    if (agency && agency !== "All agencies" && agency !== "All") {
+      if (agency.toLowerCase() === "universal") {
+        filter.agencies = { $size: 0 };
+      } else {
+        andConditions.push({ $or: [{ agencies: { $size: 0 } }, { agencies: agency }] });
+      }
     }
 
     if (search) {
       const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const searchRegex = new RegExp(escaped, "i");
-      filter.$or = [{ code: searchRegex }, { title: searchRegex }];
+      andConditions.push({ $or: [{ code: searchRegex }, { title: searchRegex }] });
+    }
+
+    if (andConditions.length > 0) {
+      filter.$and = andConditions;
     }
 
     const skip = (page - 1) * limit;
 
     const [coupons, total] = await Promise.all([
       Coupon.find(filter)
+        .select("code title minOrder maxOrder type value maxDiscount validFrom validTill agencies active createdAt updatedAt")
         .sort({ minOrder: 1, createdAt: -1 })
         .skip(skip)
         .limit(limit)

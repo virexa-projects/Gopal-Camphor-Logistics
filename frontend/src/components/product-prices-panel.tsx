@@ -45,7 +45,11 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
   }
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setSelectedId("");
+      setRows([]);
+      return;
+    }
     if (productId) load(productId);
     else { setSelectedId(""); setRows([]); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -102,7 +106,7 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                     const dup = check.duplicates.has(row.key);
                     const bad = check.incomplete.has(row.key);
                     return (
-                      <div key={row.key} className={`grid grid-cols-2 gap-2 rounded-md border p-2 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,1.2fr)_90px_76px_68px] md:items-center md:border-transparent md:p-1 ${dup ? "border-destructive/40 bg-destructive/5 md:border-destructive/40" : bad ? "border-warning/40 bg-warning/5 md:border-warning/40" : "border-border"}`}>
+                      <div key={row.key} className={`grid grid-cols-2 gap-2 rounded-md border p-2 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,1.2fr)_90px_76px_68px] md:items-center md:border-transparent md:p-1 ${dup ? "border-destructive/40 md:border-destructive/40" : bad ? "border-warning/40 md:border-warning/40" : "border-border"}`}>
                         <DropdownSelect
                           id={`row-${index}-state`}
                           value={row.state}
@@ -136,7 +140,17 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                           className="col-span-2 md:col-span-1 w-full min-w-0"
                           triggerClassName="h-9 px-2.5 text-xs bg-background"
                         />
-                        <Input aria-label={`Row ${index + 1} price`} type="number" min="0" step="0.01" inputMode="decimal" value={row.amount} onChange={(event) => update(row.key, { amount: event.target.value })} placeholder="0.00" className="h-9 text-xs tabular-nums" />
+                        <Input
+                          aria-label={`Row ${index + 1} price`}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          inputMode="decimal"
+                          value={row.amount}
+                          onChange={(event) => update(row.key, { amount: event.target.value })}
+                          placeholder="0.00"
+                          className="h-9 text-xs tabular-nums bg-background"
+                        />
                         <DropdownSelect
                           id={`row-${index}-gst`}
                           value={row.gstRate !== undefined ? String(row.gstRate) : "0"}
@@ -170,7 +184,18 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
 
           <div className="flex items-center justify-end gap-2 border-t border-border px-5 py-4 md:px-6">
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-            <Button type="button" className="gap-2" disabled={!product || !check.valid || changeCount === 0} onClick={() => { if (!product) return; onSave(changes, product.name, product.id); onClose(); }}>
+            <Button
+              type="button"
+              className="gap-2"
+              disabled={!product || !check.valid || changeCount === 0}
+              onClick={() => {
+                if (!product) return;
+                onSave(changes, product.name, product.id);
+                setSelectedId("");
+                setRows([]);
+                onClose();
+              }}
+            >
               <Save className="size-4" />{changeCount ? `Save ${changeCount} change${changeCount === 1 ? "" : "s"}` : "No changes"}
             </Button>
           </div>

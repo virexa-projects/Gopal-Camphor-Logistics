@@ -313,7 +313,6 @@ export function renderInvoiceHtml(order: IOrder): string {
         <div class="invoice-badge">${escapeHtml(order.orderNumber)}</div>
         <p class="meta-text">Date: <strong>${invoiceDate}</strong></p>
         <p class="meta-text">Time: ${formattedTime}</p>
-        <p class="meta-text">Status: <strong style="text-transform: capitalize; color: #059669;">${escapeHtml(order.status)}</strong></p>
       </div>
     </div>
 

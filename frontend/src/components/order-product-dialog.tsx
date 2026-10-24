@@ -40,21 +40,21 @@ export function OrderProductDialog({
         role="dialog"
         aria-modal="true"
         aria-label={`${product.name} details`}
-        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] w-full max-w-xl flex-col overflow-y-auto rounded-t-2xl border border-border bg-background pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl lg:inset-0 lg:m-auto lg:h-fit lg:max-h-[85vh] lg:max-w-3xl lg:flex-row lg:overflow-hidden lg:rounded-2xl lg:pb-0"
+        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] w-full max-w-xl flex-col overflow-y-auto rounded-t-2xl border border-border bg-background pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[85vh] sm:max-w-3xl sm:flex-row sm:overflow-hidden sm:rounded-2xl sm:pb-0"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="relative lg:flex lg:w-[46%] lg:shrink-0 lg:flex-col lg:justify-center lg:border-r lg:border-border">
+        <div className="relative sm:flex sm:w-[46%] sm:shrink-0 sm:flex-col sm:justify-center sm:border-r sm:border-border">
           <ProductGallery key={product.id} images={productPhotos(product)} name={product.name} />
           <Button
             variant="ghost"
             size="icon"
             aria-label="Close product details"
-            className="absolute right-3 top-3 size-9 rounded-full bg-background/90 backdrop-blur lg:hidden"
+            className="absolute right-3 top-3 size-9 rounded-full bg-background/90 backdrop-blur sm:hidden cursor-pointer"
             onClick={onClose}
           >
             <X className="size-4" />
           </Button>
-          <div className="absolute left-3 top-3 flex items-center gap-1.5 lg:hidden">
+          <div className="absolute left-3 top-3 flex items-center gap-1.5 sm:hidden">
             <span className="rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground backdrop-blur">
               {product.category}
             </span>
@@ -66,17 +66,17 @@ export function OrderProductDialog({
           </div>
         </div>
 
-        <div className="relative px-5 pt-4 lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:justify-center lg:overflow-y-auto lg:px-8 lg:py-8">
+        <div className="relative px-5 pt-4 sm:flex sm:min-w-0 sm:flex-1 sm:flex-col sm:justify-center sm:overflow-y-auto sm:px-8 sm:py-8">
           <Button
             variant="ghost"
             size="icon"
             aria-label="Close product details"
-            className="absolute right-4 top-4 hidden size-9 rounded-full lg:inline-flex"
+            className="absolute right-4 top-4 hidden size-9 rounded-full sm:inline-flex cursor-pointer hover:bg-muted"
             onClick={onClose}
           >
             <X className="size-4" />
           </Button>
-          <div className="mb-3 hidden w-fit items-center gap-2 lg:flex">
+          <div className="mb-3 hidden w-fit items-center gap-2 sm:flex">
             <span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">
               {product.category}
             </span>
@@ -88,11 +88,11 @@ export function OrderProductDialog({
           </div>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="font-display text-lg font-semibold leading-tight lg:text-2xl">{product.name}</h2>
+              <h2 className="font-display text-lg font-semibold leading-tight sm:text-2xl">{product.name}</h2>
               <p className="mt-1 text-xs leading-5 text-muted-foreground">{product.description}</p>
             </div>
             <div className="shrink-0 text-right">
-              <p className="text-lg font-bold tabular-nums lg:text-2xl">
+              <p className="text-lg font-bold tabular-nums sm:text-2xl">
                 {price ? formatRupees(price.amount) : "Price not set"}
               </p>
               <p className="text-[10px] text-muted-foreground">per unit</p>

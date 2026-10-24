@@ -140,6 +140,7 @@ export function StoreDrawer({
             type: values.type,
             status: values.status,
           });
+          formik.resetForm();
         }
         onClose();
       } catch {
@@ -147,6 +148,16 @@ export function StoreDrawer({
       }
     },
   });
+
+  // Automatically reset form fields when drawer is closed so Add Outlet starts clean
+  React.useEffect(() => {
+    if (!open) {
+      formik.resetForm();
+      setExtraStates([]);
+      setExtraCities([]);
+      setExtraDistricts([]);
+    }
+  }, [open]);
 
   return (
     <Sheet open={open} onOpenChange={(v) => !v && onClose()}>

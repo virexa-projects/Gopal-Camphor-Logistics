@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useRequireStaff } from "@/components/field-session";
 import { useOrderStoreSelection } from "@/hooks/useOrderStoreSelection";
 import { FieldBottomNav } from "@/components/field-bottom-nav";
+import { FieldHeader } from "@/components/field-header";
 import { todayIso, couponDiscount, eligibleCoupons, isCouponEligible } from "@/lib/coupons";
 import { useOrderCartStore } from "@/store/useOrderCartStore";
 import { OrderStoreStep } from "@/components/order-store-step";
@@ -10,6 +11,7 @@ import { OrderSendStep } from "@/components/order-send-step";
 import { OrderCatalogStep } from "@/components/order-catalog-step";
 import { OrderProductDialog } from "@/components/order-product-dialog";
 import { OrderDesktopCartSidebar } from "@/components/order-desktop-cart-sidebar";
+import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { OrderMobileBars } from "@/components/order-mobile-bars";
 import { useAccurateGeolocation } from "@/lib/use-accurate-geolocation";
 import {
@@ -406,8 +408,10 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const detailsReady = Boolean(selectedStore) && hasPinnedLocation && (agencies.length === 0 || agencies.includes(agency));
 
   return (
-    <main className="min-h-screen bg-background text-foreground pb-24">
-      <div className="min-w-0 w-full">
+    <main className="min-h-screen bg-background text-foreground pb-24 lg:flex lg:items-start lg:pb-0">
+      <OrderDesktopSidebar />
+      <div className="min-w-0 flex-1">
+        <FieldHeader currentSection="New order" />
         <div className="mx-auto max-w-3xl px-2 pb-48 pt-4 sm:pb-32 sm:pt-6 lg:max-w-[1440px] lg:px-6 xl:px-8">
           <div
             className={

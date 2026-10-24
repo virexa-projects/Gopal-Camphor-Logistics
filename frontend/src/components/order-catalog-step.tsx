@@ -177,8 +177,9 @@ export function OrderCatalogStep({
                     </span>
                   </div>
                   <h3
-                    className="min-h-9 text-xs font-semibold leading-[18px] sm:text-sm line-clamp-2"
+                    className="min-h-9 text-xs font-semibold leading-[18px] sm:text-sm line-clamp-2 cursor-pointer hover:text-primary transition-colors"
                     title={product.name}
+                    onClick={() => onOpenProductSheet(product.id)}
                   >
                     {product.name}
                   </h3>
@@ -211,9 +212,9 @@ export function OrderCatalogStep({
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-8 w-full gap-1.5 text-xs font-semibold cursor-pointer"
+                          className="h-8 w-full gap-1.5 text-xs font-semibold cursor-pointer hover:border-primary hover:text-primary hover:bg-primary/5 transition-colors"
                           disabled={!price}
-                          onClick={() => onUpdateQuantity(product.id, 1)}
+                          onClick={() => onOpenProductSheet(product.id)}
                         >
                           <ShoppingCart className="size-3.5" />
                           <span>Add</span>

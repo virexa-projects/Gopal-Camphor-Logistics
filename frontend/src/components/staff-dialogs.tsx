@@ -127,6 +127,18 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
           photo: photo.trim(),
           status,
         });
+        setName("");
+        setRole("marketing");
+        setPhone("");
+        setPassword("");
+        setAddress("");
+        setPhoto("");
+        setPreviewUrl("");
+        setStatus("active");
+        setErrors({});
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
       }
       onClose();
     } catch {
@@ -240,9 +252,6 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
                 onChange={(val: any) => setRole(val)}
                 options={[
                   { value: "marketing", label: "Marketing" },
-                  { value: "shop", label: "Shop" },
-                  { value: "agency", label: "Agency" },
-                  { value: "account", label: "Account" },
                   { value: "admin", label: "Admin" },
                 ]}
                 placeholder="Select role"

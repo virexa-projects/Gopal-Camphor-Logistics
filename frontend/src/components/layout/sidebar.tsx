@@ -9,11 +9,22 @@ import {
   UsersRound,
   ClipboardList,
   Wallet,
+  UserCircle,
   X,
   type LucideIcon,
 } from "lucide-react";
 
-export type AdminSection = "Products" | "Pricing" | "Offers" | "Stores" | "Team" | "Expenses" | "Orders";
+import { useCompanyInfo } from "@/hooks/useAuth";
+
+export type AdminSection =
+  | "Products"
+  | "Pricing"
+  | "Offers"
+  | "Stores"
+  | "Team"
+  | "Expenses"
+  | "Orders"
+  | "Profile";
 
 export interface NavGroupItem {
   label: AdminSection;
@@ -44,12 +55,18 @@ export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
       { label: "Expenses", href: "/admin/expenses", icon: Wallet },
     ],
   },
+  {
+    label: "Account",
+    items: [
+      { label: "Profile", href: "/admin/profile", icon: UserCircle },
+    ],
+  },
 ] as const;
 
 interface SidebarProps {
   section?: AdminSection;
   onSelectSection?: (section: AdminSection) => void;
-  user: { name?: string; phone: string; role?: string } | null;
+  user: { name?: string; companyName?: string; phone: string; role?: string; photo?: string } | null;
   onSignOut: () => void;
   isMobileOpen?: boolean;
   onCloseMobile?: () => void;
@@ -57,7 +74,7 @@ interface SidebarProps {
 
 /**
  * Reusable Sidebar component for Admin and Management interfaces.
- * Provides sticky desktop navigation and mobile drawer toggle overlay (Rule 1, Rule 3, Rule 6).
+ * Provides sticky desktop navigation, live company branding, and mobile drawer toggle overlay (Rule 1, Rule 3, Rule 6).
  */
 export function Sidebar({
   section,
@@ -67,6 +84,10 @@ export function Sidebar({
   isMobileOpen = false,
   onCloseMobile,
 }: SidebarProps) {
+  const { companyName: fallbackCompany, companyLogo: fallbackLogo } = useCompanyInfo();
+  const companyTitle = user?.companyName || fallbackCompany || "Gopal Karpooram";
+  const companyLogo = user?.photo || fallbackLogo || "";
+
   // Listen for Escape key to close mobile drawer
   React.useEffect(() => {
     if (!isMobileOpen) return;
@@ -87,11 +108,19 @@ export function Sidebar({
             onClick={onCloseMobile}
             className="flex items-center gap-2.5 rounded-lg transition-colors hover:bg-muted/60"
           >
-            <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
-              <span className="font-display text-xs font-bold">GK</span>
-            </span>
+            {companyLogo ? (
+              <img
+                src={companyLogo}
+                alt={companyTitle}
+                className="size-9 shrink-0 rounded-md object-cover border border-border shadow-xs"
+              />
+            ) : (
+              <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
+                <span className="font-display text-xs font-bold">{companyTitle.slice(0, 2).toUpperCase()}</span>
+              </span>
+            )}
             <span className="min-w-0">
-              <span className="block truncate font-display text-[13px] font-bold">Gopal Karpooram</span>
+              <span className="block truncate font-display text-[13px] font-bold">{companyTitle}</span>
               <span className="block text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                 Admin setup
               </span>
@@ -109,11 +138,19 @@ export function Sidebar({
         </div>
       ) : (
         <Link to="/" className="flex items-center gap-3 rounded-lg px-2 py-1 transition-colors hover:bg-muted/60">
-          <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
-            <span className="font-display text-sm font-bold">GK</span>
-          </span>
+          {companyLogo ? (
+            <img
+              src={companyLogo}
+              alt={companyTitle}
+              className="size-10 shrink-0 rounded-md object-cover border border-border shadow-xs"
+            />
+          ) : (
+            <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
+              <span className="font-display text-sm font-bold">{companyTitle.slice(0, 2).toUpperCase()}</span>
+            </span>
+          )}
           <span className="min-w-0">
-            <span className="block truncate font-display text-[14px] font-bold">Gopal Karpooram</span>
+            <span className="block truncate font-display text-[14px] font-bold">{companyTitle}</span>
             <span className="mt-0.5 block text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
               Admin setup
             </span>
@@ -181,19 +218,34 @@ export function Sidebar({
         </Link>
 
         <div className="mt-3 flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2.5">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
-              GK
-            </span>
+          <Link
+            to="/admin/profile"
+            onClick={() => {
+              onSelectSection?.("Profile");
+              if (isMobile) onCloseMobile?.();
+            }}
+            className="flex items-center gap-2.5 min-w-0 flex-1 hover:opacity-80 transition-opacity"
+          >
+            {companyLogo ? (
+              <img
+                src={companyLogo}
+                alt={companyTitle}
+                className="size-7 shrink-0 rounded-full object-cover border border-primary/20"
+              />
+            ) : (
+              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
+                {companyTitle.slice(0, 2).toUpperCase()}
+              </span>
+            )}
             <span className="min-w-0">
-              <span className="block truncate text-[11px] font-semibold">{user?.name || "Admin"}</span>
+              <span className="block truncate text-[11px] font-semibold">{companyTitle}</span>
               <span className="block truncate text-[10px] text-muted-foreground">{user?.phone}</span>
             </span>
-          </div>
+          </Link>
           <button
             type="button"
             onClick={onSignOut}
-            className="text-[11px] font-medium text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
+            className="text-[11px] font-medium text-muted-foreground hover:text-destructive transition-colors cursor-pointer shrink-0 pl-2"
           >
             Sign out
           </button>
@@ -204,15 +256,15 @@ export function Sidebar({
 
   return (
     <>
-      {/* 1. Desktop Permanent Sidebar (Hidden on mobile/tablet < 1280px) */}
-      <aside className="hidden xl:sticky xl:top-0 xl:flex xl:h-screen xl:w-[248px] xl:flex-col xl:border-r xl:border-sidebar-border xl:bg-sidebar xl:px-3 xl:py-5">
+      {/* 1. Desktop Permanent Sidebar (Hidden on mobile/tablet < 1024px) */}
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[248px] lg:flex-col lg:border-r lg:border-sidebar-border lg:bg-sidebar lg:px-3 lg:py-5">
         {renderContent(false)}
       </aside>
 
-      {/* 2. Mobile Drawer Overlay (Slide-over toggleable on mobile screens) */}
+      {/* 2. Mobile Drawer Overlay (Slide-over toggleable on mobile screens < 1024px) */}
       {isMobileOpen && (
         <div
-          className="fixed inset-0 z-50 xl:hidden"
+          className="fixed inset-0 z-50 lg:hidden"
           role="dialog"
           aria-modal="true"
           aria-label="Navigation menu"

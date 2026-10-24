@@ -92,6 +92,7 @@ export async function getCouponsApi(params: {
   page?: number;
   limit?: number;
   active?: "true" | "false" | "all";
+  type?: "percent" | "flat" | "all";
   agency?: string;
   search?: string;
 } = {}): Promise<CouponListResponse> {
@@ -99,6 +100,7 @@ export async function getCouponsApi(params: {
   if (params.page) query.set("page", String(params.page));
   if (params.limit) query.set("limit", String(params.limit));
   if (params.active) query.set("active", params.active);
+  if (params.type) query.set("type", params.type);
   if (params.agency) query.set("agency", params.agency);
   if (params.search) query.set("search", params.search);
 
