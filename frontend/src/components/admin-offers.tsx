@@ -224,7 +224,7 @@ export function AdminOffers() {
           </p>
         </div>
         <Button
-          className="gap-2 cursor-pointer"
+          className="h-9 px-4 text-xs font-semibold gap-2 rounded-lg shadow-xs cursor-pointer"
           onClick={() => {
             setEditingCoupon(null);
             setCouponEditorOpen(true);

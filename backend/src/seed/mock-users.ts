@@ -74,7 +74,7 @@ export const MOCK_USERS: MockUser[] = [
     email: "anand.shop@gopalkarpooram.com",
     companyName: "Gopal Karpooram Outlet",
     gstin: "33AABCG1234F1Z5",
-    tagline: "Retail Outlet Store Operations",
+    tagline: "Store & Agency Operations",
     address: "Simmakkal, Madurai, Tamil Nadu",
     status: "active",
   },

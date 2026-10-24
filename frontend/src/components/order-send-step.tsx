@@ -96,7 +96,7 @@ export function OrderSendStep({
   const hasCoordinates = Boolean(location?.latitude && location?.longitude);
 
   return (
-    <section aria-label="Send order" className="w-full max-w-full overflow-x-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_256px] lg:items-start lg:gap-x-6 xl:grid-cols-[minmax(0,1fr)_288px] xl:gap-x-8">
+    <section aria-label="Send order" className="w-full max-w-full overflow-x-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-x-6 xl:grid-cols-[minmax(0,1fr)_370px] xl:gap-x-8 2xl:grid-cols-[minmax(0,1fr)_390px]">
       <div className="mb-5 lg:col-span-2 lg:mb-8">
         <Button
           variant="ghost"
@@ -331,8 +331,45 @@ export function OrderSendStep({
       </div>
 
       {/* Desktop Sticky Total Sidebar */}
-      <div className="lg:sticky lg:top-24 lg:border-l lg:border-border lg:pl-5 xl:pl-6">
-        <div className="hidden lg:block">
+      <aside
+        aria-label="Order summary & offers"
+        className="hidden lg:block lg:sticky lg:top-20 space-y-4 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto lg:pr-1"
+      >
+        {/* 1. Order Total Summary & WhatsApp Action Card (Always visible at top) */}
+        <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
+          <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Order Total
+          </h2>
+          <PriceBreakdown
+            subtotal={subtotal}
+            gst={gstAfterDiscount}
+            total={total}
+            discount={discount}
+            code={appliedCoupon?.code}
+          />
+
+          <div className="mt-5 space-y-2.5">
+            {isOrderSaved && onStartNextOrder && (
+              <Button
+                className="h-11 w-full gap-2 text-xs font-semibold cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                onClick={onStartNextOrder}
+              >
+                <PlusCircle className="size-4" /> Start Next Order
+              </Button>
+            )}
+            <Button
+              variant={isOrderSaved ? "outline" : "default"}
+              className="h-11 w-full gap-2 text-xs font-semibold cursor-pointer shadow-xs"
+              disabled={!cartDetails.length || !selectedStore}
+              onClick={onSendWhatsapp}
+            >
+              <Send className="size-4" /> {isOrderSaved ? "Send again in WhatsApp" : "Send order in WhatsApp"}
+            </Button>
+          </div>
+        </div>
+
+        {/* 2. Offers & Coupons Card (1-click Apply suggestions & Auto-fill) */}
+        <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
           <OffersCard
             offers={offers}
             allCoupons={allCoupons}
@@ -345,35 +382,8 @@ export function OrderSendStep({
               onSetOfferNote("");
             }}
           />
-          <h2 className="mb-5 text-lg font-semibold">Order total</h2>
-          <PriceBreakdown
-            subtotal={subtotal}
-            gst={gstAfterDiscount}
-            total={total}
-            discount={discount}
-            code={appliedCoupon?.code}
-          />
         </div>
-
-        <div className="mt-5 space-y-2.5">
-          {isOrderSaved && onStartNextOrder && (
-            <Button
-              className="hidden h-12 w-full gap-2 text-sm font-semibold lg:flex cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white"
-              onClick={onStartNextOrder}
-            >
-              <PlusCircle className="size-4" /> Start Next Order
-            </Button>
-          )}
-          <Button
-            variant={isOrderSaved ? "outline" : "default"}
-            className="hidden h-12 w-full gap-2 text-sm font-semibold lg:flex cursor-pointer"
-            disabled={!cartDetails.length || !selectedStore}
-            onClick={onSendWhatsapp}
-          >
-            <Send className="size-4" /> {isOrderSaved ? "Send again in WhatsApp" : "Send order in WhatsApp"}
-          </Button>
-        </div>
-      </div>
+      </aside>
     </section>
   );
 }

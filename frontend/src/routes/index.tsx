@@ -237,7 +237,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   }, [categoriesQuery.data?.data]);
   function priceFor(product: Product, outlet: Store | undefined) {
     if (outlet?.state) {
-      const targetAgency = agency || (outlet.type?.toLowerCase() === "store" ? "Store" : "Retail");
+      const targetAgency = agency || (outlet.type?.toLowerCase() === "store" ? "Store" : "Agency");
       const match = resolveProductPrice(livePrices, product.id, outlet.state, outlet.district, targetAgency);
       if (match) return match;
       const stateMatch = resolveProductPrice(livePrices, product.id, outlet.state, undefined, "All agencies");

@@ -48,7 +48,7 @@ const storeClientSchema = z.object({
     .regex(/^[0-9+\-\s()]*$/, "Please enter a valid phone number")
     .max(20, "Phone cannot exceed 20 characters")
     .optional(),
-  type: z.enum(["retail", "store"]),
+  type: z.enum(["agency", "store"]),
   status: z.enum(["active", "inactive"]),
 });
 
@@ -104,7 +104,7 @@ export function StoreDrawer({
       district: store?.district || "",
       address: store?.address || "",
       contactPhone: store?.contactPhone || "",
-      type: store?.type || "retail",
+      type: store?.type || "store",
       status: store?.status || "active",
     },
     validate: validateWithZod(storeClientSchema),
@@ -199,7 +199,7 @@ export function StoreDrawer({
               <SheetDescription className="text-xs text-muted-foreground mt-0.5">
                 {isEditing
                   ? "Update store details, regional pricing territory, and location."
-                  : "Register an authorized retail store or delivery outlet."}
+                  : "Register an authorized agency or store outlet."}
               </SheetDescription>
             </div>
           </div>
@@ -337,7 +337,7 @@ export function StoreDrawer({
                 onChange={(val) => formik.setFieldValue("type", val)}
                 onBlur={() => formik.setFieldTouched("type", true)}
                 options={[
-                  { value: "retail", label: "Retail" },
+                  { value: "agency", label: "Agency" },
                   { value: "store", label: "Store" },
                 ]}
                 placeholder="Select type..."

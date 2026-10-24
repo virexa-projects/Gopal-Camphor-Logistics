@@ -98,7 +98,7 @@ export async function seedDevDatabase() {
   console.log(`   ✔ ${createdProducts.length} products successfully seeded.\n`);
 
   // 3. Seed Stores & Outlets
-  console.log("▶ 3/6 Seeding Stores (Retail & Outlet Centers across South India)...");
+  console.log("▶ 3/6 Seeding Stores (Agencies & Store Outlets across South India)...");
   let storesSeeded = 0;
   for (const s of MOCK_STORES) {
     await Store.findOneAndUpdate(

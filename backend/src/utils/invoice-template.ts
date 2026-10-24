@@ -318,7 +318,7 @@ export function renderInvoiceHtml(order: IOrder): string {
 
     <div class="grid-2">
       <div class="info-box">
-        <div class="info-title">Billed To (Retail Outlet)</div>
+        <div class="info-title">Billed To (Store / Agency Outlet)</div>
         <p style="font-weight: 700; font-size: 14px; color: #0f172a; margin-bottom: 4px;">${escapeHtml(order.storeName)}</p>
         <p>${escapeHtml([order.area, order.city, order.district, order.state].filter(Boolean).join(", "))}</p>
         <p style="margin-top: 4px; font-size: 12px; color: #64748b;">Pricing Category: <strong>${escapeHtml(order.agency || "Standard")}</strong></p>

@@ -124,7 +124,7 @@ export async function getPrices(req: Request, res: Response) {
  */
 export async function getPriceFilterOptions(_req: Request, res: Response) {
   try {
-    // Sourcing state and district from Store DB, agencies from Store DB (stores/retails) + Price DB (Rule 10)
+    // Sourcing state and district from Store DB, agencies from Store DB (stores/agencies) + Price DB (Rule 10)
     const [storeStates, storeDistricts, storeDocs, priceAgencies] = await Promise.all([
       Store.distinct("state"),
       Store.distinct("district"),
@@ -136,12 +136,12 @@ export async function getPriceFilterOptions(_req: Request, res: Response) {
     const districts = (storeDistricts as string[]).filter(Boolean).sort();
     const storeNames = storeDocs
       .map((s: any) => s.name as string)
-      .filter((n) => Boolean(n && n !== "Local retail store"));
+      .filter((n) => Boolean(n && n !== "Local store"));
 
     const agencies = Array.from(
       new Set([...storeNames, ...(priceAgencies as string[])])
     )
-      .filter((a) => Boolean(a && a !== "All agencies" && a !== "Local retail store"))
+      .filter((a) => Boolean(a && a !== "All agencies" && a !== "Local store"))
       .sort();
 
     res.json({

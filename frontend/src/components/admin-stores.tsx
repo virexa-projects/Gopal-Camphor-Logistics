@@ -102,7 +102,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       );
     }
     if (typeFilter !== "All types") {
-      filtered = filtered.filter((s) => (s.type || "retail") === typeFilter.toLowerCase());
+      filtered = filtered.filter((s) => (s.type || "store") === typeFilter.toLowerCase());
     }
     if (cityFilter !== "All cities") {
       filtered = filtered.filter((s) => s.city === cityFilter);
@@ -124,7 +124,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       district: s.district || "",
       address: s.address || "",
       contactPhone: "",
-      type: s.type || "retail",
+      type: s.type || "store",
       status: "active",
     }));
   }, [storesQuery.data, ws.stores, search, typeFilter, cityFilter, stateFilter, districtFilter]);
@@ -155,7 +155,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       state: payload.state,
       area: payload.area,
       address: payload.address || "",
-      type: payload.type || "retail",
+      type: payload.type || "store",
       ...(payload.district ? { district: payload.district } : {}),
     };
     ws.addStore(newStore);
@@ -174,7 +174,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       state: payload.state || editingStore?.state || "",
       area: payload.area || editingStore?.area || "",
       address: payload.address || editingStore?.address || "",
-      type: payload.type || editingStore?.type || "retail",
+      type: payload.type || editingStore?.type || "store",
       ...(updatedDistrict ? { district: updatedDistrict } : {}),
     };
     ws.updateStore(updatedStore);
@@ -215,17 +215,16 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
           <p className="mb-2 text-xs font-semibold text-primary">FIELD OPERATIONS</p>
           <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Stores</h1>
           <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-            Manage authorized retail stores, delivery outlets, and territorial address directories.
+            Manage authorized agencies, store outlets, and territorial address directories.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Button
-            size="sm"
+            className="h-9 px-4 text-xs font-semibold gap-2 rounded-lg shadow-xs cursor-pointer"
             onClick={() => {
               setEditingStore(null);
               setDrawerOpen(true);
             }}
-            className="gap-1.5 font-semibold"
           >
             <Plus className="size-4" /> Add store
           </Button>
@@ -301,7 +300,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             }}
           >
             <option value="All types">All types</option>
-            <option value="retail">Retail</option>
+            <option value="agency">Agency</option>
             <option value="store">Store</option>
           </TableFilter>
 
@@ -357,7 +356,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
                         {store.code || "STR-OUTLET"}
                       </span>
                       <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium capitalize bg-secondary text-secondary-foreground border border-border">
-                        {store.type || "retail"}
+                        {store.type || "store"}
                       </span>
                     </div>
                   </div>

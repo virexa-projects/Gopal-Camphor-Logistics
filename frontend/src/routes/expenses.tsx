@@ -5,6 +5,7 @@ import { ArrowLeft, Check, Clock, ExternalLink, Pencil, Plus, Search, SlidersHor
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { FieldBottomNav } from "@/components/field-bottom-nav";
 import { FieldProfileDropdown } from "@/components/field-header";
@@ -301,41 +302,17 @@ function ExpensesPage() {
                   triggerClassName="h-10 text-sm bg-background"
                 />
 
-                <DropdownSelect
-                  value={customOpen ? "custom" : datePreset}
-                  onChange={(v) => {
+
+                <DateRangePicker
+                  from={from}
+                  to={to}
+                  onChange={(f, t) => {
+                    setFrom(f);
+                    setTo(t);
                     setPage(1);
-                    if (v === "all") {
-                      setFrom("");
-                      setTo("");
-                      setDateCustom(false);
-                    } else if (v === "custom") {
-                      setCustomOpen(true);
-                    } else {
-                      const q = quick.find((x) => x.label === v)!;
-                      setFrom(q.from);
-                      setTo(q.to);
-                      setDateCustom(false);
-                    }
                   }}
-                  options={[
-                    { value: "all", label: "All dates" },
-                    ...quick.map((q) => ({ value: q.label, label: q.label })),
-                    { value: "custom", label: "Custom range" },
-                  ]}
-                  placeholder="All dates"
-                  searchPlaceholder="Search dates..."
-                  searchable={true}
-                  creatable={false}
-                  className="w-44"
-                  triggerClassName="h-10 text-sm bg-background"
                 />
-                {customOpen && <>
-                  <Input type="date" aria-label="From date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} className="h-10 w-40" />
-                  <span className="text-sm text-muted-foreground">to</span>
-                  <Input type="date" aria-label="To date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} className="h-10 w-40" />
-                </>}
-                {anyFilter && <button type="button" onClick={() => { clearFilters(); setDateCustom(false); }} className="text-sm font-medium text-primary hover:underline">Clear</button>}
+                {anyFilter && <button type="button" onClick={() => { clearFilters(); setDateCustom(false); }} className="text-sm font-medium text-primary hover:underline cursor-pointer">Clear</button>}
               </div>
 
               <div className="flex items-center justify-between border-b border-border/60 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">

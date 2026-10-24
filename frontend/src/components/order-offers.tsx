@@ -180,13 +180,13 @@ export function OffersCard({
       {/* Applied Coupon Info Box */}
       {appliedCouponItem && (
         <div className="flex items-center justify-between rounded-lg border border-dashed border-emerald-500/50 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-foreground">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <div className="min-w-0">
-              <p className="font-semibold text-emerald-700 dark:text-emerald-300 truncate">
+            <div className="min-w-0 flex-1">
+              <p className="font-semibold text-emerald-700 dark:text-emerald-300">
                 Coupon <span className="font-mono font-bold">{appliedCouponItem.code}</span> applied!
               </p>
-              <p className="text-[11px] text-muted-foreground truncate">
+              <p className="text-[11px] text-muted-foreground">
                 {appliedDiscountAmount > 0
                   ? `Saved ${formatRupees(appliedDiscountAmount)} on this order`
                   : describeDiscount(appliedCouponItem)}
@@ -201,7 +201,7 @@ export function OffersCard({
               onApply("");
               setPromoInput("");
             }}
-            className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive cursor-pointer shrink-0"
+            className="h-7 px-2 text-xs font-semibold text-muted-foreground hover:text-destructive cursor-pointer shrink-0"
           >
             Remove
           </Button>
@@ -232,12 +232,12 @@ export function OffersCard({
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                     <span className="font-mono text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-primary/10 text-primary border border-primary/20 shrink-0">
                       {coupon.code}
                     </span>
                     {savings > 0 && (
-                      <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 truncate">
+                      <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
                         Save {formatRupees(savings)}
                       </span>
                     )}

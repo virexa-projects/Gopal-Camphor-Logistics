@@ -5,7 +5,7 @@ export const Route = createFileRoute("/admin/stores")({
   head: () => ({
     meta: [
       { title: "Stores & Outlets | Gopal Karpooram Admin" },
-      { name: "description", content: "Manage retail outlets, store areas and address directories." },
+      { name: "description", content: "Manage agencies, store outlets, areas and address directories." },
     ],
   }),
   component: AdminStores,

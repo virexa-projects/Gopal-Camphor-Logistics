@@ -28,7 +28,7 @@ export type Store = {
   city: string;
   area: string;
   address: string;
-  type?: ("retail" | "store") | undefined;
+  type?: ("agency" | "store") | undefined;
 };
 
 export type RegionalPrice = {
