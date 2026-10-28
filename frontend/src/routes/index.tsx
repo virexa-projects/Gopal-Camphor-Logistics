@@ -28,9 +28,10 @@ import { usePricesQuery } from "@/hooks/usePrices";
 import { useCouponsQuery } from "@/hooks/useCoupons";
 import { buildWhatsappOrderUrl, buildOrderApiPayload } from "@/lib/order-whatsapp";
 import { useOrderDeskSync, invalidateOrderDeskQueries } from "@/hooks/useOrderDeskSync";
+import { OrderCouponsPage } from "@/components/order-coupons-page";
 
 type OrderSearch = {
-  step?: "details" | "products" | "send";
+  step?: "details" | "products" | "send" | "coupons";
   storeId?: string;
 };
 
@@ -39,7 +40,7 @@ export const Route = createFileRoute("/")({
     const rawStep = search["step"];
     const rawStoreId = search["storeId"];
     return {
-      ...(rawStep === "products" || rawStep === "send" ? { step: rawStep } : {}),
+      ...(rawStep === "products" || rawStep === "send" || rawStep === "coupons" ? { step: rawStep } : {}),
       ...(typeof rawStoreId === "string" && rawStoreId.trim() ? { storeId: rawStoreId.trim() } : {}),
     };
   },
@@ -57,11 +58,19 @@ export const Route = createFileRoute("/")({
   component: OrderDesk,
 });
 
-type Step = "details" | "products" | "send";
+type Step = "details" | "products" | "send" | "coupons";
 
 function OrderDesk() {
   const staffMember = useRequireStaff();
-  if (!staffMember) return <main className="min-h-screen bg-background" aria-busy="true" />;
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted || !staffMember) {
+    return <main className="min-h-screen bg-background" aria-busy="true" />;
+  }
   return <OrderDeskScreen staffName={staffMember.name} />;
 }
 
@@ -81,14 +90,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     const list = productsQuery.data?.data;
     if (list && Array.isArray(list) && list.length > 0) {
       return list.map((item) => ({
-        id: item.id,
-        name: item.name,
-        code: item.code,
-        description: item.description,
-        category: item.category,
-        unit: item.unit,
-        image: item.image,
-        active: item.active,
+        id: item.id, name: item.name, code: item.code, description: item.description,
+        category: item.category, unit: item.unit, image: item.image, active: item.active,
         ...(item.images ? { images: item.images } : {}),
       }));
     }
@@ -99,13 +102,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     const list = pricesQuery.data?.data;
     if (!list || !Array.isArray(list) || !list.length) return prices;
     return list.map((item) => ({
-      id: item.id,
-      productId: item.productId,
-      state: item.state,
-      district: item.district,
-      agency: item.agency,
-      amount: item.amount,
-      gstRate: item.gstRate,
+      id: item.id, productId: item.productId, state: item.state, district: item.district,
+      agency: item.agency, amount: item.amount, gstRate: item.gstRate,
     }));
   }, [pricesQuery.data?.data, prices]);
 
@@ -136,26 +134,10 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const step: Step = searchParams.step || "details";
 
   const {
-    state,
-    district,
-    city,
-    storeName,
-    storeId,
-    agency,
-    states,
-    districts,
-    cities,
-    storeNames,
-    storeOutlets,
-    selectedStore,
-    agencies,
-    onStateChange,
-    onDistrictChange,
-    onCityChange,
-    onStoreNameChange,
-    onStoreIdChange,
-    onAgencyChange,
-    resetSelection,
+    state, district, city, storeName, storeId, agency,
+    states, districts, cities, storeNames, storeOutlets,
+    selectedStore, agencies, onStateChange, onDistrictChange,
+    onCityChange, onStoreNameChange, onStoreIdChange, onAgencyChange, resetSelection,
   } = useOrderStoreSelection({
     stores,
     prices,
@@ -163,13 +145,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     urlStoreId: searchParams.storeId,
     onSyncStoreId: (newStoreId) => {
       navigate({
-        search: (prev) => {
-          if (prev.storeId === newStoreId) return prev;
-          const next: { step?: Step; storeId?: string } = {};
-          if (prev.step) next.step = prev.step;
-          if (newStoreId) next.storeId = newStoreId;
-          return next;
-        },
+        search: (prev) => prev.storeId === newStoreId ? prev : { ...(prev.step ? { step: prev.step } : {}), ...(newStoreId ? { storeId: newStoreId } : {}) },
         replace: true,
       });
     },
@@ -414,11 +390,34 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     });
 
     window.open(whatsappUrl, "_blank", "noopener,noreferrer");
-    setShareNote(`Order ${effectiveOrderNum} saved to database. WhatsApp opened for +91 99449 43245 with invoice link & GPS location.`);
+    setShareNote(`Order ${effectiveOrderNum} saved to database. WhatsApp opened for +91 99449 43245 with Excel download link & GPS location.`);
   }
 
   const hasPinnedLocation = Boolean(accurateLocation?.latitude && accurateLocation?.longitude);
   const detailsReady = Boolean(selectedStore) && hasPinnedLocation && (agencies.length === 0 || agencies.includes(agency));
+
+  if (step === "coupons") {
+    return (
+      <main className="min-h-screen bg-[#f4f6fa] dark:bg-background text-foreground w-full">
+        <OrderCouponsPage
+          allCoupons={liveCoupons}
+          offers={offers}
+          subtotal={subtotal}
+          appliedCode={appliedCode}
+          agency={agency}
+          onApplyCoupon={(code) => {
+            setAppliedCode(code);
+            setStep("send");
+            window.scrollTo({ top: 0 });
+          }}
+          onBack={() => {
+            setStep("send");
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      </main>
+    );
+  }
 
   return (
     <main className="min-h-screen bg-background text-foreground pb-24 lg:flex lg:items-start lg:pb-0 w-full max-w-full overflow-x-hidden">
@@ -475,6 +474,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 category={category}
                 search={search}
                 cart={cart}
+                selectedStore={selectedStore}
                 onSetSearch={setSearch}
                 onSetCategory={setCategory}
                 onBackToDetails={() => {
@@ -525,6 +525,10 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                   window.scrollTo({ top: 0 });
                 }}
                 onSendWhatsapp={openWhatsapp}
+                onViewAllCoupons={() => {
+                  setStep("coupons");
+                  window.scrollTo({ top: 0 });
+                }}
               />
             )}
 

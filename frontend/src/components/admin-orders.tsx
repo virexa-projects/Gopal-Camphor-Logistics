@@ -354,16 +354,21 @@ function OrderPanel({
           </div>
           <div className="border-t border-border px-6 py-4 flex flex-col sm:flex-row gap-3">
             <a
+              href={`/api/orders/${o.number}/excel`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+            >
+              <Download className="size-3.5" /> Download Excel (.xlsx) <ExternalLink className="size-3" />
+            </a>
+            <a
               href={`/api/orders/${o.number}/invoice`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
             >
-              <FileText className="size-3.5" /> View / Print Tax Invoice <ExternalLink className="size-3" />
+              <FileText className="size-3.5" /> View Tax Invoice <ExternalLink className="size-3" />
             </a>
-            <Button variant="outline" className="h-10 flex-1 gap-2 text-xs font-semibold cursor-pointer" onClick={() => downloadOrdersCsv([o], `order-${o.number}.csv`)}>
-              <Download className="size-3.5" /> Download CSV
-            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

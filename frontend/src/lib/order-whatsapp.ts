@@ -151,7 +151,7 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
       ? window.location.origin
       : "");
 
-  const invoiceUrl = `${origin}/api/orders/${orderNumber}/invoice`;
+  const excelUrl = `${origin}/api/orders/${orderNumber}/excel`;
   const cityKey = (city || selectedStore?.city || "").toLowerCase().trim();
   const fallbackCoords = STORE_CITY_COORDINATES[cityKey] || { lat: 11.016844, lng: 76.955832 };
   const effectiveLat = accurateLocation?.latitude ?? fallbackCoords.lat;
@@ -170,7 +170,7 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     "",
     locationUrl ? `📍 *Verified Store Visit GPS Proof:*\n${locationUrl}` : `📍 *Visit Location:*\n${visitLocation || "Recorded"}`,
     "",
-    `📄 *Download Official Sales Invoice:*\n${invoiceUrl}`,
+    `📊 *Download Order Details (Excel Sheet):*\n${excelUrl}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `*ITEMS ORDERED:*`,
     ...cartDetails.map(
@@ -183,8 +183,8 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     `*TOTAL AMOUNT: ${formatRupees(total)}*`,
     ...(remark.trim() ? ["", `*Remark:* ${remark.trim()}`] : []),
     "",
-    `_Tap to download/print official invoice:_`,
-    invoiceUrl,
+    `_Tap to download order details (Excel sheet):_`,
+    excelUrl,
   ];
 
   const targetWhatsApp = APP_CONFIG.whatsappTargetPhone;

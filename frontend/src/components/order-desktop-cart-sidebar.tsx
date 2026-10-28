@@ -116,9 +116,9 @@ export function OrderDesktopCartSidebar({
             </div>
             <div>
               <dt className="text-muted-foreground">GPS Location</dt>
-              <dd className="mt-0.5 font-mono text-foreground font-medium">
+              <dd className="mt-0.5 text-foreground font-medium">
                 {accurateLocation?.latitude && accurateLocation?.longitude
-                  ? `${accurateLocation.latitude.toFixed(6)}°, ${accurateLocation.longitude.toFixed(6)}°`
+                  ? "Captured & Verified"
                   : "Not pinned"}
               </dd>
             </div>

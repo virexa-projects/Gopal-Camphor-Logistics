@@ -1,7 +1,7 @@
-import { Search, ShoppingBasket, ShoppingCart, Trash2, X } from "lucide-react";
+import { Search, ShoppingBasket, ShoppingCart, Store as StoreIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QuantityStepper } from "@/components/quantity-stepper";
-import { formatRupees, type Product, type RegionalPrice } from "@/lib/workspace-data";
+import { formatRupees, type Product, type RegionalPrice, type Store } from "@/lib/workspace-data";
 
 interface OrderCatalogStepProps {
   filteredProducts: Product[];
@@ -9,9 +9,10 @@ interface OrderCatalogStepProps {
   category: string;
   search: string;
   cart: { productId: string; quantity: number }[];
+  selectedStore?: Store | null | undefined;
   onSetSearch: (query: string) => void;
   onSetCategory: (cat: string) => void;
-  onBackToDetails: () => void;
+  onBackToDetails?: () => void;
   onOpenProductSheet: (productId: string) => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onClearCart?: () => void;
@@ -29,6 +30,7 @@ export function OrderCatalogStep({
   category,
   search,
   cart,
+  selectedStore,
   onSetSearch,
   onSetCategory,
   onBackToDetails,
@@ -49,27 +51,16 @@ export function OrderCatalogStep({
             Add products
           </h1>
         </div>
-        <div className="flex items-center gap-2">
-          {cart.length > 0 && onClearCart && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-xs text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30 gap-1.5 cursor-pointer"
-              onClick={onClearCart}
-              title="Clear all items from cart"
-            >
-              <Trash2 className="size-3.5" /> Clear cart
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-xs cursor-pointer"
-            onClick={onBackToDetails}
-          >
-            Change outlet
-          </Button>
-        </div>
+
+        {/* Selected Store Name Display */}
+        {selectedStore && (
+          <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card px-3.5 py-1.5 shadow-2xs">
+            <StoreIcon className="size-3.5 text-primary shrink-0" />
+            <span className="text-xs font-bold text-foreground truncate max-w-[180px] sm:max-w-xs">
+              {selectedStore.name}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Sticky Search & Horizontal Category Pills Bar */}
@@ -155,11 +146,6 @@ export function OrderCatalogStep({
                     height={1024}
                     className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                   />
-                  {quantity > 0 && (
-                    <span className="absolute right-2 top-2 grid min-w-5 place-items-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow-xs">
-                      {quantity}
-                    </span>
-                  )}
                 </button>
 
                 {/* Card Content with Clear Product Code & Full Name */}

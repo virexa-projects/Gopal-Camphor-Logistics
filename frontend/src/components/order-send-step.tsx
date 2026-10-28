@@ -56,6 +56,7 @@ interface OrderSendStepProps {
   onBackToProducts: () => void;
   onBackToDetails: () => void;
   onSendWhatsapp: () => void;
+  onViewAllCoupons?: () => void;
 }
 
 /**
@@ -91,6 +92,7 @@ export function OrderSendStep({
   onBackToProducts,
   onBackToDetails,
   onSendWhatsapp,
+  onViewAllCoupons,
 }: OrderSendStepProps) {
   const isOrderSaved = Boolean(isSaved || savedOrderNumber || shareNote);
   const hasCoordinates = Boolean(location?.latitude && location?.longitude);
@@ -163,9 +165,9 @@ export function OrderSendStep({
               {/* High-accuracy GPS coords display */}
               {hasCoordinates && location ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1 font-mono text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded-md">
+                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded-md">
                     <Navigation className="size-3" />
-                    {location.latitude.toFixed(6)}°, {location.longitude.toFixed(6)}° (±{location.accuracy}m)
+                    GPS Verified{location.accuracy > 0 ? ` (±${location.accuracy}m)` : ""}
                   </span>
                   {location.mapsUrl && (
                     <a
@@ -301,6 +303,7 @@ export function OrderSendStep({
                   onApplyCoupon(code);
                   onSetOfferNote("");
                 }}
+                onViewAllCoupons={onViewAllCoupons}
               />
               <PriceBreakdown
                 subtotal={subtotal}
@@ -368,21 +371,20 @@ export function OrderSendStep({
           </div>
         </div>
 
-        {/* 2. Offers & Coupons Card (1-click Apply suggestions & Auto-fill) */}
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
-          <OffersCard
-            offers={offers}
-            allCoupons={allCoupons}
-            subtotal={subtotal}
-            appliedCode={appliedCoupon?.code ?? ""}
-            note={offerNote}
-            agency={agency}
-            onApply={(code) => {
-              onApplyCoupon(code);
-              onSetOfferNote("");
-            }}
-          />
-        </div>
+        {/* 2. Offers & Coupons Card (Zomato-style trigger strip) */}
+        <OffersCard
+          offers={offers}
+          allCoupons={allCoupons}
+          subtotal={subtotal}
+          appliedCode={appliedCoupon?.code ?? ""}
+          note={offerNote}
+          agency={agency}
+          onApply={(code) => {
+            onApplyCoupon(code);
+            onSetOfferNote("");
+          }}
+          onViewAllCoupons={onViewAllCoupons}
+        />
       </aside>
     </section>
   );

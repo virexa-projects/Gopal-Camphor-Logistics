@@ -135,7 +135,7 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
           longitude: Number(longitude.toFixed(6)),
           accuracy: roundedAccuracy,
           mapsUrl,
-          address: `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`,
+          address: "GPS location captured",
           timestamp: new Date(position.timestamp).toISOString(),
         };
 

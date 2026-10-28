@@ -295,6 +295,9 @@ export function renderInvoiceHtml(order: IOrder): string {
 <body>
   <div class="invoice-card">
     <div class="actions-bar">
+      <a href="/api/orders/${escapeHtml(order.orderNumber)}/excel" class="btn" style="background: #16a34a; text-decoration: none;">
+        📊 Download Excel (.xlsx)
+      </a>
       <button type="button" class="btn btn-outline" id="btnPrint">
         🖨 Print Invoice (A4)
       </button>

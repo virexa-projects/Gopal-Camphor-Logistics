@@ -5,6 +5,7 @@ import { Coupon, ICoupon } from "../models/coupon.model.js";
 import { CreateOrderInput, OrderQueryInput, orderQuerySchema, UpdateOrderStatusInput } from "../schemas/order.schema.js";
 import { broadcastNewOrder, broadcastOrderStatusUpdated } from "../websocket.js";
 import { renderInvoiceHtml } from "../utils/invoice-template.js";
+import { generateOrderExcelBuffer } from "../utils/order-excel.js";
 
 // Standardized regional store GPS coordinates across Tamil Nadu (Rule 1 & Rule 9)
 const CITY_FALLBACK_COORDINATES: Record<string, { lat: number; lng: number }> = {
@@ -295,6 +296,7 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
 /**
  * GET /api/orders/:id/invoice
  * Public sales tax invoice endpoint designed to be opened from WhatsApp links and downloaded/printed as PDF.
+ * Supports ?format=excel to seamlessly download the Excel spreadsheet.
  */
 export async function getOrderInvoice(req: Request, res: Response): Promise<void> {
   try {
@@ -302,7 +304,7 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
     const isObjectId = /^[0-9a-fA-F]{24}$/.test(idStr);
     const order = await Order.findOne({
       $or: isObjectId ? [{ _id: idStr }, { orderNumber: idStr }] : [{ orderNumber: idStr }],
-    }).lean();
+    });
 
     if (!order) {
       res.status(404).send(`
@@ -318,12 +320,53 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
       return;
     }
 
-    const html = renderInvoiceHtml(order as any);
+    // Direct download as Excel if requested via format=excel
+    if (req.query.format === "excel" || req.query.download === "excel") {
+      const excelBuffer = await generateOrderExcelBuffer(order);
+      const fileName = `Order_${order.orderNumber}.xlsx`;
+      res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+      res.setHeader("Content-Length", excelBuffer.length);
+      res.send(excelBuffer);
+      return;
+    }
+
+    const html = renderInvoiceHtml(order.toObject() as any);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(html);
   } catch (error) {
     console.error("[Order Controller] getOrderInvoice error:", error);
     res.status(500).send("Failed to render invoice");
+  }
+}
+
+/**
+ * GET /api/orders/:id/excel
+ * Generates and downloads a formatted Excel sheet (.xlsx) with complete order details.
+ */
+export async function getOrderExcel(req: Request, res: Response): Promise<void> {
+  try {
+    const idStr = Array.isArray(req.params.id) ? req.params.id[0] || "" : req.params.id || "";
+    const isObjectId = /^[0-9a-fA-F]{24}$/.test(idStr);
+    const order = await Order.findOne({
+      $or: isObjectId ? [{ _id: idStr }, { orderNumber: idStr }] : [{ orderNumber: idStr }],
+    });
+
+    if (!order) {
+      res.status(404).json({ success: false, message: `Order "${idStr}" not found` });
+      return;
+    }
+
+    const excelBuffer = await generateOrderExcelBuffer(order);
+    const fileName = `Order_${order.orderNumber}.xlsx`;
+
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+    res.setHeader("Content-Length", excelBuffer.length);
+    res.send(excelBuffer);
+  } catch (error) {
+    console.error("[Order Controller] getOrderExcel error:", error);
+    res.status(500).json({ success: false, message: "Failed to generate Excel file" });
   }
 }
 

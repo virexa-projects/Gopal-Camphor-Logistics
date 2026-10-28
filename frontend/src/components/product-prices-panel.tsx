@@ -7,7 +7,6 @@ import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { ALL_AGENCIES, ALL_DISTRICTS } from "@/lib/workspace-data";
 import type { Product, RegionalPrice } from "@/lib/workspace-data";
 import { diffPriceRows, rowsFromPrices, validatePriceRows, type PriceRow } from "@/lib/price-rows";
-import { useQuickAddLocationMutation } from "@/hooks/useLocations";
 
 const GST_RATES = [0, 5, 12, 18, 28];
 const newKey = () => `new-${Math.random().toString(36).slice(2)}`;
@@ -25,7 +24,6 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
   onClose: () => void;
   onSave: (changes: ReturnType<typeof diffPriceRows>, productName: string, productId?: string) => void;
 }) {
-  const quickAddLocationMutation = useQuickAddLocationMutation();
   const [selectedId, setSelectedId] = useState("");
   const [rows, setRows] = useState<PriceRow[]>([]);
   const product = products.find((item) => item.id === selectedId);
@@ -125,7 +123,7 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                             });
                           }}
                           onCreateOption={(newVal) => {
-                            void quickAddLocationMutation.mutateAsync({ state: newVal });
+                            update(row.key, { state: newVal });
                           }}
                           options={states}
                           placeholder="Select state..."
@@ -140,10 +138,7 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                           onChange={(v) => update(row.key, { district: v })}
                           onCreateOption={(newVal) => {
                             if (newVal !== ALL_DISTRICTS) {
-                              void quickAddLocationMutation.mutateAsync({
-                                state: row.state || "Tamil Nadu",
-                                district: newVal,
-                              });
+                              update(row.key, { district: newVal });
                             }
                           }}
                           options={[ALL_DISTRICTS, ...rowDistricts]}

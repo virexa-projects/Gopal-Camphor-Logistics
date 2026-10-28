@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { Minus, Plus, ShoppingCart, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,7 +29,59 @@ export function OrderProductDialog({
   onConfirm,
   onClose,
 }: OrderProductDialogProps) {
+  const [localInput, setLocalInput] = useState<string>(String(quantity || 1));
+
+  useEffect(() => {
+    setLocalInput(String(quantity || 1));
+  }, [quantity, product?.id]);
+
   if (!product) return null;
+
+  const handleDecrement = () => {
+    const current = parseInt(localInput, 10) || quantity || 1;
+    const next = Math.max(1, current - 1);
+    setLocalInput(String(next));
+    onQuantityChange(next);
+  };
+
+  const handleIncrement = () => {
+    const current = parseInt(localInput, 10) || quantity || 1;
+    const next = current + 1;
+    setLocalInput(String(next));
+    onQuantityChange(next);
+  };
+
+  const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const clean = event.target.value.replace(/\D/g, "");
+    setLocalInput(clean);
+
+    if (clean !== "") {
+      const parsed = parseInt(clean, 10);
+      if (!isNaN(parsed) && parsed >= 1) {
+        onQuantityChange(parsed);
+      }
+    }
+  };
+
+  const handleBlur = () => {
+    if (!localInput || parseInt(localInput, 10) < 1) {
+      setLocalInput("1");
+      onQuantityChange(1);
+    } else {
+      const parsed = parseInt(localInput, 10);
+      setLocalInput(String(parsed));
+      onQuantityChange(parsed);
+    }
+  };
+
+  const handleConfirm = () => {
+    if (!localInput || parseInt(localInput, 10) < 1) {
+      onQuantityChange(1);
+    } else {
+      onQuantityChange(parseInt(localInput, 10));
+    }
+    onConfirm();
+  };
 
   return (
     <div
@@ -118,20 +171,19 @@ export function OrderProductDialog({
                 size="icon"
                 className="size-11 shrink-0 rounded-full"
                 aria-label={`Remove one ${product.name}`}
-                onClick={() => onQuantityChange(Math.max(1, quantity - 1))}
+                onClick={handleDecrement}
               >
                 <Minus className="size-4" />
               </Button>
               <Input
-                type="number"
-                min="1"
-                step="1"
+                type="text"
                 inputMode="numeric"
-                value={quantity}
+                pattern="[0-9]*"
+                value={localInput}
                 aria-label={`${product.name} quantity`}
-                onChange={(event) =>
-                  onQuantityChange(Math.max(1, Number.parseInt(event.target.value, 10) || 1))
-                }
+                onChange={handleInputChange}
+                onBlur={handleBlur}
+                onFocus={(e) => e.target.select()}
                 className="h-12 flex-1 rounded-md text-center text-lg font-bold tabular-nums"
               />
               <Button
@@ -140,7 +192,7 @@ export function OrderProductDialog({
                 size="icon"
                 className="size-11 shrink-0 rounded-full"
                 aria-label={`Add one ${product.name}`}
-                onClick={() => onQuantityChange(quantity + 1)}
+                onClick={handleIncrement}
               >
                 <Plus className="size-4" />
               </Button>
@@ -149,7 +201,7 @@ export function OrderProductDialog({
 
           <Button
             className="mt-4 h-12 w-full justify-between text-sm font-semibold cursor-pointer"
-            onClick={onConfirm}
+            onClick={handleConfirm}
             disabled={!price}
           >
             <span className="flex items-center gap-2">
@@ -157,7 +209,7 @@ export function OrderProductDialog({
               {inCart ? "Update cart" : "Add to cart"}
             </span>
             <span className="tabular-nums">
-              {formatRupees((price?.amount ?? 0) * quantity)}
+              {formatRupees((price?.amount ?? 0) * (parseInt(localInput, 10) || quantity || 1))}
             </span>
           </Button>
         </div>

@@ -22,6 +22,7 @@ import {
   useUpdateStoreMutation,
   useDeleteStoreMutation,
 } from "@/hooks/useStores";
+import { useStoreLocations } from "@/hooks/useStoreLocations";
 import {
   Dialog,
   DialogContent,
@@ -132,18 +133,35 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
   const totalCount = storesQuery.data?.pagination?.total ?? stores.length;
   const pageCount = storesQuery.data?.pagination?.totalPages ?? Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
-  // Dynamic filter lists directly from backend store filter query (Rule 7 & Rule 10)
-  const availableCities = React.useMemo(() => {
-    return filterOptionsQuery.data?.cities || [];
-  }, [filterOptionsQuery.data?.cities]);
+  const {
+    states: locationStates,
+    districts: locationDistricts,
+    cities: locationCities,
+    districtsByState,
+    citiesByDistrict,
+  } = useStoreLocations();
 
+  // Dynamic filter lists sourced from Master Locations + existing stores (Rule 7 & Rule 10)
   const availableStates = React.useMemo(() => {
-    return filterOptionsQuery.data?.states || [];
-  }, [filterOptionsQuery.data?.states]);
+    const fromStores = filterOptionsQuery.data?.states || [];
+    return Array.from(new Set([...fromStores, ...(locationStates || [])])).filter(Boolean).sort();
+  }, [filterOptionsQuery.data?.states, locationStates]);
 
   const availableDistricts = React.useMemo(() => {
-    return filterOptionsQuery.data?.districts || [];
-  }, [filterOptionsQuery.data?.districts]);
+    if (stateFilter !== "All states" && districtsByState[stateFilter]) {
+      return districtsByState[stateFilter];
+    }
+    const fromStores = filterOptionsQuery.data?.districts || [];
+    return Array.from(new Set([...fromStores, ...(locationDistricts || [])])).filter(Boolean).sort();
+  }, [stateFilter, districtsByState, filterOptionsQuery.data?.districts, locationDistricts]);
+
+  const availableCities = React.useMemo(() => {
+    if (districtFilter !== "All districts" && citiesByDistrict[districtFilter]) {
+      return citiesByDistrict[districtFilter];
+    }
+    const fromStores = filterOptionsQuery.data?.cities || [];
+    return Array.from(new Set([...fromStores, ...(locationCities || [])])).filter(Boolean).sort();
+  }, [districtFilter, citiesByDistrict, filterOptionsQuery.data?.cities, locationCities]);
 
   // Drawer Save Actions
   const handleSaveCreate = async (payload: CreateStorePayload) => {
