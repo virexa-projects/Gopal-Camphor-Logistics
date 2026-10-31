@@ -35,6 +35,27 @@ export function OrderProductDialog({
     setLocalInput(String(quantity || 1));
   }, [quantity, product?.id]);
 
+  // Lock background body scrolling while modal is open (Rule 1 & Rule 6)
+  useEffect(() => {
+    if (!product) return;
+    const originalOverflow = document.body.style.overflow;
+    const originalOverscroll = document.body.style.overscrollBehavior;
+
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "none";
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      document.body.style.overscrollBehavior = originalOverscroll;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [product, onClose]);
+
   if (!product) return null;
 
   const handleDecrement = () => {
@@ -75,17 +96,35 @@ export function OrderProductDialog({
   };
 
   const handleConfirm = () => {
+    let finalQty = 1;
     if (!localInput || parseInt(localInput, 10) < 1) {
+      finalQty = 1;
+      setLocalInput("1");
       onQuantityChange(1);
     } else {
-      onQuantityChange(parseInt(localInput, 10));
+      finalQty = parseInt(localInput, 10);
+      onQuantityChange(finalQty);
     }
+
+    // Dismiss virtual keyboard on mobile by blurring focused element
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+
     onConfirm();
   };
 
+  const unitPrice = price?.amount ?? 0;
+  const gstRate = price?.gstRate ?? 0;
+  const parsedQuantity = parseInt(localInput, 10) || quantity || 1;
+  const unitGst = unitPrice * (gstRate / 100);
+  const unitPriceWithGst = unitPrice + unitGst;
+  const totalAmountWithGst = unitPriceWithGst * parsedQuantity;
+  const totalGstAmount = unitGst * parsedQuantity;
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-foreground/40 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 backdrop-blur-sm p-0 overscroll-none sm:items-center sm:p-4"
       role="presentation"
       onClick={onClose}
     >
@@ -93,114 +132,179 @@ export function OrderProductDialog({
         role="dialog"
         aria-modal="true"
         aria-label={`${product.name} details`}
-        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] w-full max-w-xl flex-col overflow-y-auto rounded-t-2xl border border-border bg-background pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[85vh] sm:max-w-3xl sm:flex-row sm:overflow-hidden sm:rounded-2xl sm:pb-0"
+        className="relative flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border border-border bg-background shadow-2xl sm:max-h-[85vh] sm:max-w-3xl sm:flex-row sm:rounded-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="relative sm:flex sm:w-[46%] sm:shrink-0 sm:flex-col sm:justify-center sm:border-r sm:border-border">
-          <ProductGallery key={product.id} images={productPhotos(product)} name={product.name} />
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Close product details"
-            className="absolute right-3 top-3 size-9 rounded-full bg-background/90 backdrop-blur sm:hidden cursor-pointer"
-            onClick={onClose}
-          >
-            <X className="size-4" />
-          </Button>
-          <div className="absolute left-3 top-3 flex items-center gap-1.5 sm:hidden">
-            <span className="rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground backdrop-blur">
-              {product.category}
-            </span>
-            {product.code && (
-              <span className="rounded-full border border-border/60 bg-background/90 px-2 py-0.5 text-[10px] font-mono font-bold text-foreground backdrop-blur">
-                {product.code}
+        {/* Scrollable Container (Mobile: gallery + content scroll together; Desktop: side-by-side) */}
+        <div className="flex flex-1 flex-col overflow-y-auto overscroll-contain sm:flex-row sm:overflow-hidden">
+          {/* Left Column / Image Gallery */}
+          <div className="relative sm:flex sm:w-[46%] sm:shrink-0 sm:flex-col sm:justify-center sm:border-r sm:border-border">
+            <ProductGallery key={product.id} images={productPhotos(product)} name={product.name} />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Close product details"
+              className="absolute right-3 top-3 size-9 rounded-full bg-background/90 backdrop-blur sm:hidden cursor-pointer"
+              onClick={onClose}
+            >
+              <X className="size-4" />
+            </Button>
+            <div className="absolute left-3 top-3 flex items-center gap-1.5 sm:hidden">
+              <span className="rounded-full bg-background/90 px-2.5 py-1 text-[10px] font-semibold text-muted-foreground backdrop-blur">
+                {product.category}
               </span>
-            )}
+              {product.code && (
+                <span className="rounded-full border border-border/60 bg-background/90 px-2 py-0.5 text-[10px] font-mono font-bold text-foreground backdrop-blur">
+                  {product.code}
+                </span>
+              )}
+            </div>
           </div>
+
+          {/* Right Column / Product Information & Form */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleConfirm();
+            }}
+            className="relative flex flex-1 flex-col px-5 pt-4 pb-4 sm:justify-between sm:overflow-y-auto sm:px-8 sm:py-8"
+          >
+            <div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Close product details"
+                className="absolute right-4 top-4 hidden size-9 rounded-full sm:inline-flex cursor-pointer hover:bg-muted"
+                onClick={onClose}
+              >
+                <X className="size-4" />
+              </Button>
+              <div className="mb-3 hidden w-fit items-center gap-2 sm:flex">
+                <span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">
+                  {product.category}
+                </span>
+                {product.code && (
+                  <span className="rounded-full border border-border/60 bg-muted/60 px-2.5 py-0.5 text-[10px] font-mono font-bold text-foreground">
+                    {product.code}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h2 className="font-display text-lg font-semibold leading-tight sm:text-2xl">{product.name}</h2>
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground">{product.description}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-lg font-bold tabular-nums sm:text-2xl text-foreground">
+                    {price ? formatRupees(price.amount) : "Price not set"}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground font-medium">per unit (excl. GST)</p>
+                </div>
+              </div>
+              {price && gstRate > 0 && (
+                <div className="mt-2.5 flex items-center justify-between rounded-lg bg-muted/60 px-3 py-1.5 text-xs">
+                  <span className="text-muted-foreground">
+                    + {gstRate}% GST ({formatRupees(unitGst)})
+                  </span>
+                  <span className="font-semibold text-foreground">
+                    = {formatRupees(unitPriceWithGst)} / unit (incl. GST)
+                  </span>
+                </div>
+              )}
+
+              <div className="mt-4 border-t border-border pt-4">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                  <p className="text-xs font-semibold">
+                    Quantity <span className="font-normal text-muted-foreground">(units)</span>
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">1 unit · {product.unit}</p>
+                </div>
+                <div className="mt-2.5 flex items-center gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-11 shrink-0 rounded-full cursor-pointer"
+                    aria-label={`Remove one ${product.name}`}
+                    onClick={handleDecrement}
+                  >
+                    <Minus className="size-4" />
+                  </Button>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    enterKeyHint="done"
+                    value={localInput}
+                    aria-label={`${product.name} quantity`}
+                    onChange={handleInputChange}
+                    onBlur={handleBlur}
+                    onFocus={(e) => {
+                      e.target.select();
+                      setTimeout(() => {
+                        e.target.scrollIntoView({ behavior: "smooth", block: "center" });
+                      }, 200);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        (e.target as HTMLInputElement).blur();
+                        handleConfirm();
+                      }
+                    }}
+                    className="h-12 flex-1 rounded-md text-center text-lg font-bold tabular-nums"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="size-11 shrink-0 rounded-full cursor-pointer"
+                    aria-label={`Add one ${product.name}`}
+                    onClick={handleIncrement}
+                  >
+                    <Plus className="size-4" />
+                  </Button>
+                </div>
+              </div>
+
+              {price && (
+                <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground px-1">
+                  <span>
+                    {parsedQuantity} × {formatRupees(unitPrice)} (+{formatRupees(totalGstAmount)} GST)
+                  </span>
+                  <span className="font-bold text-foreground tabular-nums">
+                    Total: {formatRupees(totalAmountWithGst)}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Desktop CTA Button */}
+            <div className="hidden sm:block mt-4">
+              <Button
+                type="submit"
+                className="h-12 w-full justify-between text-sm font-semibold cursor-pointer shadow-sm"
+                disabled={!price}
+              >
+                <span className="flex items-center gap-2">
+                  <ShoppingCart className="size-4" />
+                  {inCart ? "Update cart" : "Add to cart"}
+                </span>
+                <span className="tabular-nums font-bold">
+                  {formatRupees(totalAmountWithGst)}
+                </span>
+              </Button>
+            </div>
+          </form>
         </div>
 
-        <div className="relative px-5 pt-4 sm:flex sm:min-w-0 sm:flex-1 sm:flex-col sm:justify-center sm:overflow-y-auto sm:px-8 sm:py-8">
+        {/* Mobile Sticky Bottom CTA Bar (Rule 1 & Rule 6) */}
+        <div className="shrink-0 sticky bottom-0 z-20 border-t border-border bg-background/98 backdrop-blur-md px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
           <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Close product details"
-            className="absolute right-4 top-4 hidden size-9 rounded-full sm:inline-flex cursor-pointer hover:bg-muted"
-            onClick={onClose}
-          >
-            <X className="size-4" />
-          </Button>
-          <div className="mb-3 hidden w-fit items-center gap-2 sm:flex">
-            <span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-semibold text-muted-foreground">
-              {product.category}
-            </span>
-            {product.code && (
-              <span className="rounded-full border border-border/60 bg-muted/60 px-2.5 py-0.5 text-[10px] font-mono font-bold text-foreground">
-                {product.code}
-              </span>
-            )}
-          </div>
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h2 className="font-display text-lg font-semibold leading-tight sm:text-2xl">{product.name}</h2>
-              <p className="mt-1 text-xs leading-5 text-muted-foreground">{product.description}</p>
-            </div>
-            <div className="shrink-0 text-right">
-              <p className="text-lg font-bold tabular-nums sm:text-2xl">
-                {price ? formatRupees(price.amount) : "Price not set"}
-              </p>
-              <p className="text-[10px] text-muted-foreground">per unit</p>
-            </div>
-          </div>
-          {(price?.gstRate ?? 0) > 0 && (
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              + {price?.gstRate}% GST applies
-            </p>
-          )}
-
-          <div className="mt-4 border-t border-border pt-4">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-              <p className="text-xs font-semibold">
-                Quantity <span className="font-normal text-muted-foreground">(units)</span>
-              </p>
-              <p className="text-[11px] text-muted-foreground">1 unit · {product.unit}</p>
-            </div>
-            <div className="mt-2.5 flex items-center gap-3">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="size-11 shrink-0 rounded-full"
-                aria-label={`Remove one ${product.name}`}
-                onClick={handleDecrement}
-              >
-                <Minus className="size-4" />
-              </Button>
-              <Input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                value={localInput}
-                aria-label={`${product.name} quantity`}
-                onChange={handleInputChange}
-                onBlur={handleBlur}
-                onFocus={(e) => e.target.select()}
-                className="h-12 flex-1 rounded-md text-center text-lg font-bold tabular-nums"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="size-11 shrink-0 rounded-full"
-                aria-label={`Add one ${product.name}`}
-                onClick={handleIncrement}
-              >
-                <Plus className="size-4" />
-              </Button>
-            </div>
-          </div>
-
-          <Button
-            className="mt-4 h-12 w-full justify-between text-sm font-semibold cursor-pointer"
+            type="button"
+            className="h-12 w-full justify-between text-sm font-semibold cursor-pointer shadow-md"
             onClick={handleConfirm}
             disabled={!price}
           >
@@ -208,8 +312,8 @@ export function OrderProductDialog({
               <ShoppingCart className="size-4" />
               {inCart ? "Update cart" : "Add to cart"}
             </span>
-            <span className="tabular-nums">
-              {formatRupees((price?.amount ?? 0) * (parseInt(localInput, 10) || quantity || 1))}
+            <span className="tabular-nums font-bold">
+              {formatRupees(totalAmountWithGst)}
             </span>
           </Button>
         </div>

@@ -85,7 +85,7 @@ export function OffersCard({
   if (!couponsPool.length && !note) return null;
 
   return (
-    <div className="mb-5 space-y-3">
+    <div className="space-y-3">
       {/* Optional Note Banner */}
       {note && (
         <p role="status" className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
@@ -93,22 +93,22 @@ export function OffersCard({
         </p>
       )}
 
-      {/* Zomato Checkout Strip (Fully responsive across 320px xs to xl) */}
+      {/* Coupon Strip with sleek neutral grey background */}
       <div
-        className={`rounded-2xl border p-2.5 sm:p-3.5 shadow-2xs transition-all ${
+        className={`rounded-xl border p-2.5 sm:p-3.5 shadow-2xs transition-all ${
           appliedCouponItem
-            ? "border-emerald-500/40 bg-emerald-500/[0.04] dark:bg-emerald-500/[0.08]"
-            : "border-border/80 bg-card hover:border-primary/40"
+            ? "border-border bg-muted/70 dark:bg-muted/40"
+            : "border-border/80 bg-muted/40 dark:bg-muted/20 hover:border-border"
         }`}
       >
         <div className="flex items-center justify-between gap-2 sm:gap-3">
-          {/* Left: Starburst / Percent Icon + Savings Text + "View all coupons >" link */}
+          {/* Left: Percent Icon + Savings Text + "View all coupons >" link */}
           <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
             <span
               className={`grid size-7.5 sm:size-8.5 shrink-0 place-items-center rounded-full border ${
                 appliedCouponItem
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "border-blue-600/20 bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400"
+                  ? "border-border bg-background text-foreground shadow-2xs"
+                  : "border-border bg-muted text-muted-foreground"
               }`}
             >
               <Percent className="size-3.5 sm:size-4 stroke-[2.5]" />
@@ -124,7 +124,7 @@ export function OffersCard({
                     : "Available coupons"}
                 </span>
                 {featuredOffer && (
-                  <span className="rounded bg-muted/80 px-1.5 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground border border-border/70 whitespace-nowrap">
+                  <span className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-foreground border border-border/80 shadow-2xs whitespace-nowrap">
                     {featuredOffer.coupon.code}
                   </span>
                 )}

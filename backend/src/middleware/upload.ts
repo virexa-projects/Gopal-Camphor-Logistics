@@ -214,3 +214,30 @@ export async function convertMultipleProductsToWebp(req: Request, res: Response,
   }
 }
 
+/**
+ * Multer middleware configured for spreadsheet imports (CSV, Excel .xlsx, .xls) (Rule 8: Hardened Security).
+ */
+export const uploadSpreadsheet = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 15 * 1024 * 1024, // 15MB limit
+  },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const allowed = [".csv", ".xlsx", ".xls"];
+    if (
+      allowed.includes(ext) ||
+      file.mimetype.includes("csv") ||
+      file.mimetype.includes("sheet") ||
+      file.mimetype.includes("excel") ||
+      file.mimetype === "text/plain" ||
+      file.mimetype === "application/vnd.ms-excel" ||
+      file.mimetype === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    ) {
+      cb(null, true);
+    } else {
+      cb(new Error("Invalid file format. Please upload a CSV or Excel (.xlsx / .xls) spreadsheet."));
+    }
+  },
+});
+

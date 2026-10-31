@@ -13,6 +13,7 @@ import { OrderProductDialog } from "@/components/order-product-dialog";
 import { OrderDesktopCartSidebar } from "@/components/order-desktop-cart-sidebar";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { OrderMobileBars } from "@/components/order-mobile-bars";
+import { OrderInnerHeader } from "@/components/order-inner-header";
 import { useAccurateGeolocation } from "@/lib/use-accurate-geolocation";
 import {
   resolveProductPrice,
@@ -76,8 +77,6 @@ function OrderDesk() {
 
 function OrderDeskScreen({ staffName }: { staffName: string }) {
   const { isSyncing, syncNow } = useOrderDeskSync();
-  const remark = useOrderCartStore((s) => s.remark);
-  const setRemark = useOrderCartStore((s) => s.setRemark);
   const [savedOrderNumber, setSavedOrderNumber] = useState("");
   const { products, prices, coupons, currentStaff, addOrder, stores: localStores } = useWorkspaceData();
 
@@ -113,20 +112,12 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   // Pure live API stores directory directly from Store DB (Rule 7 & Rule 10)
   const stores: Store[] = useMemo(() => {
-    const list = storesQuery.data?.data;
-    if (storesQuery.isSuccess) {
-      return (list || []).map((item) => ({
-        id: item.id || (item as any)._id,
-        name: item.name,
-        state: item.state,
-        district: item.district,
-        city: item.city,
-        area: item.area || "",
-        address: item.address || `${item.area}, ${item.city}`,
-        type: item.type,
-      }));
-    }
-    return [];
+    if (!storesQuery.isSuccess || !storesQuery.data?.data) return [];
+    return storesQuery.data.data.map((item) => ({
+      id: item.id || (item as any)._id,
+      name: item.name, state: item.state, district: item.district, city: item.city,
+      area: item.area || "", address: item.address || `${item.area}, ${item.city}`, type: item.type,
+    }));
   }, [storesQuery.data?.data, storesQuery.isSuccess]);
 
   const navigate = Route.useNavigate();
@@ -153,11 +144,12 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   const setStep = (nextStep: Step) => {
     navigate({
-      search: (prev) => {
-        const next: { step?: Step; storeId?: string } = {};
+      to: "/",
+      search: (): OrderSearch => {
+        const next: OrderSearch = {};
         if (nextStep !== "details") next.step = nextStep;
-        const activeStoreId = storeId || prev.storeId;
-        if (activeStoreId && nextStep !== "details") next.storeId = activeStoreId;
+        const activeStoreId = storeId || searchParams.storeId;
+        if (activeStoreId) next.storeId = activeStoreId;
         return next;
       },
     });
@@ -165,12 +157,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All items");
-  const cart = useOrderCartStore((s) => s.cart);
-  const updateQuantity = useOrderCartStore((s) => s.updateQuantity);
-  const clearCart = useOrderCartStore((s) => s.clearCart);
-  const appliedCode = useOrderCartStore((s) => s.appliedCode);
-  const setAppliedCode = useOrderCartStore((s) => s.setAppliedCode);
-  const setActiveStoreId = useOrderCartStore((s) => s.setActiveStoreId);
+  const { cart, updateQuantity, clearCart, appliedCode, setAppliedCode, setActiveStoreId, remark, setRemark } = useOrderCartStore();
   const [shareNote, setShareNote] = useState("");
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [sheetQuantity, setSheetQuantity] = useState(1);
@@ -180,27 +167,17 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     setSavedOrderNumber("");
     setShareNote("");
     resetSelection();
-    navigate({
-      search: () => ({}),
-      replace: true,
-    });
+    navigate({ search: () => ({}), replace: true });
     window.scrollTo({ top: 0 });
   }
 
   // Sync current storeId to cart store (resets cart if store changed)
   useEffect(() => {
-    if (storeId) {
-      setActiveStoreId(storeId);
-    }
+    if (storeId) setActiveStoreId(storeId);
   }, [storeId, setActiveStoreId]);
 
   // High-accuracy GPS location hook (Strictly authentic device GPS, Rule 1 & Rule 9)
-  const {
-    location: accurateLocation,
-    locating,
-    error: locationError,
-    captureLocation,
-  } = useAccurateGeolocation();
+  const { location: accurateLocation, locating, error: locationError, captureLocation } = useAccurateGeolocation();
 
 
   const visitLocation = accurateLocation?.address || "";
@@ -420,10 +397,27 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   }
 
   return (
-    <main className="min-h-screen bg-background text-foreground pb-24 lg:flex lg:items-start lg:pb-0 w-full max-w-full overflow-x-hidden">
+    <main
+      className={`min-h-screen bg-background text-foreground lg:flex lg:items-start lg:pb-0 w-full max-w-full overflow-x-clip ${
+        step === "details" ? "pb-24" : "pb-12"
+      }`}
+    >
       <OrderDesktopSidebar />
-      <div className="min-w-0 flex-1 w-full max-w-full overflow-x-hidden">
-        <FieldHeader currentSection="New order" onRefresh={syncNow} isRefreshing={isSyncing} />
+      <div className="min-w-0 flex-1 w-full max-w-full overflow-x-clip">
+        {step === "details" ? (
+          <FieldHeader currentSection="New order" onRefresh={syncNow} isRefreshing={isSyncing} />
+        ) : (
+          <OrderInnerHeader
+            title={step === "products" ? "Add products" : "Review order"}
+            onBack={() => {
+              setStep(step === "products" ? "details" : "products");
+              window.scrollTo({ top: 0 });
+            }}
+            selectedStore={selectedStore}
+            onRefresh={syncNow}
+            isRefreshing={isSyncing}
+          />
+        )}
         <div className="mx-auto max-w-3xl px-2 pb-48 pt-4 sm:px-4 sm:pb-32 sm:pt-6 lg:max-w-[1440px] lg:px-6 xl:px-8">
           <div
             className={
@@ -584,8 +578,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         />
       </div>
 
-      {/* Mobile-first Field Bottom Navigation Tab Bar (Rule 1 & Rule 3) */}
-      <FieldBottomNav />
+      {/* Mobile-first Field Bottom Navigation Tab Bar (Rule 1 & Rule 3) - Only on root store step */}
+      {step === "details" && <FieldBottomNav />}
     </main>
   );
 }

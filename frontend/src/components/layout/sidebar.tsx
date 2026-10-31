@@ -76,6 +76,30 @@ interface SidebarProps {
 }
 
 /**
+ * Derives 2-letter uppercase initials from person name, falling back to role or 'AD'.
+ */
+function getUserInitials(name?: string, fallback = "AD"): string {
+  if (!name || !name.trim()) return fallback;
+  const parts = name.trim().split(/\s+/);
+  const first = parts[0] || "";
+  const second = parts[1] || "";
+  if (parts.length >= 2 && first && second) {
+    return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
+  }
+  return first.slice(0, 2).toUpperCase() || fallback;
+}
+
+/**
+ * Standardizes phone number to Indian country prefix format (+91 XXXXXXXXXX).
+ */
+function formatPhoneNumber(phone?: string): string {
+  if (!phone) return "";
+  const cleaned = phone.trim();
+  if (cleaned.startsWith("+")) return cleaned;
+  return `+91 ${cleaned}`;
+}
+
+/**
  * Reusable Sidebar component for Admin and Management interfaces.
  * Provides sticky desktop navigation, live company branding, and mobile drawer toggle overlay (Rule 1, Rule 3, Rule 6).
  */
@@ -89,7 +113,16 @@ export function Sidebar({
 }: SidebarProps) {
   const { companyName: fallbackCompany, companyLogo: fallbackLogo } = useCompanyInfo();
   const companyTitle = user?.companyName || fallbackCompany || "Gopal Karpooram";
-  const companyLogo = user?.photo || fallbackLogo || "";
+  const companyLogo = fallbackLogo || "";
+
+  // Logged-in person information (Name, Role, Number)
+  const userRole = user?.role
+    ? user.role.charAt(0).toUpperCase() + user.role.slice(1)
+    : "Admin";
+  const userPhone = user?.phone ? formatPhoneNumber(user.phone) : "";
+  const displayName = user?.name?.trim() || userPhone || "Admin";
+  const userInitials = getUserInitials(user?.name, userRole.slice(0, 2).toUpperCase());
+  const userPhoto = user?.photo || "";
 
   // Listen for Escape key to close mobile drawer
   React.useEffect(() => {
@@ -228,21 +261,24 @@ export function Sidebar({
               if (isMobile) onCloseMobile?.();
             }}
             className="flex items-center gap-2.5 min-w-0 flex-1 hover:opacity-80 transition-opacity"
+            title={`View Profile (${displayName})`}
           >
-            {companyLogo ? (
+            {userPhoto ? (
               <img
-                src={companyLogo}
-                alt={companyTitle}
+                src={userPhoto}
+                alt={displayName}
                 className="size-7 shrink-0 rounded-full object-cover border border-primary/20"
               />
             ) : (
               <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
-                {companyTitle.slice(0, 2).toUpperCase()}
+                {userInitials}
               </span>
             )}
             <span className="min-w-0">
-              <span className="block truncate text-[11px] font-semibold">{companyTitle}</span>
-              <span className="block truncate text-[10px] text-muted-foreground">{user?.phone}</span>
+              <span className="block truncate text-[11px] font-semibold capitalize">{displayName}</span>
+              <span className="block truncate text-[10px] text-muted-foreground">
+                {userRole} {userPhone ? `• ${userPhone}` : ""}
+              </span>
             </span>
           </Link>
           <button

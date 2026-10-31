@@ -3,6 +3,7 @@ import {
   Package,
   Plus,
   FileSpreadsheet,
+  Upload,
   Eye,
   Pencil,
   Trash2,
@@ -28,6 +29,7 @@ import { ProductDrawer } from "@/components/product-drawer";
 import { ProductDetailsDrawer } from "@/components/product-details-drawer";
 import { ProductPricesPanel } from "@/components/product-prices-panel";
 import { ProductDeleteDialog } from "@/components/product-delete-dialog";
+import { ProductImportDialog } from "@/components/product-import-dialog";
 import {
   useProductsQuery,
   useProductCategoriesQuery,
@@ -88,6 +90,9 @@ export function AdminProducts(props: AdminProductsProps = {}) {
 
   // Delete confirmation dialog
   const [deleteTarget, setDeleteTarget] = React.useState<ProductItem | null>(null);
+
+  // Import spreadsheet dialog state
+  const [importOpen, setImportOpen] = React.useState(false);
 
   // TanStack Query Hooks (Rule 7)
   const productsQuery = useProductsQuery({
@@ -288,6 +293,13 @@ export function AdminProducts(props: AdminProductsProps = {}) {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            variant="outline"
+            className="h-9 px-3.5 text-xs font-semibold gap-2 rounded-lg cursor-pointer"
+            onClick={() => setImportOpen(true)}
+          >
+            <Upload className="size-4" /> Import CSV / Excel
+          </Button>
           <Button
             variant="outline"
             className="h-9 px-3.5 text-xs font-semibold gap-2 rounded-lg cursor-pointer"
@@ -549,6 +561,12 @@ export function AdminProducts(props: AdminProductsProps = {}) {
         isPending={deleteMutation.isPending}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}
+      />
+
+      {/* Spreadsheet Import Dialog (CSV / Excel .xlsx) */}
+      <ProductImportDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
       />
     </section>
   );

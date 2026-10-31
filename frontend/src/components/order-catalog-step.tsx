@@ -41,8 +41,8 @@ export function OrderCatalogStep({
 }: OrderCatalogStepProps) {
   return (
     <section aria-label="Product catalog" className="min-w-0">
-      {/* Step Header */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      {/* Step Header (Shown on desktop; mobile uses sticky OrderInnerHeader with back button) */}
+      <div className="mb-4 hidden sm:flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="mb-1.5 flex items-center gap-2 text-[10px] font-semibold text-primary sm:text-xs">
             <span className="size-1.5 rounded-full bg-primary" /> STEP 2 OF 3
@@ -64,7 +64,7 @@ export function OrderCatalogStep({
       </div>
 
       {/* Sticky Search & Horizontal Category Pills Bar */}
-      <div className="sticky top-0 z-20 -mx-4 bg-background/95 px-4 py-3 backdrop-blur lg:mx-0 lg:px-0 lg:pt-2 lg:pb-4">
+      <div className="sticky top-14 z-30 -mx-2 bg-background/95 px-2 py-3 backdrop-blur-md border-b border-border/40 shadow-2xs sm:-mx-4 sm:px-4 lg:top-[66px] lg:mx-0 lg:px-0 lg:pt-2 lg:pb-4">
         <div
           role="search"
           className="grid h-11 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-secondary px-3.5 focus-within:ring-2 focus-within:ring-primary/30"
@@ -178,9 +178,16 @@ export function OrderCatalogStep({
                   <div className="mt-auto pt-2.5">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="truncate text-xs text-muted-foreground">Price</span>
-                      <span className="shrink-0 text-sm font-bold tabular-nums sm:text-base">
-                        {price ? formatRupees(price.amount) : "Not set"}
-                      </span>
+                      <div className="text-right shrink-0">
+                        <span className="text-sm font-bold tabular-nums sm:text-base text-foreground">
+                          {price ? formatRupees(price.amount) : "Not set"}
+                        </span>
+                        {price && (price.gstRate ?? 0) > 0 && (
+                          <span className="block text-[10px] text-muted-foreground font-medium">
+                            +{price.gstRate}% GST ({formatRupees(price.amount * (1 + price.gstRate / 100))})
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="mt-3">
