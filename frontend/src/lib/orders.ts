@@ -44,13 +44,12 @@ export function nextOrderNumber(orders: Pick<Order, "number">[]) {
   return `GK-${String(max + 1).padStart(4, "0")}`;
 }
 
-/** Totals from stored line prices. Discount is capped at the subtotal and taken off before GST. */
+/** Totals from stored line prices. Statutory GST is calculated directly on items. */
 export function orderTotals(order: Pick<Order, "lines" | "discount">) {
   const subtotal = order.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
   const gst = order.lines.reduce((s, l) => s + l.unitPrice * l.quantity * (l.gstRate / 100), 0);
-  const discount = Math.min(Math.max(order.discount, 0), subtotal);
-  const gstAfter = subtotal > 0 ? gst * (1 - discount / subtotal) : 0;
-  return { subtotal, discount, gst: gstAfter, total: subtotal - discount + gstAfter, items: order.lines.reduce((s, l) => s + l.quantity, 0) };
+  const discount = Math.min(Math.max(order.discount || 0, 0), subtotal);
+  return { subtotal, discount, gst, total: subtotal - discount + gst, items: order.lines.reduce((s, l) => s + l.quantity, 0) };
 }
 
 export type OrderFilters = {

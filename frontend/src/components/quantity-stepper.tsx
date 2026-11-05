@@ -99,7 +99,11 @@ export function QuantityStepper({
         value={inputValue}
         onChange={handleInputChange}
         onBlur={handleBlur}
-        onFocus={(e) => e.target.select()}
+        onFocus={(e) => {
+          const input = e.target;
+          const len = input.value.length;
+          input.setSelectionRange(len, len);
+        }}
         onKeyDown={handleKeyDown}
         className="h-8 w-16 sm:w-20 rounded-md border border-border/80 bg-background px-2 text-center text-sm font-semibold tabular-nums text-foreground shadow-xs transition-colors focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/30 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
       />

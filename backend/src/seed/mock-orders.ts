@@ -214,7 +214,7 @@ export async function seedMockOrders(): Promise<number> {
     const store = stores[t.storeIdx % stores.length]!;
     const staff = marketingStaff[t.staffIdx % marketingStaff.length]!;
     const { dateStr, dateObj } = getRecentDate(t.daysAgo);
-    const orderNumber = `GK-${String(i + 1).padStart(4, "0")}`;
+    const orderNumber = `GK-${String(orderTemplates.length - i).padStart(4, "0")}`;
 
     // Resolve accurate order line items
     const lines: IOrderLine[] = [];
@@ -268,9 +268,8 @@ export async function seedMockOrders(): Promise<number> {
       };
     }
 
-    const gstAfterDiscount = subtotal > 0 ? unroundedGst * (1 - discount / subtotal) : 0;
-    const total = Math.round((subtotal - discount + gstAfterDiscount) * 100) / 100;
-    const gstRounded = Math.round(gstAfterDiscount * 100) / 100;
+    const gstRounded = Math.round(unroundedGst * 100) / 100;
+    const total = Math.round((subtotal - discount + gstRounded) * 100) / 100;
 
     // Resolve GPS coordinates for Store Proof of Visit
     const cityKey = (store.city || "coimbatore").toLowerCase().trim();

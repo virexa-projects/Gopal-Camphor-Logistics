@@ -73,10 +73,22 @@ export function AdminOrders() {
   const cities = useMemo(() => [...new Set(orders.map((o) => o.city))].sort(), [orders]);
   const stores = useMemo(() => [...new Set(orders.map((o) => o.storeName))].sort(), [orders]);
 
-  const rows = useMemo(
-    () => filterOrders(orders, { query, staffId, city, store, from, to }).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [orders, query, staffId, city, store, from, to],
-  );
+  const rows = useMemo(() => {
+    const filtered = filterOrders(orders, { query, staffId, city, store, from, to });
+    return filtered.sort((a, b) => {
+      // Strict LIFO: Newest orders always at the top!
+      // 1. Primary: Most recent timestamp first
+      const dateA = new Date(a.createdAt || a.date).getTime() || 0;
+      const dateB = new Date(b.createdAt || b.date).getTime() || 0;
+      if (dateB !== dateA) {
+        return dateB - dateA;
+      }
+      // 2. Secondary / tie-breaker: Highest order number first (e.g. GK-0013 before GK-0012)
+      const numA = parseInt(a.number.replace(/\D/g, ""), 10) || 0;
+      const numB = parseInt(b.number.replace(/\D/g, ""), 10) || 0;
+      return numB - numA;
+    });
+  }, [orders, query, staffId, city, store, from, to]);
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const visible = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);

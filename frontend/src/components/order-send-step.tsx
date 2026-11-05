@@ -41,7 +41,8 @@ interface OrderSendStepProps {
   offerNote: string;
   subtotal: number;
   discount: number;
-  gstAfterDiscount: number;
+  gst?: number;
+  gstAfterDiscount?: number;
   total: number;
   remark: string;
   shareNote: string;
@@ -77,6 +78,7 @@ export function OrderSendStep({
   offerNote,
   subtotal,
   discount,
+  gst,
   gstAfterDiscount,
   total,
   remark,
@@ -322,7 +324,7 @@ export function OrderSendStep({
             </h3>
             <PriceBreakdown
               subtotal={subtotal}
-              gst={gstAfterDiscount}
+              gst={gst ?? gstAfterDiscount ?? 0}
               total={total}
               discount={discount}
               code={appliedCoupon?.code}
@@ -360,7 +362,7 @@ export function OrderSendStep({
           </h2>
           <PriceBreakdown
             subtotal={subtotal}
-            gst={gstAfterDiscount}
+            gst={gst ?? gstAfterDiscount ?? 0}
             total={total}
             discount={discount}
             code={appliedCoupon?.code}

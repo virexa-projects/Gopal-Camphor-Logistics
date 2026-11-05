@@ -242,9 +242,11 @@ export function OrderProductDialog({
                     onChange={handleInputChange}
                     onBlur={handleBlur}
                     onFocus={(e) => {
-                      e.target.select();
+                      const input = e.target;
+                      const len = input.value.length;
+                      input.setSelectionRange(len, len);
                       setTimeout(() => {
-                        e.target.scrollIntoView({ behavior: "smooth", block: "center" });
+                        input.scrollIntoView({ behavior: "smooth", block: "center" });
                       }, 200);
                     }}
                     onKeyDown={(e) => {

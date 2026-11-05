@@ -144,7 +144,11 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                             aria-label={`${l.name} quantity`}
                             inputMode="numeric"
                             value={l.quantity}
-                            onFocus={(e) => e.target.select()}
+                            onFocus={(e) => {
+                              const input = e.target;
+                              const len = input.value.length;
+                              input.setSelectionRange(len, len);
+                            }}
                             onChange={(e) => {
                               const val = e.target.value.replace(/\D/g, "");
                               setQty(l.productId, val === "" ? 0 : Math.max(0, parseInt(val, 10)));

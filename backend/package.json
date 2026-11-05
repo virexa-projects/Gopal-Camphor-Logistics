@@ -9,7 +9,9 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "dev:seed": "tsx src/seed/index.ts",
-    "seed:locations": "tsx src/seed/seed-locations.ts"
+    "seed:locations": "tsx src/seed/seed-locations.ts",
+    "images:normalize": "tsx src/seed/resize-all-images.ts",
+    "images:generate": "tsx src/seed/generate-product-images.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

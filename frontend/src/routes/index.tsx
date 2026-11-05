@@ -259,8 +259,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const appliedCoupon = liveCoupons.find((c) => c.code.toUpperCase() === appliedCode.trim().toUpperCase()) || null;
   const isCouponValid = appliedCoupon ? isCouponEligible(appliedCoupon, subtotal, agency) : false;
   const discount = appliedCoupon && isCouponValid ? couponDiscount(appliedCoupon, subtotal) : 0;
-  const gstAfterDiscount = subtotal > 0 ? gst * (1 - discount / subtotal) : 0;
-  const total = subtotal - discount + gstAfterDiscount;
+  const total = subtotal - discount + gst;
 
   useEffect(() => {
     setSavedOrderNumber("");
@@ -318,6 +317,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
       // Synchronize into local workspace state with guaranteed coordinates
       const saved = addOrder({
+        ...(orderNum ? { orderNumber: orderNum } : {}),
         staffId: currentStaff?.id || "marketing-staff",
         staffName,
         date: todayIso(),
@@ -360,7 +360,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       cartDetails,
       subtotal,
       discount,
-      gstAfterDiscount,
+      gstAfterDiscount: gst,
       total,
       appliedCoupon: appliedCoupon ? { code: appliedCoupon.code, title: appliedCoupon.title } : undefined,
       remark,
@@ -498,7 +498,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 offerNote={offerNote}
                 subtotal={subtotal}
                 discount={discount}
-                gstAfterDiscount={gstAfterDiscount}
+                gstAfterDiscount={gst}
                 total={total}
                 remark={remark}
                 shareNote={shareNote}
@@ -535,7 +535,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
               cartDetails={cartDetails}
               itemCount={itemCount}
               subtotal={subtotal}
-              gstAfterDiscount={gstAfterDiscount}
+              gstAfterDiscount={gst}
               total={total}
               discount={discount}
               couponCode={appliedCoupon?.code}

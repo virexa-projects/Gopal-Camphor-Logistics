@@ -121,14 +121,14 @@ export async function convertProductToWebp(req: Request, res: Response, next: Ne
     const filename = `product-${uniqueSuffix}.webp`;
     const outputPath = path.join(productUploadDir, filename);
 
-    // Convert any incoming image format into WebP with crisp resolution & high compression
+    // Convert any incoming image format into WebP with crisp 800x800 resolution
     await sharp(req.file.buffer)
       .rotate()
       .resize({
-        width: 1024,
-        height: 1024,
-        fit: "inside",
-        withoutEnlargement: true,
+        width: 800,
+        height: 800,
+        fit: "contain",
+        background: { r: 255, g: 255, b: 255, alpha: 1 },
       })
       .webp({
         quality: 88,
@@ -186,10 +186,10 @@ export async function convertMultipleProductsToWebp(req: Request, res: Response,
       await sharp(file.buffer)
         .rotate()
         .resize({
-          width: 1024,
-          height: 1024,
-          fit: "inside",
-          withoutEnlargement: true,
+          width: 800,
+          height: 800,
+          fit: "contain",
+          background: { r: 255, g: 255, b: 255, alpha: 1 },
         })
         .webp({
           quality: 88,

@@ -21,7 +21,8 @@ interface OrderDesktopCartSidebarProps {
   cartDetails: CartLineItem[];
   itemCount: number;
   subtotal: number;
-  gstAfterDiscount: number;
+  gst?: number;
+  gstAfterDiscount?: number;
   total: number;
   discount: number;
   couponCode?: string | undefined;
@@ -42,6 +43,7 @@ export function OrderDesktopCartSidebar({
   cartDetails,
   itemCount,
   subtotal,
+  gst,
   gstAfterDiscount,
   total,
   discount,
@@ -159,7 +161,7 @@ export function OrderDesktopCartSidebar({
             <div className="mt-4">
               <PriceBreakdown
                 subtotal={subtotal}
-                gst={gstAfterDiscount}
+                gst={gst ?? gstAfterDiscount ?? 0}
                 total={total}
                 discount={discount}
                 code={couponCode}

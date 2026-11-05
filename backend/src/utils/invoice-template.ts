@@ -15,6 +15,15 @@ export function renderInvoiceHtml(order: IOrder): string {
     minute: "2-digit",
   });
 
+  const subtotal = order.lines?.length
+    ? Math.round(order.lines.reduce((s, l) => s + (l.lineTotal || l.unitPrice * l.quantity), 0) * 100) / 100
+    : order.subtotal;
+  const gst = order.lines?.length
+    ? Math.round(order.lines.reduce((s, l) => s + ((l.lineTotal || l.unitPrice * l.quantity) * (l.gstRate / 100)), 0) * 100) / 100
+    : order.gst;
+  const discount = Math.round(Math.min(order.discount || 0, subtotal) * 100) / 100;
+  const grandTotal = Math.round((subtotal - discount + gst) * 100) / 100;
+
   const mapsLink =
     order.mapsUrl ||
     (order.latitude && order.longitude
@@ -371,25 +380,25 @@ export function renderInvoiceHtml(order: IOrder): string {
       <div class="totals-box">
         <div class="totals-row">
           <span>Subtotal:</span>
-          <span style="font-family: monospace;">${formatMoney(order.subtotal)}</span>
+          <span style="font-family: monospace;">${formatMoney(subtotal)}</span>
         </div>
         ${
-          order.discount > 0
+          discount > 0
             ? `
           <div class="totals-row" style="color: #059669;">
             <span>Discount ${order.couponCode ? `(${escapeHtml(order.couponCode)})` : ""}:</span>
-            <span style="font-family: monospace;">-${formatMoney(order.discount)}</span>
+            <span style="font-family: monospace;">-${formatMoney(discount)}</span>
           </div>
         `
             : ""
         }
         <div class="totals-row">
           <span>Total GST Tax:</span>
-          <span style="font-family: monospace;">${formatMoney(order.gst)}</span>
+          <span style="font-family: monospace;">${formatMoney(gst)}</span>
         </div>
         <div class="totals-row grand">
           <span>Grand Total:</span>
-          <span style="color: #e11d48; font-family: monospace;">${formatMoney(order.total)}</span>
+          <span style="color: #e11d48; font-family: monospace;">${formatMoney(grandTotal)}</span>
         </div>
       </div>
     </div>

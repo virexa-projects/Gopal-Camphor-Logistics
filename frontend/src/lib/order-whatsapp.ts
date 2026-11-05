@@ -19,7 +19,8 @@ export interface WhatsappOrderParams {
   }>;
   subtotal: number;
   discount: number;
-  gstAfterDiscount: number;
+  gst?: number | undefined;
+  gstAfterDiscount?: number | undefined;
   total: number;
   appliedCoupon?: { code: string; title: string } | null | undefined;
   remark: string;
@@ -137,6 +138,7 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     cartDetails,
     subtotal,
     discount,
+    gst,
     gstAfterDiscount,
     total,
     appliedCoupon,
@@ -179,7 +181,7 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Subtotal: ${formatRupees(subtotal)}`,
     ...(appliedCoupon ? [`Coupon ${appliedCoupon.code} (${appliedCoupon.title}): -${formatRupees(discount)}`] : []),
-    `GST Tax: ${formatRupees(gstAfterDiscount)}`,
+    `GST Tax: ${formatRupees(gst ?? gstAfterDiscount ?? 0)}`,
     `*TOTAL AMOUNT: ${formatRupees(total)}*`,
     ...(remark.trim() ? ["", `*Remark:* ${remark.trim()}`] : []),
     "",

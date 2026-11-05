@@ -218,7 +218,7 @@ export function PriceBreakdown({
         </div>
       )}
       <div className="flex items-center justify-between text-muted-foreground">
-        <span>GST tax {discount > 0 ? "(after discount)" : ""}</span>
+        <span>GST tax</span>
         <span className="tabular-nums font-medium">{formatRupees(gst)}</span>
       </div>
       <div className="mt-3 flex items-end justify-between border-t border-border pt-3">

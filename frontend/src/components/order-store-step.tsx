@@ -165,7 +165,12 @@ export function OrderStoreStep({
               label: outlet.address || outlet.area || outlet.name,
               detail: outlet.area && outlet.address && outlet.address !== outlet.area ? `Area: ${outlet.area}` : undefined,
             }))}
-            onChange={onStoreIdChange}
+            onChange={(selectedId) => {
+              onStoreIdChange(selectedId);
+              if (selectedId && !accurateLocation?.latitude && !locating) {
+                onCaptureLocation();
+              }
+            }}
           />
         </div>
 

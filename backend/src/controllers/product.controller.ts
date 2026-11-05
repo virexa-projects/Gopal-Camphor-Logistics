@@ -76,7 +76,7 @@ export async function getProducts(req: Request, res: Response) {
     let [products, total] = await Promise.all([
       Product.find(query)
         .select("name code description category unit image images active createdAt updatedAt")
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: 1 })
         .skip(skip)
         .limit(limit)
         .lean(),
@@ -117,7 +117,12 @@ export async function getProducts(req: Request, res: Response) {
   }
 }
 
-const MASTER_CATEGORIES = ["Camphor", "Incense", "Pooja essentials", "Dhoop", "Oils"];
+const MASTER_CATEGORIES = [
+  "Pouch Packs",
+  "Numbered Series",
+  "Tablets Bottles",
+  "Pure Bhimseni",
+];
 
 /**
  * GET /api/products/categories
@@ -125,9 +130,10 @@ const MASTER_CATEGORIES = ["Camphor", "Incense", "Pooja essentials", "Dhoop", "O
  */
 export async function getProductCategories(_req: Request, res: Response) {
   try {
-    const dbCategories = await Product.distinct("category");
+    const dbCategories = await Product.distinct("category", { active: true });
+    const activeCats = dbCategories.filter(Boolean);
     const merged = Array.from(
-      new Set([...MASTER_CATEGORIES, ...dbCategories.filter(Boolean)])
+      new Set([...MASTER_CATEGORIES.filter((c) => activeCats.includes(c)), ...activeCats])
     );
     res.json({
       success: true,

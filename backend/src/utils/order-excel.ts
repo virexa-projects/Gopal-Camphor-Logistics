@@ -154,8 +154,10 @@ export async function generateOrderExcelBuffer(order: IOrder): Promise<Buffer> {
   });
 
   // 4. Line Items Rows
+  const startLineRow = sheet.rowCount + 1;
   order.lines.forEach((line, idx) => {
     const isEven = idx % 2 === 1;
+    const currentLineTotal = line.lineTotal || (line.unitPrice * line.quantity);
     const itemRow = sheet.addRow([
       idx + 1,
       line.code || "-",
@@ -164,8 +166,9 @@ export async function generateOrderExcelBuffer(order: IOrder): Promise<Buffer> {
       line.quantity,
       line.unitPrice,
       `${line.gstRate}%`,
-      line.lineTotal,
+      currentLineTotal,
     ]);
+    const currentRowNum = itemRow.number;
     itemRow.height = 20;
 
     itemRow.eachCell((cell, colNum) => {
@@ -189,39 +192,78 @@ export async function generateOrderExcelBuffer(order: IOrder): Promise<Buffer> {
         cell.numFmt = "₹#,##0.00";
       }
     });
-  });
 
-  // 5. Summary & Totals Block
-  const summaryRows = [
-    { label: "Subtotal:", value: order.subtotal, bold: false, numFmt: "₹#,##0.00" },
+    // Provide dynamic formula for Line Total: =E{row}*F{row}
+    const lineTotalCell = itemRow.getCell(8);
+    lineTotalCell.value = {
+      formula: `E${currentRowNum}*F${currentRowNum}`,
+      result: currentLineTotal,
+    };
+  });
+  const endLineRow = sheet.rowCount;
+
+  // 5. Summary & Totals Block (Rule 1 & Rule 9: Accurate statutory GST & clean discount)
+  const calculatedSubtotal = Math.round(
+    order.lines.reduce((sum, line) => sum + (line.lineTotal || line.unitPrice * line.quantity), 0) * 100
+  ) / 100;
+  const calculatedGst = Math.round(
+    order.lines.reduce(
+      (sum, line) => sum + ((line.lineTotal || line.unitPrice * line.quantity) * (line.gstRate / 100)),
+      0
+    ) * 100
+  ) / 100;
+  const discount = Math.round(Math.min(order.discount || 0, calculatedSubtotal) * 100) / 100;
+  const calculatedGrandTotal = Math.round((calculatedSubtotal - discount + calculatedGst) * 100) / 100;
+
+  const hasItems = endLineRow >= startLineRow;
+  const subtotalRowIndex = endLineRow + 1;
+  const discountRowIndex = discount > 0 ? subtotalRowIndex + 1 : 0;
+  const gstRowIndex = discount > 0 ? subtotalRowIndex + 2 : subtotalRowIndex + 1;
+
+  const summaryRows: Array<{
+    label: string;
+    value: ExcelJS.CellValue;
+    bold: boolean;
+    numFmt: string;
+  }> = [
+    {
+      label: "Subtotal:",
+      value: hasItems
+        ? { formula: `SUM(H${startLineRow}:H${endLineRow})`, result: calculatedSubtotal }
+        : calculatedSubtotal,
+      bold: false,
+      numFmt: "₹#,##0.00",
+    },
   ];
 
-  if (order.discount && order.discount > 0) {
+  if (discount > 0) {
     summaryRows.push({
       label: `Coupon Discount (${order.couponCode || "COUPON"}):`,
-      value: -order.discount,
+      value: discount,
       bold: false,
-      numFmt: "−₹#,##0.00",
+      numFmt: "-₹#,##0.00",
     });
   }
 
   summaryRows.push({
     label: "GST Tax:",
-    value: order.gst,
+    value: calculatedGst,
     bold: false,
     numFmt: "₹#,##0.00",
   });
 
   summaryRows.push({
     label: "GRAND TOTAL:",
-    value: order.total,
+    value: discount > 0
+      ? { formula: `H${subtotalRowIndex}-H${discountRowIndex}+H${gstRowIndex}`, result: calculatedGrandTotal }
+      : { formula: `H${subtotalRowIndex}+H${gstRowIndex}`, result: calculatedGrandTotal },
     bold: true,
     numFmt: "₹#,##0.00",
   });
 
   summaryRows.forEach((item, sIdx) => {
     const isGrandTotal = sIdx === summaryRows.length - 1;
-    const r = sheet.addRow(["", "", "", "", "", item.label, "", item.value]);
+    const r = sheet.addRow(["", "", "", "", "", item.label, "", ""]);
     const rowNum = r.number;
     sheet.mergeCells(`F${rowNum}:G${rowNum}`);
 
@@ -235,6 +277,7 @@ export async function generateOrderExcelBuffer(order: IOrder): Promise<Buffer> {
     labelCell.alignment = { vertical: "middle", horizontal: "right" };
 
     const valCell = sheet.getCell(`H${rowNum}`);
+    valCell.value = item.value;
     valCell.font = {
       name: "Arial",
       size: isGrandTotal ? 12 : 9.5,

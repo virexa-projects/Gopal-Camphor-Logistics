@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
 
-console.log("\n🚀 Starting Cloudflare Tunnel for http://localhost:5173 ...\n");
+const port = process.argv[2] || "5174";
 
-const p = spawn("npx", ["cloudflared", "tunnel", "--url", "http://localhost:5173"], {
+console.log(`\n🚀 Starting Cloudflare Tunnel for http://localhost:${port} ...\n`);
+
+const p = spawn("npx", ["cloudflared", "tunnel", "--url", `http://localhost:${port}`], {
   shell: true,
   stdio: ["inherit", "pipe", "pipe"],
 });
