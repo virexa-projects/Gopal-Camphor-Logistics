@@ -2,7 +2,18 @@ import sharp from "sharp";
 import path from "path";
 import fs from "fs";
 
-const SOURCES = {
+const BACKEND_UPLOAD_DIR = path.resolve(process.cwd(), "uploads/products");
+
+// Base source images: use local cached base webp in uploads/products if available
+const LOCAL_BASES = {
+  pouch: path.join(BACKEND_UPLOAD_DIR, "gopal-pouch-base.webp"),
+  jar: path.join(BACKEND_UPLOAD_DIR, "gopal-jar-base.webp"),
+  bottle: path.join(BACKEND_UPLOAD_DIR, "gopal-bottle-base.webp"),
+  bhimseni: path.join(BACKEND_UPLOAD_DIR, "gopal-bhimseni-base.webp"),
+  box: path.join(BACKEND_UPLOAD_DIR, "gopal-box-base.webp"),
+};
+
+const EXTERNAL_SOURCES = {
   pouch: "C:/Users/Ragu/.gemini/antigravity-ide/brain/7b5f69cc-de4f-498c-ac0c-20e4ab0579e5/.user_uploaded/media_1793434150208.png",
   jar: "C:/Users/Ragu/.gemini/antigravity-ide/brain/7b5f69cc-de4f-498c-ac0c-20e4ab0579e5/gopal_camphor_jar_1793437616745.jpg",
   bottle: "C:/Users/Ragu/.gemini/antigravity-ide/brain/7b5f69cc-de4f-498c-ac0c-20e4ab0579e5/gopal_camphor_bottle_1793437650658.jpg",
@@ -10,7 +21,12 @@ const SOURCES = {
   box: "C:/Users/Ragu/.gemini/antigravity-ide/brain/7b5f69cc-de4f-498c-ac0c-20e4ab0579e5/gopal_camphor_box_1793437709567.jpg",
 };
 
-const BACKEND_UPLOAD_DIR = path.resolve(process.cwd(), "uploads/products");
+function getSourcePath(key: keyof typeof LOCAL_BASES): string {
+  if (fs.existsSync(LOCAL_BASES[key])) {
+    return LOCAL_BASES[key];
+  }
+  return EXTERNAL_SOURCES[key];
+}
 
 export type PackagingType = "pouch" | "jar" | "bottle" | "bhimseni" | "box";
 
@@ -309,26 +325,28 @@ export async function generateAllProductImages() {
 
   // 1. Save base category templates for gallery and fallback in backend uploads
   const baseSaves: Record<string, string> = {
-    "gopal-pouch-base.webp": SOURCES.pouch,
-    "gopal-jar-base.webp": SOURCES.jar,
-    "gopal-bottle-base.webp": SOURCES.bottle,
-    "gopal-bhimseni-base.webp": SOURCES.bhimseni,
-    "gopal-box-base.webp": SOURCES.box,
+    "gopal-pouch-base.webp": getSourcePath("pouch"),
+    "gopal-jar-base.webp": getSourcePath("jar"),
+    "gopal-bottle-base.webp": getSourcePath("bottle"),
+    "gopal-bhimseni-base.webp": getSourcePath("bhimseni"),
+    "gopal-box-base.webp": getSourcePath("box"),
   };
 
   for (const [outName, srcPath] of Object.entries(baseSaves)) {
-    const webpBuf = await sharp(srcPath).resize(width, height, { fit: "contain", background: "#ffffff" }).webp({ quality: 95 }).toBuffer();
-    fs.writeFileSync(path.join(BACKEND_UPLOAD_DIR, outName), webpBuf);
+    const destPath = path.join(BACKEND_UPLOAD_DIR, outName);
+    if (srcPath !== destPath && fs.existsSync(srcPath)) {
+      const webpBuf = await sharp(srcPath).resize(width, height, { fit: "contain", background: "#ffffff" }).webp({ quality: 95 }).toBuffer();
+      fs.writeFileSync(destPath, webpBuf);
+    }
   }
 
   const escapeXml = (str: string) =>
     str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   for (const cfg of PRODUCT_IMAGE_CONFIGS) {
-    const srcPath = SOURCES[cfg.packaging];
+    const srcPath = getSourcePath(cfg.packaging);
     const titleEscaped = escapeXml(cfg.badgeTitle);
     const subEscaped = escapeXml(cfg.badgeSub);
-    const catEscaped = escapeXml(cfg.categoryPill);
 
     // Prepare centered product image scaled for 800x800 canvas
     const resizedProduct = await sharp(srcPath)
@@ -356,19 +374,6 @@ export async function generateAllProductImages() {
 
       <!-- Warm Subtle Ambient Halo Behind Product -->
       <circle cx="${width / 2}" cy="${top + 260}" r="250" fill="#fef08a" opacity="0.3" filter="url(#glow)"/>
-
-      <!-- Top Left Category Pill -->
-      <g filter="url(#badgeShadow)">
-        <rect x="30" y="28" width="180" height="38" rx="19" fill="#0f172a" fill-opacity="0.94" stroke="${cfg.pillColor}" stroke-width="1.8" />
-        <circle cx="48" cy="47" r="5" fill="${cfg.pillColor}" />
-        <text x="118" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="1.2">${catEscaped}</text>
-      </g>
-
-      <!-- Top Right Authentic Pure Seal -->
-      <g filter="url(#badgeShadow)">
-        <rect x="${width - 180}" y="28" width="150" height="38" rx="19" fill="#14532d" fill-opacity="0.94" stroke="#86efac" stroke-width="1.8" />
-        <text x="${width - 105}" y="52" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12.5" font-weight="800" fill="#ffffff" text-anchor="middle" letter-spacing="0.6">100% PURE</text>
-      </g>
 
       <!-- Bottom Center Spec Badge -->
       <g filter="url(#badgeShadow)">

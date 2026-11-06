@@ -131,10 +131,10 @@ export function OrderCatalogStep({
                 key={product.id}
                 className="group flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card transition-colors hover:border-ring/40"
               >
-                {/* Product Image Tile with Category and Quantity Badges */}
+                {/* Product Image Tile with Full Packaging Visibility (Rule 1, Rule 6 - aspect-square & object-contain) */}
                 <button
                   type="button"
-                  className="relative aspect-[4/3] h-auto w-full overflow-hidden rounded-none bg-muted p-0 hover:bg-muted cursor-pointer text-left"
+                  className="relative aspect-square h-auto w-full overflow-hidden bg-muted/20 p-2 sm:p-3 hover:bg-muted/40 cursor-pointer text-left flex items-center justify-center border-b border-border/40"
                   onClick={() => onOpenProductSheet(product.id)}
                   aria-label={`View ${product.name} details`}
                 >
@@ -144,7 +144,7 @@ export function OrderCatalogStep({
                     loading="lazy"
                     width={1024}
                     height={1024}
-                    className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    className="size-full object-contain transition-transform duration-300 group-hover:scale-105"
                   />
                 </button>
 

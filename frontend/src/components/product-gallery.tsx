@@ -13,13 +13,20 @@ export function ProductGallery({ images, name }: { images: string[]; name: strin
   }
   return (
     <div aria-label={`${name} photos`} className="min-w-0">
-      <div className="relative bg-muted">
+      <div className="relative bg-muted/20">
         <div ref={track} className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" onScroll={(event) => {
           const element = event.currentTarget;
           if (element.clientWidth) setActive(Math.round(element.scrollLeft / element.clientWidth));
         }}>
           {images.map((image, index) => (
-            <img key={image} src={image} alt={`${name} · photo ${index + 1}`} width={1024} height={1024} className="aspect-[4/3] max-h-[30dvh] w-full shrink-0 snap-center object-cover sm:aspect-square sm:max-h-none" />
+            <img
+              key={image}
+              src={image}
+              alt={`${name} · photo ${index + 1}`}
+              width={1024}
+              height={1024}
+              className="aspect-square max-h-[35dvh] w-full shrink-0 snap-center object-contain p-3 sm:max-h-[380px]"
+            />
           ))}
         </div>
         {images.length > 1 && <>
@@ -29,7 +36,7 @@ export function ProductGallery({ images, name }: { images: string[]; name: strin
         </>}
       </div>
       {images.length > 1 && <div className="flex justify-center gap-2 bg-card py-3">
-        {images.map((image, index) => <Button key={image} variant="ghost" aria-label={`Show product photo ${index + 1}`} aria-pressed={active === index} className={`size-11 overflow-hidden rounded-md border p-0 ${active === index ? "border-primary ring-1 ring-primary" : "border-border"}`} onClick={() => select(index)}><img src={image} alt="" className="size-full object-cover" /></Button>)}
+        {images.map((image, index) => <Button key={image} variant="ghost" aria-label={`Show product photo ${index + 1}`} aria-pressed={active === index} className={`size-11 overflow-hidden rounded-md border p-1 ${active === index ? "border-primary ring-1 ring-primary" : "border-border"}`} onClick={() => select(index)}><img src={image} alt="" className="size-full object-contain" /></Button>)}
       </div>}
     </div>
   );
