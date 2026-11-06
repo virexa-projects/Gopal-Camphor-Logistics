@@ -260,7 +260,7 @@ export function AdminPricing() {
             triggerClassName="h-10 text-sm bg-background"
           />
 
-          {/* Agency Filter */}
+          {/* Store Filter */}
           <DropdownSelect
             value={priceAgencyFilter}
             onChange={(v) => {
@@ -268,12 +268,12 @@ export function AdminPricing() {
               setPricePage(0);
             }}
             options={[
-              { value: "All", label: "Any agency" },
-              { value: ALL_AGENCIES, label: "All agencies" },
-              ...priceAgencies.map((a) => ({ value: a, label: a })),
+              { value: "All", label: "Any store" },
+              { value: ALL_AGENCIES, label: "All" },
+              ...priceAgencies.filter((a) => a !== ALL_AGENCIES && a !== "All").map((a) => ({ value: a, label: a })),
             ]}
-            placeholder="Any agency"
-            searchPlaceholder="Search agency..."
+            placeholder="Any store"
+            searchPlaceholder="Search store..."
             searchable={true}
             creatable={false}
             className="w-full sm:w-44"
@@ -288,7 +288,7 @@ export function AdminPricing() {
             <span>Product</span>
             <span>State</span>
             <span>District</span>
-            <span>Agency</span>
+            <span>Store</span>
             <span className="text-right">Price</span>
             <span className="sr-only">Edit</span>
           </TableHead>
@@ -345,12 +345,12 @@ export function AdminPricing() {
                       price.agency === ALL_AGENCIES ? "text-muted-foreground" : "text-foreground/80"
                     }`}
                   >
-                    {price.agency}
+                    {price.agency === ALL_AGENCIES ? "All" : price.agency}
                   </span>
                   <span className={MONEY}>
                     {formatRupees(price.amount)}
                     <span className="block text-xs font-normal text-muted-foreground">
-                      {price.gstRate}% GST
+                      {price.gstRate}% GST (excl.)
                     </span>
                   </span>
                   <Pencil className="size-4 justify-self-end text-muted-foreground" />

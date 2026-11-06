@@ -1,7 +1,7 @@
-import { Search, ShoppingBasket, ShoppingCart, Trash2, X } from "lucide-react";
+import { Search, ShoppingBasket, ShoppingCart, Store as StoreIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QuantityStepper } from "@/components/quantity-stepper";
-import { formatRupees, type Product, type RegionalPrice } from "@/lib/workspace-data";
+import { formatRupees, type Product, type RegionalPrice, type Store } from "@/lib/workspace-data";
 
 interface OrderCatalogStepProps {
   filteredProducts: Product[];
@@ -9,9 +9,10 @@ interface OrderCatalogStepProps {
   category: string;
   search: string;
   cart: { productId: string; quantity: number }[];
+  selectedStore?: Store | null | undefined;
   onSetSearch: (query: string) => void;
   onSetCategory: (cat: string) => void;
-  onBackToDetails: () => void;
+  onBackToDetails?: () => void;
   onOpenProductSheet: (productId: string) => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onClearCart?: () => void;
@@ -29,6 +30,7 @@ export function OrderCatalogStep({
   category,
   search,
   cart,
+  selectedStore,
   onSetSearch,
   onSetCategory,
   onBackToDetails,
@@ -39,8 +41,8 @@ export function OrderCatalogStep({
 }: OrderCatalogStepProps) {
   return (
     <section aria-label="Product catalog" className="min-w-0">
-      {/* Step Header */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      {/* Step Header (Shown on desktop; mobile uses sticky OrderInnerHeader with back button) */}
+      <div className="mb-4 hidden sm:flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="mb-1.5 flex items-center gap-2 text-[10px] font-semibold text-primary sm:text-xs">
             <span className="size-1.5 rounded-full bg-primary" /> STEP 2 OF 3
@@ -49,31 +51,20 @@ export function OrderCatalogStep({
             Add products
           </h1>
         </div>
-        <div className="flex items-center gap-2">
-          {cart.length > 0 && onClearCart && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-xs text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30 gap-1.5 cursor-pointer"
-              onClick={onClearCart}
-              title="Clear all items from cart"
-            >
-              <Trash2 className="size-3.5" /> Clear cart
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-xs cursor-pointer"
-            onClick={onBackToDetails}
-          >
-            Change outlet
-          </Button>
-        </div>
+
+        {/* Selected Store Name Display */}
+        {selectedStore && (
+          <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card px-3.5 py-1.5 shadow-2xs">
+            <StoreIcon className="size-3.5 text-primary shrink-0" />
+            <span className="text-xs font-bold text-foreground truncate max-w-[180px] sm:max-w-xs">
+              {selectedStore.name}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Sticky Search & Horizontal Category Pills Bar */}
-      <div className="sticky top-0 z-20 -mx-4 bg-background/95 px-4 py-3 backdrop-blur lg:mx-0 lg:px-0 lg:pt-2 lg:pb-4">
+      <div className="sticky top-14 z-30 -mx-2 bg-background/95 px-2 py-3 backdrop-blur-md border-b border-border/40 shadow-2xs sm:-mx-4 sm:px-4 lg:top-[66px] lg:mx-0 lg:px-0 lg:pt-2 lg:pb-4">
         <div
           role="search"
           className="grid h-11 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-secondary px-3.5 focus-within:ring-2 focus-within:ring-primary/30"
@@ -140,10 +131,10 @@ export function OrderCatalogStep({
                 key={product.id}
                 className="group flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card transition-colors hover:border-ring/40"
               >
-                {/* Product Image Tile with Category and Quantity Badges */}
+                {/* Product Image Tile with Full Packaging Visibility (Rule 1, Rule 6 - aspect-square & object-contain) */}
                 <button
                   type="button"
-                  className="relative aspect-[4/3] h-auto w-full overflow-hidden rounded-none bg-muted p-0 hover:bg-muted cursor-pointer text-left"
+                  className="relative aspect-square h-auto w-full overflow-hidden bg-muted/20 p-2 sm:p-3 hover:bg-muted/40 cursor-pointer text-left flex items-center justify-center border-b border-border/40"
                   onClick={() => onOpenProductSheet(product.id)}
                   aria-label={`View ${product.name} details`}
                 >
@@ -153,13 +144,8 @@ export function OrderCatalogStep({
                     loading="lazy"
                     width={1024}
                     height={1024}
-                    className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    className="size-full object-contain transition-transform duration-300 group-hover:scale-105"
                   />
-                  {quantity > 0 && (
-                    <span className="absolute right-2 top-2 grid min-w-5 place-items-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow-xs">
-                      {quantity}
-                    </span>
-                  )}
                 </button>
 
                 {/* Card Content with Clear Product Code & Full Name */}
@@ -192,9 +178,16 @@ export function OrderCatalogStep({
                   <div className="mt-auto pt-2.5">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="truncate text-xs text-muted-foreground">Price</span>
-                      <span className="shrink-0 text-sm font-bold tabular-nums sm:text-base">
-                        {price ? formatRupees(price.amount) : "Not set"}
-                      </span>
+                      <div className="text-right shrink-0">
+                        <span className="text-sm font-bold tabular-nums sm:text-base text-foreground">
+                          {price ? formatRupees(price.amount) : "Not set"}
+                        </span>
+                        {price && (price.gstRate ?? 0) > 0 && (
+                          <span className="block text-[10px] text-muted-foreground font-medium">
+                            +{price.gstRate}% GST ({formatRupees(price.amount * (1 + price.gstRate / 100))})
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div className="mt-3">

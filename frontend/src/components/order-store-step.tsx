@@ -165,14 +165,19 @@ export function OrderStoreStep({
               label: outlet.address || outlet.area || outlet.name,
               detail: outlet.area && outlet.address && outlet.address !== outlet.area ? `Area: ${outlet.area}` : undefined,
             }))}
-            onChange={onStoreIdChange}
+            onChange={(selectedId) => {
+              onStoreIdChange(selectedId);
+              if (selectedId && !accurateLocation?.latitude && !locating) {
+                onCaptureLocation();
+              }
+            }}
           />
         </div>
 
         {/* 6. PRICE LIST */}
         <div className="min-w-0 lg:col-span-2">
           <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-            <ClipboardList className="size-3.5 text-primary" /> PRICE LIST (AGENCY)
+            <ClipboardList className="size-3.5 text-primary" /> PRICE LIST
           </p>
           <div className="flex h-12 w-full items-center justify-between rounded-md border border-input bg-muted/40 px-3 py-3 text-sm font-medium text-foreground select-none">
             <span className={agency ? "text-foreground font-semibold" : "text-muted-foreground"}>

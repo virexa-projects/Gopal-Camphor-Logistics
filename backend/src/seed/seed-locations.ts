@@ -10,7 +10,8 @@ import {
   DISTRICT_RENAME_MAP,
   TELANGANA_DISTRICTS_LEGACY,
   SUPPLEMENTARY_LOCATIONS,
-  ALL_INDIAN_STATES_UTS,
+  INDIAN_STATES,
+  isUnionTerritory,
 } from "./master-locations-supplement.js";
 
 // Resolve directory paths in ES module
@@ -192,15 +193,23 @@ async function normalizeExistingLegacyLocations(): Promise<void> {
     const legacyStatePatterns = [
       /orissa/i,
       /uttaranchal/i,
+      /\*/, // Any state name with trailing asterisk (all UTs in census)
+      /andaman/i,
+      /chandigarh/i,
+      /dadra/i,
+      /daman/i,
+      /delhi/i,
+      /jammu/i,
+      /ladakh/i,
+      /lakshadweep/i,
       /pondicherry/i,
-      /\*/, // Any state name with trailing asterisk
-      /^Andaman & Nicobar Islands$/i,
-      /^Dadra & Nagar Haveli$/i,
-      /^Daman & Diu$/i,
+      /puducherry/i,
     ];
     for (const pat of legacyStatePatterns) {
       await Location.deleteMany({ state: pat });
     }
+
+    await Location.deleteMany({ state: /^tamilnadu$/i });
 
     await Location.deleteMany({ district: "Kapur", state: "Tamil Nadu" });
     await Location.deleteMany({ district: "Toothukudi", state: "Tamil Nadu" });
@@ -326,6 +335,11 @@ export async function seedLocationsFromCsv(csvPath?: string): Promise<{
 
       if (!state || !district || !city) continue;
 
+      // Filter out Union Territories: only seed Indian States data
+      if (isUnionTerritory(state) || isUnionTerritory(rawState)) {
+        continue;
+      }
+
       // Handle Telangana bifurcation from Andhra Pradesh (2014)
       if (state === "Andhra Pradesh" && TELANGANA_DISTRICTS_LEGACY.has(district.toLowerCase())) {
         state = "Telangana";
@@ -340,14 +354,15 @@ export async function seedLocationsFromCsv(csvPath?: string): Promise<{
     }
   }
 
-  // 2. Add supplementary modern locations (Chennai, Madurai, Coimbatore, Tiruppur, Bangalore, Hyderabad, Kochi, Ladakh)
+  // 2. Add supplementary modern locations (All 38 TN Districts, Telangana, Metro Commercial Centers)
   console.log(`\n▶ Integrating 2026 supplementary locations (All 38 TN Districts, Telangana, Metro Commercial Centers)...`);
   for (const item of SUPPLEMENTARY_LOCATIONS) {
+    if (isUnionTerritory(item.state)) continue;
     await pushLocation(item.state, item.district, item.city);
   }
 
-  // 3. Ensure all 36 Indian States and Union Territories exist in dropdown
-  for (const st of ALL_INDIAN_STATES_UTS) {
+  // 3. Ensure all 28 Indian States exist in dropdown (Union Territories excluded)
+  for (const st of INDIAN_STATES) {
     statesSet.add(st);
   }
 
@@ -359,7 +374,7 @@ export async function seedLocationsFromCsv(csvPath?: string): Promise<{
   }
 
   console.log(`\n   ✔ Successfully processed ${seenKeySet.size} unique master locations.`);
-  console.log(`   ✔ States & UTs: ${statesSet.size}`);
+  console.log(`   ✔ Indian States: ${statesSet.size} of 28 official states (Union Territories excluded)`);
   console.log(`   ✔ Districts: ${districtsSet.size}`);
   console.log(`   ✔ Tamil Nadu Districts: ${tnDistrictsSet.size} of 38 official districts`);
 
@@ -392,7 +407,7 @@ async function runStandalone(): Promise<void> {
     console.log("=================================================");
     console.log("🎉 MASTER LOCATION SEEDING COMPLETED!");
     console.log(`   Total Locations:        ${stats.uniqueLocations}`);
-    console.log(`   States & UTs:           ${stats.uniqueStates}`);
+    console.log(`   Indian States:          ${stats.uniqueStates} of 28 official states (Union Territories excluded)`);
     console.log(`   Districts:              ${stats.uniqueDistricts}`);
     console.log(`   Tamil Nadu Districts:   ${stats.tnDistrictsCount} (All modern 38 districts)`);
     console.log("=================================================\n");

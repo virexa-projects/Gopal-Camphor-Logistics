@@ -9,13 +9,16 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "dev:seed": "tsx src/seed/index.ts",
-    "seed:locations": "tsx src/seed/seed-locations.ts"
+    "seed:locations": "tsx src/seed/seed-locations.ts",
+    "images:normalize": "tsx src/seed/resize-all-images.ts",
+    "images:generate": "tsx src/seed/generate-product-images.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
+    "exceljs": "^4.4.0",
     "express": "^4.21.2",
     "express-rate-limit": "^7.5.0",
     "helmet": "^8.0.0",

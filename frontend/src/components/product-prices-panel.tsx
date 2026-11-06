@@ -7,7 +7,6 @@ import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { ALL_AGENCIES, ALL_DISTRICTS } from "@/lib/workspace-data";
 import type { Product, RegionalPrice } from "@/lib/workspace-data";
 import { diffPriceRows, rowsFromPrices, validatePriceRows, type PriceRow } from "@/lib/price-rows";
-import { useQuickAddLocationMutation } from "@/hooks/useLocations";
 
 const GST_RATES = [0, 5, 12, 18, 28];
 const newKey = () => `new-${Math.random().toString(36).slice(2)}`;
@@ -25,18 +24,24 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
   onClose: () => void;
   onSave: (changes: ReturnType<typeof diffPriceRows>, productName: string, productId?: string) => void;
 }) {
-  const quickAddLocationMutation = useQuickAddLocationMutation();
   const [selectedId, setSelectedId] = useState("");
   const [rows, setRows] = useState<PriceRow[]>([]);
   const product = products.find((item) => item.id === selectedId);
   const original = useMemo(() => prices.filter((price) => price.productId === selectedId), [prices, selectedId]);
+
+  const storeOptions = useMemo(() => [
+    { value: ALL_AGENCIES, label: "All" },
+    ...agencies
+      .filter((a) => a && a !== ALL_AGENCIES && a !== "All")
+      .map((a) => ({ value: a, label: a })),
+  ], [agencies]);
 
   function blankRow(from?: PriceRow): PriceRow {
     return {
       key: newKey(),
       state: from?.state ?? "",
       district: from?.district ?? "",
-      agency: from?.agency ?? "",
+      agency: from?.agency ?? ALL_AGENCIES,
       amount: "",
       gstRate: from?.gstRate ?? "0",
     };
@@ -44,7 +49,14 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
   function load(id: string) {
     setSelectedId(id);
     const existing = rowsFromPrices(prices.filter((price) => price.productId === id));
-    setRows(existing.length ? existing : [blankRow()]);
+    setRows(
+      existing.length
+        ? existing.map((r) => ({
+            ...r,
+            agency: !r.agency || r.agency === "All" ? ALL_AGENCIES : r.agency,
+          }))
+        : [blankRow()],
+    );
   }
 
   useEffect(() => {
@@ -71,7 +83,7 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 border-b border-border px-5 py-4 md:px-6">
             <div className="min-w-0">
               <Dialog.Title className="truncate font-display text-lg font-semibold">{product ? `Prices · ${product.name}` : "Add price"}</Dialog.Title>
-              <p className="mt-0.5 text-xs text-muted-foreground">{product ? `${product.unit} · add every state, district or agency price here, then save once.` : "Choose the product to price."}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{product ? `${product.unit} · add every state, district or store price here, then save once.` : "Choose the product to price."}</p>
             </div>
             <Dialog.Close asChild><Button variant="ghost" size="icon" aria-label="Close prices"><X /></Button></Dialog.Close>
           </div>
@@ -101,8 +113,8 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
 
             {product && (
               <>
-                <div className="hidden grid-cols-[minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,1.2fr)_90px_76px_68px] gap-2 px-1 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground md:grid">
-                  <span>State</span><span>District</span><span>Agency</span><span>Price ₹</span><span>GST</span><span className="sr-only">Actions</span>
+                <div className="hidden grid-cols-[minmax(0,1.15fr)_minmax(0,1.15fr)_minmax(0,1.2fr)_95px_76px_68px] gap-2 px-1 pb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground md:grid">
+                  <span>State</span><span>District</span><span>Store</span><span>Price (Excl.)</span><span>GST</span><span className="sr-only">Actions</span>
                 </div>
                 <div className="space-y-2">
                   {rows.map((row, index) => {
@@ -125,7 +137,7 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                             });
                           }}
                           onCreateOption={(newVal) => {
-                            void quickAddLocationMutation.mutateAsync({ state: newVal });
+                            update(row.key, { state: newVal });
                           }}
                           options={states}
                           placeholder="Select state..."
@@ -140,10 +152,7 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                           onChange={(v) => update(row.key, { district: v })}
                           onCreateOption={(newVal) => {
                             if (newVal !== ALL_DISTRICTS) {
-                              void quickAddLocationMutation.mutateAsync({
-                                state: row.state || "Tamil Nadu",
-                                district: newVal,
-                              });
+                              update(row.key, { district: newVal });
                             }
                           }}
                           options={[ALL_DISTRICTS, ...rowDistricts]}
@@ -154,12 +163,16 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                           triggerClassName="h-9 px-2.5 text-xs bg-background"
                         />
                         <DropdownSelect
-                          id={`row-${index}-agency`}
-                          value={row.agency || ""}
-                          onChange={(v) => update(row.key, { agency: v })}
-                          options={[ALL_AGENCIES, ...agencies]}
-                          placeholder="Select agency..."
-                          searchPlaceholder="Search or type agency..."
+                          id={`row-${index}-store`}
+                          value={row.agency || ALL_AGENCIES}
+                          onChange={(v) => update(row.key, { agency: v === "All" ? ALL_AGENCIES : v })}
+                          onCreateOption={(newVal) => {
+                            const cleaned = newVal.trim();
+                            update(row.key, { agency: cleaned.toLowerCase() === "all" ? ALL_AGENCIES : cleaned });
+                          }}
+                          options={storeOptions}
+                          placeholder="Select store..."
+                          searchPlaceholder="Search or type store..."
                           creatable={true}
                           className="col-span-2 md:col-span-1 w-full min-w-0"
                           triggerClassName="h-9 px-2.5 text-xs bg-background"
@@ -201,7 +214,7 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                 </div>
                 <Button type="button" variant="outline" className="mt-3 w-full gap-2 border-dashed" onClick={() => setRows((current) => [...current, blankRow(current[current.length - 1])])}><Plus className="size-4" />Add another price</Button>
 
-                {check.duplicates.size > 0 && <p role="alert" className="mt-3 flex items-start gap-2 text-xs text-destructive"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />Highlighted rows have the same state, district and agency. Change or remove one.</p>}
+                {check.duplicates.size > 0 && <p role="alert" className="mt-3 flex items-start gap-2 text-xs text-destructive"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" />Highlighted rows have the same state, district and store. Change or remove one.</p>}
               </>
             )}
           </div>

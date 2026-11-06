@@ -1,7 +1,3 @@
-import camphorImage from "@/assets/product-camphor-tablets.jpg";
-import cottonImage from "@/assets/product-cotton-wicks.jpg";
-import incenseImage from "@/assets/product-incense-sticks.jpg";
-import oilImage from "@/assets/product-pooja-oil.jpg";
 import type { Coupon } from "@/lib/coupons";
 import type { Expense } from "@/lib/expenses";
 import { nextOrderNumber, type Order } from "@/lib/orders";
@@ -134,7 +130,7 @@ type WorkspaceContextValue = {
   updateExpense: (expense: Expense) => void;
   deleteExpense: (id: string) => void;
   orders: Order[];
-  addOrder: (order: Omit<Order, "id" | "number" | "createdAt">) => Order;
+  addOrder: (order: Omit<Order, "id" | "number" | "createdAt"> & { orderNumber?: string }) => Order;
   updateOrder: (order: Order) => void;
   deleteOrder: (id: string) => void;
   sessionReady: boolean;
@@ -307,7 +303,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       deleteExpense: (id) => setExpenses((current) => current.filter((item) => item.id !== id)),
       orders,
       addOrder: (order) => {
-        const saved: Order = { ...order, id: crypto.randomUUID(), number: nextOrderNumber(orders), createdAt: new Date().toISOString() };
+        const num = order.orderNumber || nextOrderNumber(orders);
+        const saved: Order = { ...order, id: crypto.randomUUID(), number: num, createdAt: new Date().toISOString() };
         setOrders((current) => [...current, saved]);
         return saved;
       },
@@ -372,10 +369,10 @@ export function useWorkspaceData() {
 
 
 export const sampleProductImages = [
-  { label: "Camphor", src: camphorImage },
-  { label: "Incense", src: incenseImage },
-  { label: "Pooja oil", src: oilImage },
-  { label: "Cotton wicks", src: cottonImage },
+  { label: "Pouch Pack", src: "/uploads/products/gk-prd-02.webp" },
+  { label: "Numbered Series", src: "/uploads/products/gk-prd-10.webp" },
+  { label: "Tablets Bottle", src: "/uploads/products/gk-prd-18.webp" },
+  { label: "Pure Bhimseni", src: "/uploads/products/gk-prd-23.webp" },
 ];
 
 export function formatRupees(value: number) {

@@ -117,7 +117,9 @@ export function useRealtimeOrders() {
         };
 
         ws.onerror = () => {
-          ws.close();
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.close();
+          }
         };
       } catch (err) {
         if (!unmounted) {
@@ -133,8 +135,16 @@ export function useRealtimeOrders() {
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
       }
-      if (wsRef.current) {
-        wsRef.current.close();
+      const socket = wsRef.current;
+      if (socket) {
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.close(1000, "Component unmounted");
+        } else if (socket.readyState === WebSocket.CONNECTING) {
+          socket.onopen = () => {
+            socket.close(1000, "Component unmounted");
+          };
+          socket.onerror = () => {};
+        }
       }
     };
   }, [queryClient]);

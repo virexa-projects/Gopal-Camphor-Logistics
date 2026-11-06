@@ -73,10 +73,22 @@ export function AdminOrders() {
   const cities = useMemo(() => [...new Set(orders.map((o) => o.city))].sort(), [orders]);
   const stores = useMemo(() => [...new Set(orders.map((o) => o.storeName))].sort(), [orders]);
 
-  const rows = useMemo(
-    () => filterOrders(orders, { query, staffId, city, store, from, to }).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [orders, query, staffId, city, store, from, to],
-  );
+  const rows = useMemo(() => {
+    const filtered = filterOrders(orders, { query, staffId, city, store, from, to });
+    return filtered.sort((a, b) => {
+      // Strict LIFO: Newest orders always at the top!
+      // 1. Primary: Most recent timestamp first
+      const dateA = new Date(a.createdAt || a.date).getTime() || 0;
+      const dateB = new Date(b.createdAt || b.date).getTime() || 0;
+      if (dateB !== dateA) {
+        return dateB - dateA;
+      }
+      // 2. Secondary / tie-breaker: Highest order number first (e.g. GK-0013 before GK-0012)
+      const numA = parseInt(a.number.replace(/\D/g, ""), 10) || 0;
+      const numB = parseInt(b.number.replace(/\D/g, ""), 10) || 0;
+      return numB - numA;
+    });
+  }, [orders, query, staffId, city, store, from, to]);
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const visible = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
@@ -354,16 +366,21 @@ function OrderPanel({
           </div>
           <div className="border-t border-border px-6 py-4 flex flex-col sm:flex-row gap-3">
             <a
+              href={`/api/orders/${o.number}/excel`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+            >
+              <Download className="size-3.5" /> Download Excel (.xlsx) <ExternalLink className="size-3" />
+            </a>
+            <a
               href={`/api/orders/${o.number}/invoice`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
             >
-              <FileText className="size-3.5" /> View / Print Tax Invoice <ExternalLink className="size-3" />
+              <FileText className="size-3.5" /> View Tax Invoice <ExternalLink className="size-3" />
             </a>
-            <Button variant="outline" className="h-10 flex-1 gap-2 text-xs font-semibold cursor-pointer" onClick={() => downloadOrdersCsv([o], `order-${o.number}.csv`)}>
-              <Download className="size-3.5" /> Download CSV
-            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

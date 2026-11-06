@@ -16,6 +16,19 @@ export interface StoreLocationsResult {
   refetch: () => void;
 }
 
+function dedupeCaseInsensitive(arr: string[]): string[] {
+  const map = new Map<string, string>();
+  for (const item of arr) {
+    if (!item || !item.trim()) continue;
+    const clean = item.trim();
+    const lower = clean.toLowerCase();
+    if (!map.has(lower) || (clean !== lower && map.get(lower) === lower)) {
+      map.set(lower, clean);
+    }
+  }
+  return Array.from(map.values()).sort();
+}
+
 /**
  * Shared library hook for dynamic State, City, and District listings (Rule 3).
  * Sourced directly from Master Location DB (/api/locations/tree) and Store DB.
@@ -29,19 +42,19 @@ export function useStoreLocations(): StoreLocationsResult {
   const states = React.useMemo(() => {
     const fromMaster = locationTreeQuery.data?.data?.states || [];
     const fromStores = storeFilterQuery.data?.states || [];
-    return Array.from(new Set([...fromMaster, ...fromStores])).filter(Boolean).sort();
+    return dedupeCaseInsensitive([...fromMaster, ...fromStores]);
   }, [locationTreeQuery.data?.data?.states, storeFilterQuery.data?.states]);
 
   const districts = React.useMemo(() => {
     const fromMaster = locationTreeQuery.data?.data?.districts || [];
     const fromStores = storeFilterQuery.data?.districts || [];
-    return Array.from(new Set([...fromMaster, ...fromStores])).filter(Boolean).sort();
+    return dedupeCaseInsensitive([...fromMaster, ...fromStores]);
   }, [locationTreeQuery.data?.data?.districts, storeFilterQuery.data?.districts]);
 
   const cities = React.useMemo(() => {
     const fromMaster = locationTreeQuery.data?.data?.cities || [];
     const fromStores = storeFilterQuery.data?.cities || [];
-    return Array.from(new Set([...fromMaster, ...fromStores])).filter(Boolean).sort();
+    return dedupeCaseInsensitive([...fromMaster, ...fromStores]);
   }, [locationTreeQuery.data?.data?.cities, storeFilterQuery.data?.cities]);
 
   const storeNames = React.useMemo(() => {

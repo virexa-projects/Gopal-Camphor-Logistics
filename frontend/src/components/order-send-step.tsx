@@ -41,7 +41,8 @@ interface OrderSendStepProps {
   offerNote: string;
   subtotal: number;
   discount: number;
-  gstAfterDiscount: number;
+  gst?: number;
+  gstAfterDiscount?: number;
   total: number;
   remark: string;
   shareNote: string;
@@ -56,6 +57,7 @@ interface OrderSendStepProps {
   onBackToProducts: () => void;
   onBackToDetails: () => void;
   onSendWhatsapp: () => void;
+  onViewAllCoupons?: () => void;
 }
 
 /**
@@ -76,6 +78,7 @@ export function OrderSendStep({
   offerNote,
   subtotal,
   discount,
+  gst,
   gstAfterDiscount,
   total,
   remark,
@@ -91,13 +94,14 @@ export function OrderSendStep({
   onBackToProducts,
   onBackToDetails,
   onSendWhatsapp,
+  onViewAllCoupons,
 }: OrderSendStepProps) {
   const isOrderSaved = Boolean(isSaved || savedOrderNumber || shareNote);
   const hasCoordinates = Boolean(location?.latitude && location?.longitude);
 
   return (
     <section aria-label="Send order" className="w-full max-w-full overflow-x-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-x-6 xl:grid-cols-[minmax(0,1fr)_370px] xl:gap-x-8 2xl:grid-cols-[minmax(0,1fr)_390px]">
-      <div className="mb-5 lg:col-span-2 lg:mb-8">
+      <div className="mb-5 hidden sm:block lg:col-span-2 lg:mb-8">
         <Button
           variant="ghost"
           size="sm"
@@ -117,10 +121,10 @@ export function OrderSendStep({
         </p>
       </div>
 
-      <div className="min-w-0">
+      <div className="min-w-0 space-y-3.5 sm:space-y-4">
         {/* Order Saved Success Banner with Start Next Order */}
         {isOrderSaved && (
-          <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-foreground">
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-foreground">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
@@ -147,14 +151,14 @@ export function OrderSendStep({
         )}
 
         {/* Outlet & Visit GPS Summary Card */}
-        <div className="rounded-lg border border-border bg-card p-4 sm:p-5">
+        <div className="rounded-xl border border-border bg-card p-4 sm:p-5 shadow-xs">
           <div className="flex items-start gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
               <StoreIcon className="size-5" />
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold">
-                {selectedStore?.name ?? "Select a store"} · {selectedStore?.area ?? ""}
+                {selectedStore?.name ?? "Select a store"}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {[selectedStore?.state, selectedStore?.district, city].filter(Boolean).join(", ")} · {agency}
@@ -163,9 +167,9 @@ export function OrderSendStep({
               {/* High-accuracy GPS coords display */}
               {hasCoordinates && location ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1 font-mono text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded-md">
+                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded-md">
                     <Navigation className="size-3" />
-                    {location.latitude.toFixed(6)}°, {location.longitude.toFixed(6)}° (±{location.accuracy}m)
+                    GPS Verified{location.accuracy > 0 ? ` (±${location.accuracy}m)` : ""}
                   </span>
                   {location.mapsUrl && (
                     <a
@@ -192,9 +196,9 @@ export function OrderSendStep({
           </div>
         </div>
 
-        {/* Order Lines */}
-        <div className="mt-4 rounded-lg border border-border bg-card">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
+        {/* Section 1: Items Section Card */}
+        <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
+          <div className="flex items-center justify-between border-b border-border px-4 py-3 bg-muted/20">
             <h2 className="text-sm font-semibold">
               {itemCount} {itemCount === 1 ? "item" : "items"}
             </h2>
@@ -210,7 +214,7 @@ export function OrderSendStep({
                   <Trash2 className="size-3.5" /> Clear all
                 </Button>
               )}
-              <Button variant="ghost" size="sm" className="text-xs text-primary cursor-pointer" onClick={onBackToProducts}>
+              <Button variant="ghost" size="sm" className="text-xs text-primary cursor-pointer font-medium" onClick={onBackToProducts}>
                 Add more
               </Button>
             </div>
@@ -244,6 +248,7 @@ export function OrderSendStep({
                       </p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
                         {line.quantity} × {formatRupees(line.price?.amount ?? 0)}
+                        {(line.price?.gstRate ?? 0) > 0 && ` (+${line.price?.gstRate}% GST)`}
                       </p>
                     </div>
 
@@ -287,46 +292,61 @@ export function OrderSendStep({
               </Button>
             </div>
           )}
+        </div>
 
-          {cartDetails.length > 0 && (
-            <div className="border-t border-border px-4 py-4 lg:hidden">
-              <OffersCard
-                offers={offers}
-                allCoupons={allCoupons}
-                subtotal={subtotal}
-                appliedCode={appliedCoupon?.code ?? ""}
-                note={offerNote}
-                agency={agency}
-                onApply={(code) => {
-                  onApplyCoupon(code);
-                  onSetOfferNote("");
-                }}
-              />
-              <PriceBreakdown
-                subtotal={subtotal}
-                gst={gstAfterDiscount}
-                total={total}
-                discount={discount}
-                code={appliedCoupon?.code}
-              />
-            </div>
-          )}
-
-          <div className="border-t border-border px-4 py-4">
-            <label htmlFor="order-remark" className="text-sm font-semibold">
-              Remark for sales team <span className="font-normal text-muted-foreground">(optional)</span>
-            </label>
-            <Textarea
-              id="order-remark"
-              value={remark}
-              onChange={(e) => onSetRemark(e.target.value)}
-              maxLength={300}
-              rows={3}
-              placeholder="e.g. Deliver before Monday, call the manager on arrival"
-              className="mt-2 resize-y"
+        {/* Section 2: Coupon Section Card (Mobile Only: lg:hidden) */}
+        {cartDetails.length > 0 && (
+          <div className="lg:hidden rounded-xl border border-border bg-card p-4 shadow-xs">
+            <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Coupons & Offers
+            </h3>
+            <OffersCard
+              offers={offers}
+              allCoupons={allCoupons}
+              subtotal={subtotal}
+              appliedCode={appliedCoupon?.code ?? ""}
+              note={offerNote}
+              agency={agency}
+              onApply={(code) => {
+                onApplyCoupon(code);
+                onSetOfferNote("");
+              }}
+              onViewAllCoupons={onViewAllCoupons}
             />
-            <p className="mt-1 text-right text-[11px] text-muted-foreground">{remark.length}/300</p>
           </div>
+        )}
+
+        {/* Section 3: Summary (Bill Details) Section Card (Mobile Only: lg:hidden) */}
+        {cartDetails.length > 0 && (
+          <div className="lg:hidden rounded-xl border border-border bg-card p-4 sm:p-5 shadow-xs">
+            <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Bill Summary
+            </h3>
+            <PriceBreakdown
+              subtotal={subtotal}
+              gst={gst ?? gstAfterDiscount ?? 0}
+              total={total}
+              discount={discount}
+              code={appliedCoupon?.code}
+            />
+          </div>
+        )}
+
+        {/* Section 4: Remarks Section Card */}
+        <div className="rounded-xl border border-border bg-card p-4 sm:p-5 shadow-xs">
+          <label htmlFor="order-remark" className="block text-sm font-semibold text-foreground">
+            Remark for sales team <span className="font-normal text-muted-foreground">(optional)</span>
+          </label>
+          <Textarea
+            id="order-remark"
+            value={remark}
+            onChange={(e) => onSetRemark(e.target.value)}
+            maxLength={300}
+            rows={3}
+            placeholder="e.g. Deliver before Monday, call the manager on arrival"
+            className="mt-2.5 resize-y bg-background"
+          />
+          <p className="mt-1.5 text-right text-[11px] text-muted-foreground">{remark.length}/300</p>
         </div>
       </div>
 
@@ -342,7 +362,7 @@ export function OrderSendStep({
           </h2>
           <PriceBreakdown
             subtotal={subtotal}
-            gst={gstAfterDiscount}
+            gst={gst ?? gstAfterDiscount ?? 0}
             total={total}
             discount={discount}
             code={appliedCoupon?.code}
@@ -368,21 +388,20 @@ export function OrderSendStep({
           </div>
         </div>
 
-        {/* 2. Offers & Coupons Card (1-click Apply suggestions & Auto-fill) */}
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
-          <OffersCard
-            offers={offers}
-            allCoupons={allCoupons}
-            subtotal={subtotal}
-            appliedCode={appliedCoupon?.code ?? ""}
-            note={offerNote}
-            agency={agency}
-            onApply={(code) => {
-              onApplyCoupon(code);
-              onSetOfferNote("");
-            }}
-          />
-        </div>
+        {/* 2. Offers & Coupons Card (Zomato-style trigger strip) */}
+        <OffersCard
+          offers={offers}
+          allCoupons={allCoupons}
+          subtotal={subtotal}
+          appliedCode={appliedCoupon?.code ?? ""}
+          note={offerNote}
+          agency={agency}
+          onApply={(code) => {
+            onApplyCoupon(code);
+            onSetOfferNote("");
+          }}
+          onViewAllCoupons={onViewAllCoupons}
+        />
       </aside>
     </section>
   );

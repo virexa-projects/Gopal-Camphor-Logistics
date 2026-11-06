@@ -83,16 +83,23 @@ export function StoreDrawer({
 }: StoreDrawerProps) {
   const isEditing = !!store;
   const quickAddLocationMutation = useQuickAddLocationMutation();
-  const { districtsByState, citiesByDistrict, citiesByState } = useStoreLocations();
+  const {
+    states: masterStates,
+    districts: masterDistricts,
+    cities: masterCities,
+    districtsByState,
+    citiesByDistrict,
+    citiesByState,
+  } = useStoreLocations();
 
   const [extraStates, setExtraStates] = React.useState<string[]>([]);
   const [extraCities, setExtraCities] = React.useState<string[]>([]);
   const [extraDistricts, setExtraDistricts] = React.useState<string[]>([]);
 
   const statesList = React.useMemo(() => {
-    const list = [...sampleStates, ...extraStates];
+    const list = [...(masterStates || []), ...(sampleStates || []), ...extraStates];
     return Array.from(new Set(list)).filter(Boolean).sort();
-  }, [sampleStates, extraStates]);
+  }, [masterStates, sampleStates, extraStates]);
 
   const formik = useFormik<StoreFormValues>({
     enableReinitialize: true,
@@ -157,10 +164,10 @@ export function StoreDrawer({
     if (currentState && districtsByState[currentState]) {
       list = [...districtsByState[currentState], ...extraDistricts];
     } else {
-      list = [...(sampleDistricts || []), ...extraDistricts];
+      list = [...(masterDistricts || []), ...(sampleDistricts || []), ...extraDistricts];
     }
     return Array.from(new Set(list)).filter(Boolean).sort();
-  }, [currentState, districtsByState, sampleDistricts, extraDistricts]);
+  }, [currentState, districtsByState, masterDistricts, sampleDistricts, extraDistricts]);
 
   const citiesList = React.useMemo(() => {
     let list: string[] = [];
@@ -169,10 +176,10 @@ export function StoreDrawer({
     } else if (currentState && citiesByState[currentState]) {
       list = [...citiesByState[currentState], ...extraCities];
     } else {
-      list = [...(sampleCities || []), ...extraCities];
+      list = [...(masterCities || []), ...(sampleCities || []), ...extraCities];
     }
     return Array.from(new Set(list)).filter(Boolean).sort();
-  }, [currentState, currentDistrict, citiesByDistrict, citiesByState, sampleCities, extraCities]);
+  }, [currentState, currentDistrict, citiesByDistrict, citiesByState, masterCities, sampleCities, extraCities]);
 
   // Automatically reset form fields when drawer is closed so Add Outlet starts clean
   React.useEffect(() => {
@@ -247,7 +254,7 @@ export function StoreDrawer({
                 creatable={true}
                 onCreateOption={(newVal) => {
                   setExtraStates((prev) => [...prev, newVal]);
-                  void quickAddLocationMutation.mutateAsync({ state: newVal });
+                  formik.setFieldValue("state", newVal);
                 }}
                 error={formik.touched.state && formik.errors.state ? formik.errors.state : undefined}
               />
@@ -270,10 +277,7 @@ export function StoreDrawer({
                 creatable={true}
                 onCreateOption={(newVal) => {
                   setExtraDistricts((prev) => [...prev, newVal]);
-                  void quickAddLocationMutation.mutateAsync({
-                    state: formik.values.state || "Tamil Nadu",
-                    district: newVal,
-                  });
+                  formik.setFieldValue("district", newVal);
                 }}
               />
             </div>
@@ -298,11 +302,7 @@ export function StoreDrawer({
                 creatable={true}
                 onCreateOption={(newVal) => {
                   setExtraCities((prev) => [...prev, newVal]);
-                  void quickAddLocationMutation.mutateAsync({
-                    state: formik.values.state || "Tamil Nadu",
-                    district: formik.values.district || null,
-                    city: newVal,
-                  });
+                  formik.setFieldValue("city", newVal);
                 }}
                 error={formik.touched.city && formik.errors.city ? formik.errors.city : undefined}
               />
@@ -413,9 +413,7 @@ export function StoreDrawer({
                 <Loader2 className="size-4 animate-spin" />
               ) : isEditing ? (
                 <Save className="size-4" />
-              ) : (
-                <Plus className="size-4" />
-              )}
+              ) : null}
               {isEditing ? "Save Changes" : "Create Store"}
             </Button>
           </SheetFooter>

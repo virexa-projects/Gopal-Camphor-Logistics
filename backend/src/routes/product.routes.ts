@@ -5,6 +5,7 @@ import {
   uploadProductPhoto,
   convertProductToWebp,
   convertMultipleProductsToWebp,
+  uploadSpreadsheet,
 } from "../middleware/upload.js";
 import { createProductSchema, updateProductSchema } from "../schemas/product.schema.js";
 import {
@@ -18,6 +19,7 @@ import {
   uploadProductImage,
   uploadProductImages,
 } from "../controllers/product.controller.js";
+import { importProducts } from "../controllers/product-import.controller.js";
 
 const router = Router();
 
@@ -43,6 +45,13 @@ router.post(
   uploadProductPhoto.array("images", 6),
   convertMultipleProductsToWebp,
   uploadProductImages
+);
+
+// Bulk Import Spreadsheet (CSV, Excel .xlsx/.xls) (Rule 1, Rule 8, Rule 10)
+router.post(
+  "/import",
+  uploadSpreadsheet.single("file"),
+  importProducts
 );
 
 // Product CRUD & Actions

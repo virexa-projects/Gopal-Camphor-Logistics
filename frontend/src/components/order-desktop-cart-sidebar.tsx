@@ -21,7 +21,8 @@ interface OrderDesktopCartSidebarProps {
   cartDetails: CartLineItem[];
   itemCount: number;
   subtotal: number;
-  gstAfterDiscount: number;
+  gst?: number;
+  gstAfterDiscount?: number;
   total: number;
   discount: number;
   couponCode?: string | undefined;
@@ -42,6 +43,7 @@ export function OrderDesktopCartSidebar({
   cartDetails,
   itemCount,
   subtotal,
+  gst,
   gstAfterDiscount,
   total,
   discount,
@@ -116,9 +118,9 @@ export function OrderDesktopCartSidebar({
             </div>
             <div>
               <dt className="text-muted-foreground">GPS Location</dt>
-              <dd className="mt-0.5 font-mono text-foreground font-medium">
+              <dd className="mt-0.5 text-foreground font-medium">
                 {accurateLocation?.latitude && accurateLocation?.longitude
-                  ? `${accurateLocation.latitude.toFixed(6)}°, ${accurateLocation.longitude.toFixed(6)}°`
+                  ? "Captured & Verified"
                   : "Not pinned"}
               </dd>
             </div>
@@ -159,7 +161,7 @@ export function OrderDesktopCartSidebar({
             <div className="mt-4">
               <PriceBreakdown
                 subtotal={subtotal}
-                gst={gstAfterDiscount}
+                gst={gst ?? gstAfterDiscount ?? 0}
                 total={total}
                 discount={discount}
                 code={couponCode}

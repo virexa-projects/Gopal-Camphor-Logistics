@@ -173,7 +173,7 @@ function ExpensesPage() {
           <FieldProfileDropdown />
         </header>
 
-        <div className="mx-auto max-w-3xl px-4 pb-28 pt-5 lg:max-w-[1440px] lg:px-6 lg:pb-12 lg:pt-8 xl:px-8">
+        <div className="mx-auto max-w-3xl px-4 pb-36 pt-5 lg:max-w-[1440px] lg:px-6 lg:pb-12 lg:pt-8 xl:px-8">
           <div className="mb-6 flex items-end justify-between gap-4">
             <div className="min-w-0">
               <p className="mb-1.5 text-[10px] font-semibold text-primary">FIELD SALES</p>
@@ -417,8 +417,10 @@ function ExpensesPage() {
           </div>
                  </div>
 
-        <div className="fixed inset-x-0 bottom-[58px] z-30 border-t border-border bg-background/95 p-3 backdrop-blur lg:hidden">
-          <Button className="h-12 w-full gap-2 text-sm font-semibold" onClick={openNew}><Plus className="size-4" /> Add expense</Button>
+        <div className="fixed inset-x-0 bottom-[calc(74px+env(safe-area-inset-bottom,0px))] z-30 border-t border-border bg-background/95 p-3.5 backdrop-blur shadow-md lg:hidden">
+          <Button className="h-12 w-full gap-2 text-sm font-semibold shadow-xs" onClick={openNew}>
+            <Plus className="size-4" /> Add expense
+          </Button>
         </div>
       </div>
       {filtersOpen && (

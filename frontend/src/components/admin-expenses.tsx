@@ -1,5 +1,12 @@
 import { useMemo, useState } from "react";
-import { Check, Clock, Eye, RefreshCw, Wallet, X } from "lucide-react";
+import { Check, Clock, Eye, MoreVertical, Receipt, RefreshCw, Wallet, X } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import {
   CELL,
   MONEY,
@@ -229,7 +236,7 @@ export function AdminExpenses() {
     );
   };
 
-  const COLS = "0.85fr 1fr 0.75fr minmax(0,1.2fr) 52px 0.75fr 1fr 1.15fr";
+  const COLS = "135px minmax(140px,1.2fr) 95px minmax(160px,2fr) 56px 105px 130px 64px";
 
   return (
     <section aria-label="Expenses">
@@ -340,12 +347,12 @@ export function AdminExpenses() {
         />
 
         <TableScroll>
-          <TableHead cols={COLS} minWidth="960px">
+          <TableHead cols={COLS} minWidth="920px">
             <span>Date</span>
             <span>Team member</span>
             <span>Type</span>
             <span>Remark</span>
-            <span>Bill</span>
+            <span className="text-center">Bill</span>
             <span className="text-right">Amount</span>
             <span className="text-center">Status</span>
             <span className="text-right">Action</span>
@@ -366,51 +373,81 @@ export function AdminExpenses() {
               <div
                 key={e.id}
                 className={`${ROW_CLASS} cursor-pointer hover:bg-muted/30 transition-colors`}
-                style={{ gridTemplateColumns: COLS, minWidth: "960px" }}
+                style={{ gridTemplateColumns: COLS, minWidth: "920px" }}
                 onClick={() => setSelectedExpense(e)}
               >
-                <span className={CELL}>{formatExpenseDate(e.date)}</span>
-                <span className="truncate text-sm font-semibold text-foreground">
+                <span className="truncate whitespace-nowrap text-sm font-medium text-foreground/80">
+                  {formatExpenseDate(e.date)}
+                </span>
+                <span
+                  className="truncate text-sm font-semibold text-foreground"
+                  title={e.staffName || e.staffId}
+                >
                   {e.staffName || e.staffId}
                 </span>
-                <span className={CELL}>{e.type}</span>
-                <span className={CELL}>{e.remark || "—"}</span>
-                {e.photo ? (
-                  <button
-                    type="button"
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      setViewPhoto(e);
-                    }}
-                    aria-label="View bill receipt"
-                    title="Click to view receipt modal"
-                    className="group relative inline-flex size-9 overflow-hidden rounded border border-border transition-all hover:scale-105 hover:border-primary/50 hover:ring-2 hover:ring-primary/30 focus:outline-none"
-                  >
-                    <img
-                      src={e.photo}
-                      alt="Bill receipt"
-                      className="size-full object-cover transition-opacity group-hover:opacity-90"
-                    />
-                  </button>
-                ) : (
-                  <span className="text-muted-foreground">—</span>
-                )}
-                <span className={MONEY}>{formatRupees(e.amount)}</span>
+                <span className="truncate text-sm text-muted-foreground whitespace-nowrap">
+                  {e.type}
+                </span>
+                <span
+                  className="truncate text-sm text-muted-foreground"
+                  title={e.remark || ""}
+                >
+                  {e.remark || "—"}
+                </span>
 
-                {/* Status Column with explicit Rejection Reason */}
-                <div className="flex flex-col items-center justify-center gap-0.5">
+                {/* Bill Thumbnail Column - Centered */}
+                <div className="flex items-center justify-center">
+                  {e.photo ? (
+                    <button
+                      type="button"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        setViewPhoto(e);
+                      }}
+                      aria-label="View bill receipt"
+                      title="Click to view receipt modal"
+                      className="group relative inline-flex size-9 items-center justify-center overflow-hidden rounded border border-border bg-muted/40 transition-all hover:scale-105 hover:border-primary/50 hover:ring-2 hover:ring-primary/30 focus:outline-none"
+                    >
+                      <img
+                        src={e.photo}
+                        alt="Bill receipt"
+                        className="size-full object-cover transition-opacity group-hover:opacity-90"
+                      />
+                    </button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
+                </div>
+
+                {/* Amount Column - Clean Right Aligned */}
+                <span className="text-right text-sm font-semibold tabular-nums text-foreground">
+                  {formatRupees(e.amount)}
+                </span>
+
+                {/* Status Column - Centered with Subtitle */}
+                <div className="flex flex-col items-center justify-center gap-0.5 text-center">
                   {e.status === "approved" ? (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                      <Check className="size-3" /> Approved
-                    </span>
+                    <>
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                        <Check className="size-3" /> Approved
+                      </span>
+                      {e.approvedBy && (
+                        <span
+                          className="max-w-[120px] truncate text-[10px] text-muted-foreground"
+                          title={`Approved by ${e.approvedBy}`}
+                        >
+                          by {e.approvedBy}
+                        </span>
+                      )}
+                    </>
                   ) : e.status === "rejected" ? (
                     <>
-                      <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-rose-600 dark:text-rose-400 whitespace-nowrap">
                         <X className="size-3" /> Rejected
                       </span>
                       {e.rejectionReason && (
                         <span
-                          className="max-w-[130px] truncate text-center text-[10px] font-medium text-rose-600 dark:text-rose-400"
+                          className="max-w-[120px] truncate text-center text-[10px] font-medium text-rose-600 dark:text-rose-400"
                           title={`Rejection reason: ${e.rejectionReason}`}
                         >
                           {e.rejectionReason}
@@ -418,61 +455,83 @@ export function AdminExpenses() {
                       )}
                     </>
                   ) : (
-                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400 whitespace-nowrap">
                       <Clock className="size-3" /> Pending
                     </span>
                   )}
                 </div>
 
-                {/* Action Column */}
-                <div className="flex items-center justify-end gap-1.5" onClick={(ev) => ev.stopPropagation()}>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-8 gap-1 px-2 text-xs font-semibold text-muted-foreground hover:text-foreground cursor-pointer"
-                    onClick={() => setSelectedExpense(e)}
-                    title="View detailed expense drawer"
-                  >
-                    <Eye className="size-3.5" /> View
-                  </Button>
-                  {e.status === "pending" ? (
-                    <>
+                {/* Action Column - Three Dots Dropdown Menu */}
+                <div className="flex items-center justify-end" onClick={(ev) => ev.stopPropagation()}>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
                       <Button
-                        size="sm"
                         variant="ghost"
-                        className="h-8 gap-1 border border-emerald-500/30 bg-emerald-500/10 px-2 text-xs font-semibold text-emerald-600 hover:bg-emerald-500/20 dark:text-emerald-400 cursor-pointer"
-                        onClick={() => handleApprove(e.id)}
-                        disabled={updateStatusMutation.isPending}
-                        title="Approve expense"
+                        size="icon"
+                        className="size-8 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted focus:ring-1 focus:ring-primary/40 cursor-pointer"
+                        aria-label="Expense actions"
+                        title="More actions"
                       >
-                        <Check className="size-3.5" /> Approve
+                        <MoreVertical className="size-4" />
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-8 gap-1 border border-rose-500/30 bg-rose-500/10 px-2 text-xs font-semibold text-rose-600 hover:bg-rose-500/20 dark:text-rose-400 cursor-pointer"
-                        onClick={() => {
-                          setRejectingExpense(e);
-                          setRejectionReason("");
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48 shadow-lg">
+                      <DropdownMenuItem
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          setSelectedExpense(e);
                         }}
-                        disabled={updateStatusMutation.isPending}
-                        title="Reject expense with reason modal"
+                        className="cursor-pointer gap-2 py-2 text-xs font-medium"
                       >
-                        <X className="size-3.5" /> Reject
-                      </Button>
-                    </>
-                  ) : e.status === "rejected" ? (
-                    <span
-                      className="max-w-[120px] truncate text-right text-[11px] font-medium text-rose-600 dark:text-rose-400"
-                      title={e.rejectionReason ? `Reason: ${e.rejectionReason}` : "Rejected by admin"}
-                    >
-                      {e.rejectionReason ? `Reason: ${e.rejectionReason}` : "Rejected"}
-                    </span>
-                  ) : (
-                    <span className="text-[11px] text-muted-foreground">
-                      {e.approvedBy ? `by ${e.approvedBy}` : "Completed"}
-                    </span>
-                  )}
+                        <Eye className="size-4 text-muted-foreground" />
+                        <span>View Details</span>
+                      </DropdownMenuItem>
+
+                      {e.photo && (
+                        <DropdownMenuItem
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            setViewPhoto(e);
+                          }}
+                          className="cursor-pointer gap-2 py-2 text-xs font-medium"
+                        >
+                          <Receipt className="size-4 text-muted-foreground" />
+                          <span>View Receipt Bill</span>
+                        </DropdownMenuItem>
+                      )}
+
+                      <DropdownMenuSeparator />
+
+                      {e.status !== "approved" && (
+                        <DropdownMenuItem
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            handleApprove(e.id);
+                          }}
+                          disabled={updateStatusMutation.isPending}
+                          className="cursor-pointer gap-2 py-2 text-xs font-medium text-emerald-600 focus:text-emerald-600 focus:bg-emerald-500/10 dark:text-emerald-400"
+                        >
+                          <Check className="size-4" />
+                          <span>Approve Expense</span>
+                        </DropdownMenuItem>
+                      )}
+
+                      {e.status !== "rejected" && (
+                        <DropdownMenuItem
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            setRejectingExpense(e);
+                            setRejectionReason("");
+                          }}
+                          disabled={updateStatusMutation.isPending}
+                          className="cursor-pointer gap-2 py-2 text-xs font-medium text-rose-600 focus:text-rose-600 focus:bg-rose-500/10 dark:text-rose-400"
+                        >
+                          <X className="size-4" />
+                          <span>Reject Expense</span>
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
               </div>
             ))

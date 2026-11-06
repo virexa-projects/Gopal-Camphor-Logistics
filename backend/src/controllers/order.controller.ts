@@ -5,6 +5,7 @@ import { Coupon, ICoupon } from "../models/coupon.model.js";
 import { CreateOrderInput, OrderQueryInput, orderQuerySchema, UpdateOrderStatusInput } from "../schemas/order.schema.js";
 import { broadcastNewOrder, broadcastOrderStatusUpdated } from "../websocket.js";
 import { renderInvoiceHtml } from "../utils/invoice-template.js";
+import { generateOrderExcelBuffer } from "../utils/order-excel.js";
 
 // Standardized regional store GPS coordinates across Tamil Nadu (Rule 1 & Rule 9)
 const CITY_FALLBACK_COORDINATES: Record<string, { lat: number; lng: number }> = {
@@ -20,25 +21,34 @@ const CITY_FALLBACK_COORDINATES: Record<string, { lat: number; lng: number }> = 
 };
 
 /**
- * Generate next sequential order number (e.g. GK-0001, GK-0002).
+ * Generate next sequential order number (e.g. GK-0001, GK-0013).
+ * Accurately scans for the true maximum order sequence to prevent duplicate key errors (Rule 8 & Rule 10).
  */
 async function generateOrderNumber(): Promise<string> {
-  const lastOrder = await Order.findOne({}, { orderNumber: 1 })
-    .sort({ createdAt: -1 })
+  const orders = await Order.find({ orderNumber: { $regex: /^GK-\d+$/ } }, { orderNumber: 1 })
+    .select("orderNumber")
     .lean();
 
-  if (!lastOrder || !lastOrder.orderNumber) {
-    return "GK-0001";
+  let maxNum = 0;
+  for (const o of orders) {
+    if (o.orderNumber) {
+      const match = o.orderNumber.match(/^GK-(\d+)$/);
+      if (match && match[1]) {
+        const num = parseInt(match[1], 10);
+        if (num > maxNum) {
+          maxNum = num;
+        }
+      }
+    }
   }
 
-  const match = lastOrder.orderNumber.match(/GK-(\d+)/);
-  if (!match || !match[1]) {
-    const count = await Order.countDocuments();
-    return `GK-${String(count + 1).padStart(4, "0")}`;
+  // Ensure candidate does not conflict with any existing order in the database
+  let candidateNum = maxNum + 1;
+  while (await Order.exists({ orderNumber: `GK-${String(candidateNum).padStart(4, "0")}` })) {
+    candidateNum++;
   }
 
-  const nextNum = parseInt(match[1], 10) + 1;
-  return `GK-${String(nextNum).padStart(4, "0")}`;
+  return `GK-${String(candidateNum).padStart(4, "0")}`;
 }
 
 /**
@@ -105,8 +115,8 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
     }
 
     discount = Math.round(discount * 100) / 100;
-    const gstAfterDiscount = subtotal > 0 ? unroundedGst * (1 - discount / subtotal) : 0;
-    const finalTotal = Math.round((subtotal - discount + gstAfterDiscount) * 100) / 100;
+    const totalGst = Math.round(unroundedGst * 100) / 100;
+    const finalTotal = Math.round((subtotal - discount + totalGst) * 100) / 100;
 
     const discountDetails = (discount > 0 || couponCode) ? {
       code: couponCode,
@@ -119,7 +129,6 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
       appliedAt: new Date().toISOString(),
     } : undefined;
 
-    const orderNumber = await generateOrderNumber();
     const date = new Date().toISOString().slice(0, 10);
 
     // Guaranteed GPS coordinates: use client coordinates or resolve regional outlet coordinates (Rule 1 & Rule 9)
@@ -140,37 +149,57 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
       }
     }
 
-    const newOrder = await Order.create({
-      orderNumber,
-      staffId,
-      staffName,
-      date,
-      storeId: input.storeId,
-      storeName: input.storeName,
-      state: input.state || "",
-      district: input.district || "",
-      city: input.city,
-      area: input.area || "",
-      agency: input.agency || "All agencies",
-      lines: verifiedLines,
-      subtotal: Math.round(subtotal * 100) / 100,
-      discount,
-      gst: Math.round(gstAfterDiscount * 100) / 100,
-      total: finalTotal,
-      couponCode,
-      couponTitle,
-      discountType,
-      discountValue,
-      discountDetails,
-      remark: input.remark || "",
-      status: "pending",
-      // High-accuracy GPS Visit Proof
-      visitLocation: visitLocation || `${input.storeName}, ${input.city}`,
-      latitude,
-      longitude,
-      accuracy,
-      mapsUrl,
-    });
+    let orderNumber = await generateOrderNumber();
+    let newOrder;
+    let attempts = 0;
+
+    while (attempts < 5) {
+      try {
+        newOrder = await Order.create({
+          orderNumber,
+          staffId,
+          staffName,
+          date,
+          storeId: input.storeId,
+          storeName: input.storeName,
+          state: input.state || "",
+          district: input.district || "",
+          city: input.city,
+          area: input.area || "",
+          agency: input.agency || "All agencies",
+          lines: verifiedLines,
+          subtotal: Math.round(subtotal * 100) / 100,
+          discount,
+          gst: totalGst,
+          total: finalTotal,
+          couponCode,
+          couponTitle,
+          discountType,
+          discountValue,
+          discountDetails,
+          remark: input.remark || "",
+          status: "pending",
+          // High-accuracy GPS Visit Proof
+          visitLocation: visitLocation || `${input.storeName}, ${input.city}`,
+          latitude,
+          longitude,
+          accuracy,
+          mapsUrl,
+        });
+        break;
+      } catch (err: any) {
+        if (err.code === 11000 && (err.keyPattern?.orderNumber || err.message?.includes("orderNumber"))) {
+          attempts++;
+          orderNumber = await generateOrderNumber();
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    if (!newOrder) {
+      throw new Error("Failed to allocate a unique order number. Please try again.");
+    }
 
     // Realtime notification to all active Admin dashboards via WebSocket
     try {
@@ -242,7 +271,7 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
 
     const [orders, total] = await Promise.all([
       Order.find(filter)
-        .sort({ createdAt: -1 })
+        .sort({ createdAt: -1, orderNumber: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
@@ -295,6 +324,7 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
 /**
  * GET /api/orders/:id/invoice
  * Public sales tax invoice endpoint designed to be opened from WhatsApp links and downloaded/printed as PDF.
+ * Supports ?format=excel to seamlessly download the Excel spreadsheet.
  */
 export async function getOrderInvoice(req: Request, res: Response): Promise<void> {
   try {
@@ -302,7 +332,7 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
     const isObjectId = /^[0-9a-fA-F]{24}$/.test(idStr);
     const order = await Order.findOne({
       $or: isObjectId ? [{ _id: idStr }, { orderNumber: idStr }] : [{ orderNumber: idStr }],
-    }).lean();
+    });
 
     if (!order) {
       res.status(404).send(`
@@ -318,12 +348,53 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
       return;
     }
 
-    const html = renderInvoiceHtml(order as any);
+    // Direct download as Excel if requested via format=excel
+    if (req.query.format === "excel" || req.query.download === "excel") {
+      const excelBuffer = await generateOrderExcelBuffer(order);
+      const fileName = `Order_${order.orderNumber}.xlsx`;
+      res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+      res.setHeader("Content-Length", excelBuffer.length);
+      res.send(excelBuffer);
+      return;
+    }
+
+    const html = renderInvoiceHtml(order.toObject() as any);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(html);
   } catch (error) {
     console.error("[Order Controller] getOrderInvoice error:", error);
     res.status(500).send("Failed to render invoice");
+  }
+}
+
+/**
+ * GET /api/orders/:id/excel
+ * Generates and downloads a formatted Excel sheet (.xlsx) with complete order details.
+ */
+export async function getOrderExcel(req: Request, res: Response): Promise<void> {
+  try {
+    const idStr = Array.isArray(req.params.id) ? req.params.id[0] || "" : req.params.id || "";
+    const isObjectId = /^[0-9a-fA-F]{24}$/.test(idStr);
+    const order = await Order.findOne({
+      $or: isObjectId ? [{ _id: idStr }, { orderNumber: idStr }] : [{ orderNumber: idStr }],
+    });
+
+    if (!order) {
+      res.status(404).json({ success: false, message: `Order "${idStr}" not found` });
+      return;
+    }
+
+    const excelBuffer = await generateOrderExcelBuffer(order);
+    const fileName = `Order_${order.orderNumber}.xlsx`;
+
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+    res.setHeader("Content-Length", excelBuffer.length);
+    res.send(excelBuffer);
+  } catch (error) {
+    console.error("[Order Controller] getOrderExcel error:", error);
+    res.status(500).json({ success: false, message: "Failed to generate Excel file" });
   }
 }
 

@@ -13,6 +13,7 @@ import { OrderProductDialog } from "@/components/order-product-dialog";
 import { OrderDesktopCartSidebar } from "@/components/order-desktop-cart-sidebar";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { OrderMobileBars } from "@/components/order-mobile-bars";
+import { OrderInnerHeader } from "@/components/order-inner-header";
 import { useAccurateGeolocation } from "@/lib/use-accurate-geolocation";
 import {
   resolveProductPrice,
@@ -28,9 +29,10 @@ import { usePricesQuery } from "@/hooks/usePrices";
 import { useCouponsQuery } from "@/hooks/useCoupons";
 import { buildWhatsappOrderUrl, buildOrderApiPayload } from "@/lib/order-whatsapp";
 import { useOrderDeskSync, invalidateOrderDeskQueries } from "@/hooks/useOrderDeskSync";
+import { OrderCouponsPage } from "@/components/order-coupons-page";
 
 type OrderSearch = {
-  step?: "details" | "products" | "send";
+  step?: "details" | "products" | "send" | "coupons";
   storeId?: string;
 };
 
@@ -39,7 +41,7 @@ export const Route = createFileRoute("/")({
     const rawStep = search["step"];
     const rawStoreId = search["storeId"];
     return {
-      ...(rawStep === "products" || rawStep === "send" ? { step: rawStep } : {}),
+      ...(rawStep === "products" || rawStep === "send" || rawStep === "coupons" ? { step: rawStep } : {}),
       ...(typeof rawStoreId === "string" && rawStoreId.trim() ? { storeId: rawStoreId.trim() } : {}),
     };
   },
@@ -57,18 +59,24 @@ export const Route = createFileRoute("/")({
   component: OrderDesk,
 });
 
-type Step = "details" | "products" | "send";
+type Step = "details" | "products" | "send" | "coupons";
 
 function OrderDesk() {
   const staffMember = useRequireStaff();
-  if (!staffMember) return <main className="min-h-screen bg-background" aria-busy="true" />;
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted || !staffMember) {
+    return <main className="min-h-screen bg-background" aria-busy="true" />;
+  }
   return <OrderDeskScreen staffName={staffMember.name} />;
 }
 
 function OrderDeskScreen({ staffName }: { staffName: string }) {
   const { isSyncing, syncNow } = useOrderDeskSync();
-  const remark = useOrderCartStore((s) => s.remark);
-  const setRemark = useOrderCartStore((s) => s.setRemark);
   const [savedOrderNumber, setSavedOrderNumber] = useState("");
   const { products, prices, coupons, currentStaff, addOrder, stores: localStores } = useWorkspaceData();
 
@@ -81,14 +89,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     const list = productsQuery.data?.data;
     if (list && Array.isArray(list) && list.length > 0) {
       return list.map((item) => ({
-        id: item.id,
-        name: item.name,
-        code: item.code,
-        description: item.description,
-        category: item.category,
-        unit: item.unit,
-        image: item.image,
-        active: item.active,
+        id: item.id, name: item.name, code: item.code, description: item.description,
+        category: item.category, unit: item.unit, image: item.image, active: item.active,
         ...(item.images ? { images: item.images } : {}),
       }));
     }
@@ -99,13 +101,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     const list = pricesQuery.data?.data;
     if (!list || !Array.isArray(list) || !list.length) return prices;
     return list.map((item) => ({
-      id: item.id,
-      productId: item.productId,
-      state: item.state,
-      district: item.district,
-      agency: item.agency,
-      amount: item.amount,
-      gstRate: item.gstRate,
+      id: item.id, productId: item.productId, state: item.state, district: item.district,
+      agency: item.agency, amount: item.amount, gstRate: item.gstRate,
     }));
   }, [pricesQuery.data?.data, prices]);
 
@@ -115,20 +112,12 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   // Pure live API stores directory directly from Store DB (Rule 7 & Rule 10)
   const stores: Store[] = useMemo(() => {
-    const list = storesQuery.data?.data;
-    if (storesQuery.isSuccess) {
-      return (list || []).map((item) => ({
-        id: item.id || (item as any)._id,
-        name: item.name,
-        state: item.state,
-        district: item.district,
-        city: item.city,
-        area: item.area || "",
-        address: item.address || `${item.area}, ${item.city}`,
-        type: item.type,
-      }));
-    }
-    return [];
+    if (!storesQuery.isSuccess || !storesQuery.data?.data) return [];
+    return storesQuery.data.data.map((item) => ({
+      id: item.id || (item as any)._id,
+      name: item.name, state: item.state, district: item.district, city: item.city,
+      area: item.area || "", address: item.address || `${item.area}, ${item.city}`, type: item.type,
+    }));
   }, [storesQuery.data?.data, storesQuery.isSuccess]);
 
   const navigate = Route.useNavigate();
@@ -136,26 +125,10 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const step: Step = searchParams.step || "details";
 
   const {
-    state,
-    district,
-    city,
-    storeName,
-    storeId,
-    agency,
-    states,
-    districts,
-    cities,
-    storeNames,
-    storeOutlets,
-    selectedStore,
-    agencies,
-    onStateChange,
-    onDistrictChange,
-    onCityChange,
-    onStoreNameChange,
-    onStoreIdChange,
-    onAgencyChange,
-    resetSelection,
+    state, district, city, storeName, storeId, agency,
+    states, districts, cities, storeNames, storeOutlets,
+    selectedStore, agencies, onStateChange, onDistrictChange,
+    onCityChange, onStoreNameChange, onStoreIdChange, onAgencyChange, resetSelection,
   } = useOrderStoreSelection({
     stores,
     prices,
@@ -163,13 +136,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     urlStoreId: searchParams.storeId,
     onSyncStoreId: (newStoreId) => {
       navigate({
-        search: (prev) => {
-          if (prev.storeId === newStoreId) return prev;
-          const next: { step?: Step; storeId?: string } = {};
-          if (prev.step) next.step = prev.step;
-          if (newStoreId) next.storeId = newStoreId;
-          return next;
-        },
+        search: (prev) => prev.storeId === newStoreId ? prev : { ...(prev.step ? { step: prev.step } : {}), ...(newStoreId ? { storeId: newStoreId } : {}) },
         replace: true,
       });
     },
@@ -177,11 +144,12 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   const setStep = (nextStep: Step) => {
     navigate({
-      search: (prev) => {
-        const next: { step?: Step; storeId?: string } = {};
+      to: "/",
+      search: (): OrderSearch => {
+        const next: OrderSearch = {};
         if (nextStep !== "details") next.step = nextStep;
-        const activeStoreId = storeId || prev.storeId;
-        if (activeStoreId && nextStep !== "details") next.storeId = activeStoreId;
+        const activeStoreId = storeId || searchParams.storeId;
+        if (activeStoreId) next.storeId = activeStoreId;
         return next;
       },
     });
@@ -189,12 +157,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All items");
-  const cart = useOrderCartStore((s) => s.cart);
-  const updateQuantity = useOrderCartStore((s) => s.updateQuantity);
-  const clearCart = useOrderCartStore((s) => s.clearCart);
-  const appliedCode = useOrderCartStore((s) => s.appliedCode);
-  const setAppliedCode = useOrderCartStore((s) => s.setAppliedCode);
-  const setActiveStoreId = useOrderCartStore((s) => s.setActiveStoreId);
+  const { cart, updateQuantity, clearCart, appliedCode, setAppliedCode, setActiveStoreId, remark, setRemark } = useOrderCartStore();
   const [shareNote, setShareNote] = useState("");
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [sheetQuantity, setSheetQuantity] = useState(1);
@@ -204,27 +167,17 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     setSavedOrderNumber("");
     setShareNote("");
     resetSelection();
-    navigate({
-      search: () => ({}),
-      replace: true,
-    });
+    navigate({ search: () => ({}), replace: true });
     window.scrollTo({ top: 0 });
   }
 
   // Sync current storeId to cart store (resets cart if store changed)
   useEffect(() => {
-    if (storeId) {
-      setActiveStoreId(storeId);
-    }
+    if (storeId) setActiveStoreId(storeId);
   }, [storeId, setActiveStoreId]);
 
   // High-accuracy GPS location hook (Strictly authentic device GPS, Rule 1 & Rule 9)
-  const {
-    location: accurateLocation,
-    locating,
-    error: locationError,
-    captureLocation,
-  } = useAccurateGeolocation();
+  const { location: accurateLocation, locating, error: locationError, captureLocation } = useAccurateGeolocation();
 
 
   const visitLocation = accurateLocation?.address || "";
@@ -306,8 +259,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const appliedCoupon = liveCoupons.find((c) => c.code.toUpperCase() === appliedCode.trim().toUpperCase()) || null;
   const isCouponValid = appliedCoupon ? isCouponEligible(appliedCoupon, subtotal, agency) : false;
   const discount = appliedCoupon && isCouponValid ? couponDiscount(appliedCoupon, subtotal) : 0;
-  const gstAfterDiscount = subtotal > 0 ? gst * (1 - discount / subtotal) : 0;
-  const total = subtotal - discount + gstAfterDiscount;
+  const total = subtotal - discount + gst;
 
   useEffect(() => {
     setSavedOrderNumber("");
@@ -365,6 +317,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
       // Synchronize into local workspace state with guaranteed coordinates
       const saved = addOrder({
+        ...(orderNum ? { orderNumber: orderNum } : {}),
         staffId: currentStaff?.id || "marketing-staff",
         staffName,
         date: todayIso(),
@@ -407,24 +360,64 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       cartDetails,
       subtotal,
       discount,
-      gstAfterDiscount,
+      gstAfterDiscount: gst,
       total,
       appliedCoupon: appliedCoupon ? { code: appliedCoupon.code, title: appliedCoupon.title } : undefined,
       remark,
     });
 
     window.open(whatsappUrl, "_blank", "noopener,noreferrer");
-    setShareNote(`Order ${effectiveOrderNum} saved to database. WhatsApp opened for +91 99449 43245 with invoice link & GPS location.`);
+    setShareNote(`Order ${effectiveOrderNum} saved to database. WhatsApp opened for +91 99449 43245 with Excel download link & GPS location.`);
   }
 
   const hasPinnedLocation = Boolean(accurateLocation?.latitude && accurateLocation?.longitude);
   const detailsReady = Boolean(selectedStore) && hasPinnedLocation && (agencies.length === 0 || agencies.includes(agency));
 
+  if (step === "coupons") {
+    return (
+      <main className="min-h-screen bg-[#f4f6fa] dark:bg-background text-foreground w-full">
+        <OrderCouponsPage
+          allCoupons={liveCoupons}
+          offers={offers}
+          subtotal={subtotal}
+          appliedCode={appliedCode}
+          agency={agency}
+          onApplyCoupon={(code) => {
+            setAppliedCode(code);
+            setStep("send");
+            window.scrollTo({ top: 0 });
+          }}
+          onBack={() => {
+            setStep("send");
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      </main>
+    );
+  }
+
   return (
-    <main className="min-h-screen bg-background text-foreground pb-24 lg:flex lg:items-start lg:pb-0 w-full max-w-full overflow-x-hidden">
+    <main
+      className={`min-h-screen bg-background text-foreground lg:flex lg:items-start lg:pb-0 w-full max-w-full overflow-x-clip ${
+        step === "details" ? "pb-24" : "pb-12"
+      }`}
+    >
       <OrderDesktopSidebar />
-      <div className="min-w-0 flex-1 w-full max-w-full overflow-x-hidden">
-        <FieldHeader currentSection="New order" onRefresh={syncNow} isRefreshing={isSyncing} />
+      <div className="min-w-0 flex-1 w-full max-w-full overflow-x-clip">
+        {step === "details" ? (
+          <FieldHeader currentSection="New order" onRefresh={syncNow} isRefreshing={isSyncing} />
+        ) : (
+          <OrderInnerHeader
+            title={step === "products" ? "Add products" : "Review order"}
+            onBack={() => {
+              setStep(step === "products" ? "details" : "products");
+              window.scrollTo({ top: 0 });
+            }}
+            selectedStore={selectedStore}
+            onRefresh={syncNow}
+            isRefreshing={isSyncing}
+          />
+        )}
         <div className="mx-auto max-w-3xl px-2 pb-48 pt-4 sm:px-4 sm:pb-32 sm:pt-6 lg:max-w-[1440px] lg:px-6 xl:px-8">
           <div
             className={
@@ -475,6 +468,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 category={category}
                 search={search}
                 cart={cart}
+                selectedStore={selectedStore}
                 onSetSearch={setSearch}
                 onSetCategory={setCategory}
                 onBackToDetails={() => {
@@ -504,7 +498,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 offerNote={offerNote}
                 subtotal={subtotal}
                 discount={discount}
-                gstAfterDiscount={gstAfterDiscount}
+                gstAfterDiscount={gst}
                 total={total}
                 remark={remark}
                 shareNote={shareNote}
@@ -525,6 +519,10 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                   window.scrollTo({ top: 0 });
                 }}
                 onSendWhatsapp={openWhatsapp}
+                onViewAllCoupons={() => {
+                  setStep("coupons");
+                  window.scrollTo({ top: 0 });
+                }}
               />
             )}
 
@@ -537,7 +535,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
               cartDetails={cartDetails}
               itemCount={itemCount}
               subtotal={subtotal}
-              gstAfterDiscount={gstAfterDiscount}
+              gstAfterDiscount={gst}
               total={total}
               discount={discount}
               couponCode={appliedCoupon?.code}
@@ -580,8 +578,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         />
       </div>
 
-      {/* Mobile-first Field Bottom Navigation Tab Bar (Rule 1 & Rule 3) */}
-      <FieldBottomNav />
+      {/* Mobile-first Field Bottom Navigation Tab Bar (Rule 1 & Rule 3) - Only on root store step */}
+      {step === "details" && <FieldBottomNav />}
     </main>
   );
 }

@@ -19,7 +19,8 @@ export interface WhatsappOrderParams {
   }>;
   subtotal: number;
   discount: number;
-  gstAfterDiscount: number;
+  gst?: number | undefined;
+  gstAfterDiscount?: number | undefined;
   total: number;
   appliedCoupon?: { code: string; title: string } | null | undefined;
   remark: string;
@@ -137,6 +138,7 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     cartDetails,
     subtotal,
     discount,
+    gst,
     gstAfterDiscount,
     total,
     appliedCoupon,
@@ -151,7 +153,7 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
       ? window.location.origin
       : "");
 
-  const invoiceUrl = `${origin}/api/orders/${orderNumber}/invoice`;
+  const excelUrl = `${origin}/api/orders/${orderNumber}/excel`;
   const cityKey = (city || selectedStore?.city || "").toLowerCase().trim();
   const fallbackCoords = STORE_CITY_COORDINATES[cityKey] || { lat: 11.016844, lng: 76.955832 };
   const effectiveLat = accurateLocation?.latitude ?? fallbackCoords.lat;
@@ -170,7 +172,7 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     "",
     locationUrl ? `📍 *Verified Store Visit GPS Proof:*\n${locationUrl}` : `📍 *Visit Location:*\n${visitLocation || "Recorded"}`,
     "",
-    `📄 *Download Official Sales Invoice:*\n${invoiceUrl}`,
+    `📊 *Download Order Details (Excel Sheet):*\n${excelUrl}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `*ITEMS ORDERED:*`,
     ...cartDetails.map(
@@ -179,12 +181,12 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Subtotal: ${formatRupees(subtotal)}`,
     ...(appliedCoupon ? [`Coupon ${appliedCoupon.code} (${appliedCoupon.title}): -${formatRupees(discount)}`] : []),
-    `GST Tax: ${formatRupees(gstAfterDiscount)}`,
+    `GST Tax: ${formatRupees(gst ?? gstAfterDiscount ?? 0)}`,
     `*TOTAL AMOUNT: ${formatRupees(total)}*`,
     ...(remark.trim() ? ["", `*Remark:* ${remark.trim()}`] : []),
     "",
-    `_Tap to download/print official invoice:_`,
-    invoiceUrl,
+    `_Tap to download order details (Excel sheet):_`,
+    excelUrl,
   ];
 
   const targetWhatsApp = APP_CONFIG.whatsappTargetPhone;

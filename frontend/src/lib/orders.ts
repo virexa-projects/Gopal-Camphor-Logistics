@@ -44,13 +44,12 @@ export function nextOrderNumber(orders: Pick<Order, "number">[]) {
   return `GK-${String(max + 1).padStart(4, "0")}`;
 }
 
-/** Totals from stored line prices. Discount is capped at the subtotal and taken off before GST. */
+/** Totals from stored line prices. Statutory GST is calculated directly on items. */
 export function orderTotals(order: Pick<Order, "lines" | "discount">) {
   const subtotal = order.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
   const gst = order.lines.reduce((s, l) => s + l.unitPrice * l.quantity * (l.gstRate / 100), 0);
-  const discount = Math.min(Math.max(order.discount, 0), subtotal);
-  const gstAfter = subtotal > 0 ? gst * (1 - discount / subtotal) : 0;
-  return { subtotal, discount, gst: gstAfter, total: subtotal - discount + gstAfter, items: order.lines.reduce((s, l) => s + l.quantity, 0) };
+  const discount = Math.min(Math.max(order.discount || 0, 0), subtotal);
+  return { subtotal, discount, gst, total: subtotal - discount + gst, items: order.lines.reduce((s, l) => s + l.quantity, 0) };
 }
 
 export type OrderFilters = {
@@ -112,7 +111,7 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
       ? window.location.origin
       : "");
 
-  const invoiceUrl = `${origin}/api/orders/${o.number}/invoice`;
+  const excelUrl = `${origin}/api/orders/${o.number}/excel`;
   const locationUrl =
     o.mapsUrl ||
     (o.latitude && o.longitude ? `https://www.google.com/maps?q=${o.latitude},${o.longitude}` : "");
@@ -136,7 +135,7 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
       ? `📍 *Verified Store Visit GPS Proof:*\n${locationUrl}`
       : `📍 *Visit Location:*\n${o.visitLocation || "Recorded"}`,
     "",
-    `📄 *Download Official Sales Invoice:*\n${invoiceUrl}`,
+    `📊 *Download Order Details (Excel Sheet):*\n${excelUrl}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `*ITEMS ORDERED:*`,
     ...o.lines.map((l) => `• ${l.name} × ${l.quantity} — ${r(l.unitPrice * l.quantity)}`),
@@ -149,8 +148,8 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
     `*TOTAL AMOUNT: ${r(t.total)}*`,
     ...(o.remark?.trim() ? ["", `*Remark:* ${o.remark.trim()}`] : []),
     "",
-    `_Tap to download/print official invoice:_`,
-    invoiceUrl,
+    `_Tap to download order details (Excel sheet):_`,
+    excelUrl,
   ];
 
   return lines.join("\n");
