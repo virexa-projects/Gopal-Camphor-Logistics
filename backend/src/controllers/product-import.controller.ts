@@ -40,10 +40,13 @@ async function generateNextProductCode(): Promise<string> {
  */
 function normalizeHeaderKey(header: string): string {
   const clean = header.toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (clean.includes("name") || clean === "product" || clean === "item" || clean === "title") return "name";
+  if (clean === "product" || clean.includes("productname") || clean.includes("name") || clean === "item" || clean === "title") return "name";
   if (clean.includes("cat")) return "category";
-  if (clean.includes("unit") || clean.includes("pack") || clean.includes("uom")) return "unit";
-  if (clean.includes("price") || clean.includes("rate") || clean.includes("mrp") || clean.includes("amount")) return "price";
+  if (clean.includes("pack") || clean.includes("unit") || clean.includes("uom") || clean.includes("packaging")) return "unit";
+  if (clean.includes("salesrate") || clean.includes("salesprice") || clean === "sales") return "salesRate";
+  if (clean.includes("basicrate") || clean.includes("basicprice") || clean === "basic") return "basicRate";
+  if (clean.includes("mrp")) return "mrp";
+  if (clean.includes("price") || clean.includes("rate") || clean.includes("amount")) return "price";
   if (clean.includes("gst") || clean.includes("tax")) return "gstRate";
   if (clean.includes("code") || clean === "sku") return "code";
   if (clean.includes("desc")) return "description";
@@ -136,8 +139,23 @@ export async function importProducts(req: Request, res: Response) {
       const unit = (rowData["unit"] || "1 pack").trim();
       const description = (rowData["description"] || "").trim();
       const code = rowData["code"] ? rowData["code"].trim().toUpperCase() : undefined;
+
+      // Extract price giving priority to salesRate, then standard price, basicRate, or mrp
+      const rawSales = parseFloat(rowData["salesRate"] || "0");
       const rawPrice = parseFloat(rowData["price"] || "0");
-      const price = !isNaN(rawPrice) && rawPrice > 0 ? rawPrice : undefined;
+      const rawBasic = parseFloat(rowData["basicRate"] || "0");
+      const rawMrp = parseFloat(rowData["mrp"] || "0");
+
+      const price = !isNaN(rawSales) && rawSales > 0
+        ? rawSales
+        : !isNaN(rawPrice) && rawPrice > 0
+        ? rawPrice
+        : !isNaN(rawBasic) && rawBasic > 0
+        ? rawBasic
+        : !isNaN(rawMrp) && rawMrp > 0
+        ? rawMrp
+        : undefined;
+
       const rawGst = parseFloat(rowData["gstRate"] || "12");
       const gstRate = !isNaN(rawGst) && rawGst >= 0 ? rawGst : 12;
       const rawActive = (rowData["active"] || "true").toLowerCase();
@@ -160,7 +178,7 @@ export async function importProducts(req: Request, res: Response) {
     if (parsedRows.length === 0) {
       return res.status(400).json({
         success: false,
-        message: "No valid product rows found. Ensure at least a 'Name' column is provided.",
+        message: "No valid product rows found. Ensure at least a 'Product' or 'Name' column is provided.",
       });
     }
 
@@ -182,6 +200,7 @@ export async function importProducts(req: Request, res: Response) {
       if (existing) {
         existing.category = item.category || existing.category;
         existing.unit = item.unit || existing.unit;
+        existing.pack = item.unit || existing.pack || existing.unit;
         if (item.description) existing.description = item.description;
         if (item.image && item.image !== "/src/assets/camphor.webp") existing.image = item.image;
         existing.active = item.active;
@@ -201,6 +220,7 @@ export async function importProducts(req: Request, res: Response) {
           code: productCode,
           category: item.category,
           unit: item.unit,
+          pack: item.unit,
           description: item.description,
           image: item.image,
           images: [item.image],

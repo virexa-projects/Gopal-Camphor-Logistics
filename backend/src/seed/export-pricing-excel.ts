@@ -4,10 +4,98 @@ import * as path from "path";
 
 export interface PricingRow {
   code: string;
+  category?: string;
   product: string;
+  pack?: string;
   basicRate: number;
   salesRate: number;
   mrp: number;
+}
+
+function getCategory(product: string): string {
+  const u = product.toUpperCase();
+  if (u.includes("BORNEAL")) return "Borneal";
+  if (u.includes("KUMKUM")) return "Kumkum";
+  if (u.includes("VIBUTHI")) return "Vibuthi";
+  if (u.includes("ROSE WATER")) return "Rose Water";
+  if (u.includes("SAMBRANI")) return "Sambrani";
+  if (u.includes("POOJA POWDER")) return "Pooja Powder";
+  if (u.includes("POOJA TABLES") || u.includes("POOJA TABLETS")) return "Pooja Tablets";
+  return "Camphor";
+}
+
+function extractPack(code: string, product: string): string {
+  const u = (product + " " + code).toUpperCase();
+
+  // Specific weights & volumes first
+  if (u.includes("1 KG") || u.includes("1KG") || u.includes("1000 GOPALCAMPHOR") || u.includes("1000 PL")) {
+    if (u.includes("POU")) return "1 Kg Pouch";
+    if (u.includes("PL")) return "1 Kg Jar (PL)";
+    return "1 Kg";
+  }
+  if (u.includes("500 GR") || u.includes("500G") || u.includes("500 GR PL") || u.includes("500 PL")) {
+    if (u.includes("POU")) return "500g Pouch";
+    if (u.includes("PL")) return "500g Jar (PL)";
+    return "500g";
+  }
+  if (u.includes("250 GR") || u.includes("250G") || u.includes("250 PL")) {
+    if (u.includes("POU")) return "250g Pouch";
+    if (u.includes("PL")) return "250g Jar (PL)";
+    return "250g";
+  }
+  if (u.includes("200 GR") || u.includes("200G") || u.includes("200 PL")) {
+    return u.includes("PL") ? "200g Jar (PL)" : "200g";
+  }
+  if (u.includes("150 PL")) return "150 Jar (PL)";
+  if (u.includes("120 GR") || u.includes("120G") || u.includes("120 GR PL")) {
+    return u.includes("PL") ? "120g Jar (PL)" : "120g Pouch";
+  }
+  if (u.includes("100 GR") || u.includes("100G") || u.includes("100 PL")) {
+    return u.includes("PL") ? "100g Jar (PL)" : "100g Pouch";
+  }
+  if (u.includes("75 GR") || u.includes("75 PL")) return "75g Jar (PL)";
+  if (u.includes("50 GR") || u.includes("50G") || u.includes("50 PL")) {
+    return u.includes("PL") ? "50g Jar (PL)" : "50g Pouch";
+  }
+  if (u.includes("40 GR") || u.includes("40G")) return "40g Pouch";
+  if (u.includes("30 GR") || u.includes("30G")) return "30g Pouch";
+  if (u.includes("25 GR") || u.includes("25G") || u.includes("25 PL")) {
+    return u.includes("PL") ? "25g Jar (PL)" : "25g Pouch";
+  }
+  if (u.includes("20 GR") || u.includes("20G")) {
+    return u.includes("PL") ? "20g Jar (PL)" : "20g Pouch";
+  }
+  if (u.includes("15 GR") || u.includes("15 POU")) return "15g Pouch";
+  if (u.includes("14 GR") || u.includes("14 Gr PL")) return "14g Jar (PL)";
+  if (u.includes("10 GR") || u.includes("10 POU")) return "10g Pouch";
+  if (u.includes("5 GR") || u.includes("5 Gr PL")) {
+    return u.includes("PL") ? "5g Jar (PL)" : "5g Pouch";
+  }
+
+  // Liquids (Rose Water)
+  if (u.includes("1 L")) return "1 Litre Bottle";
+  if (u.includes("500 ML")) return "500 ML Bottle";
+  if (u.includes("300 ML")) return "300 ML Bottle";
+  if (u.includes("200 ML")) return "200 ML Bottle";
+  if (u.includes("100 ML")) return "100 ML Bottle";
+  if (u.includes("50 ML")) return "50 ML Bottle";
+
+  // Tablets / Slabs
+  if (u.includes("150 T") || u.includes("150 TABLETS") || u.includes("/150")) return "150 Tablets";
+  if (u.includes("/100") || u.includes("100 T") || u.includes("100T") || u.includes("100 TABLETS")) return "100 Pcs Slab";
+  if (u.includes("/50") || u.includes("50 T") || u.includes("50T") || u.includes("50 TABLETS")) return "50 Pcs Slab";
+  if (u.includes("/34")) return "34 Pcs Slab";
+  if (u.includes("/20")) return "20 Pcs Slab";
+  if (u.includes("/25")) return "25 Pcs Slab";
+  if (u.includes("/40")) return "40 Pcs Slab";
+
+  // Samples & General packaging
+  if (u.includes("SAMPLE PACK") || u.includes("SAMPLE")) return "Sample Pack";
+  if (u.includes("POUCH") || u.includes("POU")) return "Pouch";
+  if (u.includes("PL")) return "Jar (PL)";
+  if (u.includes("BOX") || u.includes("NO.")) return "Box";
+
+  return "Box";
 }
 
 export const PRICING_DATA: PricingRow[] = [
@@ -226,19 +314,26 @@ export const PRICING_DATA: PricingRow[] = [
 ];
 
 async function main() {
-  const rootDir = path.resolve(process.cwd(), "..");
-  console.log(`Generating definitive 5-Column file: code, product, Basic rate, sales rate, mrp (${PRICING_DATA.length} items)...`);
+  const rootDir = process.cwd().endsWith("backend")
+    ? path.resolve(process.cwd(), "..")
+    : process.cwd();
 
-  // 1. CSV with EXACT headers: CODE,PRODUCT,BASIC RATE,SALES RATE,M.R.P
-  const csvLines: string[] = ["CODE,PRODUCT,BASIC RATE,SALES RATE,M.R.P"];
+  console.log(`Generating definitive pricing files with CATEGORY & PACK (${PRICING_DATA.length} items)...`);
+
+  // 1. CSV with CATEGORY & PACK headers: CODE,CATEGORY,PRODUCT,PACK,BASIC RATE,SALES RATE,M.R.P
+  const csvLines: string[] = ["CODE,CATEGORY,PRODUCT,PACK,BASIC RATE,SALES RATE,M.R.P"];
   for (const row of PRICING_DATA) {
+    const category = getCategory(row.product);
+    const pack = extractPack(row.code, row.product);
     const codeEsc = `"${row.code.replace(/"/g, '""')}"`;
+    const catEsc = `"${category.replace(/"/g, '""')}"`;
     const prodEsc = `"${row.product.replace(/"/g, '""')}"`;
-    csvLines.push(`${codeEsc},${prodEsc},${row.basicRate.toFixed(2)},${row.salesRate.toFixed(2)},${row.mrp.toFixed(2)}`);
+    const packEsc = `"${pack.replace(/"/g, '""')}"`;
+    csvLines.push(`${codeEsc},${catEsc},${prodEsc},${packEsc},${row.basicRate.toFixed(2)},${row.salesRate.toFixed(2)},${row.mrp.toFixed(2)}`);
   }
   const csvContent = csvLines.join("\r\n");
 
-  // 2. Excel (.xlsx) with EXACT 5 columns
+  // 2. Excel (.xlsx) with CATEGORY & PACK columns
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Gopal Karpooram Logistics";
   workbook.created = new Date();
@@ -248,11 +343,13 @@ async function main() {
   });
 
   sheet.columns = [
-    { header: "CODE", key: "code", width: 22 },
-    { header: "PRODUCT", key: "product", width: 44 },
-    { header: "BASIC RATE", key: "basicRate", width: 16 },
-    { header: "SALES RATE", key: "salesRate", width: 16 },
-    { header: "M.R.P", key: "mrp", width: 16 },
+    { header: "CODE", key: "code", width: 20 },
+    { header: "CATEGORY", key: "category", width: 18 },
+    { header: "PRODUCT", key: "product", width: 42 },
+    { header: "PACK", key: "pack", width: 18 },
+    { header: "BASIC RATE", key: "basicRate", width: 15 },
+    { header: "SALES RATE", key: "salesRate", width: 15 },
+    { header: "M.R.P", key: "mrp", width: 15 },
   ];
 
   const headerRow = sheet.getRow(1);
@@ -274,9 +371,13 @@ async function main() {
   });
 
   PRICING_DATA.forEach((item, index) => {
+    const category = getCategory(item.product);
+    const pack = extractPack(item.code, item.product);
     const row = sheet.addRow({
       code: item.code,
+      category,
       product: item.product,
+      pack,
       basicRate: item.basicRate,
       salesRate: item.salesRate,
       mrp: item.mrp,
@@ -288,25 +389,33 @@ async function main() {
     c1.font = { name: "Arial", size: 10, bold: true };
 
     const c2 = row.getCell(2);
-    c2.alignment = { vertical: "middle", horizontal: "left" };
-    c2.font = { name: "Arial", size: 10 };
+    c2.alignment = { vertical: "middle", horizontal: "center" };
+    c2.font = { name: "Arial", size: 10, bold: true, color: { argb: "FF1E40AF" } };
 
     const c3 = row.getCell(3);
-    c3.alignment = { vertical: "middle", horizontal: "right" };
-    c3.numFmt = "#,##0.00";
-    c3.font = { name: "Arial", size: 10, bold: true };
+    c3.alignment = { vertical: "middle", horizontal: "left" };
+    c3.font = { name: "Arial", size: 10 };
 
     const c4 = row.getCell(4);
-    c4.alignment = { vertical: "middle", horizontal: "right" };
-    c4.numFmt = "#,##0.00";
-    c4.font = { name: "Arial", size: 10, bold: true };
+    c4.alignment = { vertical: "middle", horizontal: "center" };
+    c4.font = { name: "Arial", size: 10, color: { argb: "FF475569" } };
 
     const c5 = row.getCell(5);
     c5.alignment = { vertical: "middle", horizontal: "right" };
     c5.numFmt = "#,##0.00";
     c5.font = { name: "Arial", size: 10, bold: true };
 
-    [c1, c2, c3, c4, c5].forEach((c) => {
+    const c6 = row.getCell(6);
+    c6.alignment = { vertical: "middle", horizontal: "right" };
+    c6.numFmt = "#,##0.00";
+    c6.font = { name: "Arial", size: 10, bold: true };
+
+    const c7 = row.getCell(7);
+    c7.alignment = { vertical: "middle", horizontal: "right" };
+    c7.numFmt = "#,##0.00";
+    c7.font = { name: "Arial", size: 10, bold: true };
+
+    [c1, c2, c3, c4, c5, c6, c7].forEach((c) => {
       c.border = {
         top: { style: "thin", color: { argb: "FFD0D0D0" } },
         bottom: { style: "thin", color: { argb: "FFD0D0D0" } },
@@ -316,7 +425,7 @@ async function main() {
     });
 
     if (index % 2 === 1) {
-      [c1, c2, c3, c4, c5].forEach((c) => {
+      [c1, c2, c3, c4, c5, c6, c7].forEach((c) => {
         c.fill = {
           type: "pattern",
           pattern: "solid",
@@ -326,14 +435,15 @@ async function main() {
     }
   });
 
-  // Save the definitive file in the root workspace directory
-  const xlsxPath = path.resolve(rootDir, "Gopal_Camphor_Pricing.xlsx");
-  await workbook.xlsx.writeFile(xlsxPath);
-  console.log(`Saved ${xlsxPath}`);
-
+  // Save CSV
   const csvPath = path.resolve(rootDir, "Gopal_Camphor_Pricing.csv");
   fs.writeFileSync(csvPath, csvContent, "utf-8");
   console.log(`Saved ${csvPath}`);
+
+  // Save XLSX
+  const xlsxPath = path.resolve(rootDir, "Gopal_Camphor_Pricing.xlsx");
+  await workbook.xlsx.writeFile(xlsxPath);
+  console.log(`Saved ${xlsxPath}`);
 }
 
 main().catch(console.error);

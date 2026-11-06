@@ -15,13 +15,8 @@ import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { OrderMobileBars } from "@/components/order-mobile-bars";
 import { OrderInnerHeader } from "@/components/order-inner-header";
 import { useAccurateGeolocation } from "@/lib/use-accurate-geolocation";
-import {
-  resolveProductPrice,
-  useWorkspaceData,
-  type Product,
-  type Store,
-  type RegionalPrice,
-} from "@/lib/workspace-data";
+import { resolveProductPrice, useWorkspaceData, type Product, type Store, type RegionalPrice } from "@/lib/workspace-data";
+import { useAuthStore } from "@/store/useAuthStore";
 import { useCreateOrderMutation } from "@/hooks/useOrders";
 import { useStoresQuery, useStoreFilterOptionsQuery } from "@/hooks/useStores";
 import { useProductsQuery, useProductCategoriesQuery } from "@/hooks/useProducts";
@@ -79,6 +74,9 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const { isSyncing, syncNow } = useOrderDeskSync();
   const [savedOrderNumber, setSavedOrderNumber] = useState("");
   const { products, prices, coupons, currentStaff, addOrder, stores: localStores } = useWorkspaceData();
+  const { user } = useAuthStore();
+  const assignedState = (user?.state || "").trim();
+  const assignedDistrict = (user?.district || "").trim();
 
   // TanStack Query: Live products & regional prices & categories from backend API (Rule 7 & Rule 10 - Pure Live API)
   const productsQuery = useProductsQuery({ limit: 1000, status: "active" });
@@ -111,14 +109,24 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const filterOptionsQuery = useStoreFilterOptionsQuery();
 
   // Pure live API stores directory directly from Store DB (Rule 7 & Rule 10)
+  // Scoped to marketing user's assigned territory if configured
   const stores: Store[] = useMemo(() => {
     if (!storesQuery.isSuccess || !storesQuery.data?.data) return [];
-    return storesQuery.data.data.map((item) => ({
+    let list = storesQuery.data.data;
+    if (assignedState) {
+      const match = list.filter((s) => s.state?.trim().toLowerCase() === assignedState.toLowerCase());
+      if (match.length > 0) list = match;
+    }
+    if (assignedDistrict) {
+      const match = list.filter((s) => s.district?.trim().toLowerCase() === assignedDistrict.toLowerCase());
+      if (match.length > 0) list = match;
+    }
+    return list.map((item) => ({
       id: item.id || (item as any)._id,
       name: item.name, state: item.state, district: item.district, city: item.city,
       area: item.area || "", address: item.address || `${item.area}, ${item.city}`, type: item.type,
     }));
-  }, [storesQuery.data?.data, storesQuery.isSuccess]);
+  }, [storesQuery.data?.data, storesQuery.isSuccess, assignedState, assignedDistrict]);
 
   const navigate = Route.useNavigate();
   const searchParams = Route.useSearch();
@@ -132,8 +140,10 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   } = useOrderStoreSelection({
     stores,
     prices,
-    filterStates: filterOptionsQuery.data?.states,
+    filterStates: assignedState ? [assignedState] : filterOptionsQuery.data?.states,
     urlStoreId: searchParams.storeId,
+    assignedState,
+    assignedDistrict,
     onSyncStoreId: (newStoreId) => {
       navigate({
         search: (prev) => prev.storeId === newStoreId ? prev : { ...(prev.step ? { step: prev.step } : {}), ...(newStoreId ? { storeId: newStoreId } : {}) },
@@ -196,8 +206,15 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       const stateMatch = resolveProductPrice(livePrices, product.id, outlet.state, undefined, "All agencies");
       if (stateMatch) return stateMatch;
     }
-    const fallback = state ? resolveProductPrice(livePrices, product.id, state, undefined, "All agencies") : undefined;
-    return fallback;
+    const targetState = state || assignedState;
+    const targetDistrict = district || assignedDistrict;
+    if (targetState) {
+      const targetAgency = agency || "All agencies";
+      const match = resolveProductPrice(livePrices, product.id, targetState, targetDistrict, targetAgency);
+      if (match) return match;
+      return resolveProductPrice(livePrices, product.id, targetState, undefined, "All agencies");
+    }
+    return undefined;
   }
 
   // Only list products if a valid price is configured for the selected outlet/region (Rule 1 & Rule 3)
@@ -235,18 +252,9 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     const apiData = couponsQuery.data?.data;
     if (apiData && Array.isArray(apiData) && apiData.length > 0) {
       return apiData.map((c) => ({
-        id: c.id,
-        code: c.code,
-        title: c.title,
-        minOrder: c.minOrder,
-        maxOrder: c.maxOrder ?? null,
-        type: c.type,
-        value: c.value,
-        maxDiscount: c.maxDiscount ?? null,
-        validFrom: c.validFrom,
-        validTill: c.validTill,
-        agencies: c.agencies || [],
-        active: c.active,
+        id: c.id, code: c.code, title: c.title, minOrder: c.minOrder, maxOrder: c.maxOrder ?? null,
+        type: c.type, value: c.value, maxDiscount: c.maxDiscount ?? null, validFrom: c.validFrom,
+        validTill: c.validTill, agencies: c.agencies || [], active: c.active,
       }));
     }
     return coupons;
@@ -319,30 +327,20 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       const saved = addOrder({
         ...(orderNum ? { orderNumber: orderNum } : {}),
         staffId: currentStaff?.id || "marketing-staff",
-        staffName,
-        date: todayIso(),
-        storeId: selectedStore.id,
-        storeName: selectedStore.name,
-        area: selectedStore.area,
-        city,
-        agency,
+        staffName, date: todayIso(),
+        storeId: selectedStore.id, storeName: selectedStore.name, area: selectedStore.area, city, agency,
         visitLocation: resolvedPayload?.visitLocation || accurateLocation?.address || visitLocation || "Not captured",
         latitude: resolvedPayload?.latitude ?? accurateLocation?.latitude,
         longitude: resolvedPayload?.longitude ?? accurateLocation?.longitude,
         accuracy: resolvedPayload?.accuracy ?? accurateLocation?.accuracy,
         mapsUrl: resolvedPayload?.mapsUrl || accurateLocation?.mapsUrl,
         lines: cartDetails.map((l) => ({
-          productId: l.product.id,
-          code: l.product.code,
-          name: l.product.name,
-          unit: l.product.unit,
-          quantity: l.quantity,
-          unitPrice: l.price?.amount ?? 0,
-          gstRate: l.price?.gstRate ?? 0,
+          productId: l.product.id, code: l.product.code, name: l.product.name,
+          unit: l.product.unit, quantity: l.quantity,
+          unitPrice: l.price?.amount ?? 0, gstRate: l.price?.gstRate ?? 0,
         })),
         ...(appliedCoupon ? { couponCode: appliedCoupon.code, couponTitle: appliedCoupon.title } : {}),
-        discount,
-        ...(remark.trim() ? { remark: remark.trim() } : {}),
+        discount, ...(remark.trim() ? { remark: remark.trim() } : {}),
       });
 
       setSavedOrderNumber(orderNum || saved.number);

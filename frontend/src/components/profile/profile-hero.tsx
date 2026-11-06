@@ -86,7 +86,7 @@ export function ProfileHero({
                 </h1>
                 <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary border border-primary/20">
                   <Building2 className="size-3" />
-                  Enterprise Profile
+                  Company Profile
                 </span>
               </div>
 

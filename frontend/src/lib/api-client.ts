@@ -10,6 +10,8 @@ export interface AuthUser {
   address?: string;
   photo?: string;
   staffId?: string;
+  state?: string;
+  district?: string;
   createdAt?: string;
 }
 

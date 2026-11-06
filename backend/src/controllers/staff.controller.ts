@@ -9,26 +9,42 @@ import {
 } from "../schemas/staff.schema.js";
 
 /**
- * Generates the next sequential unique Staff ID (e.g. GK-1001, GK-1002).
- * Uses numeric collation sorting for collision-free sequential IDs.
+ * Generates the next sequential unique Employee Code (EMP-001, EMP-002, etc.).
+ * Strictly starts at EMP-001 with 3-digit zero-padding format and collision prevention (Rule 10).
  */
 async function generateNextStaffId(): Promise<string> {
-  const latest = await User.findOne({ staffId: { $regex: /^GK-\d+$/ } })
-    .sort({ staffId: -1 })
-    .collation({ locale: "en", numericOrdering: true })
+  const users = await User.find({ staffId: { $regex: /^EMP-\d+$/i } })
     .select("staffId")
     .lean();
 
-  if (!latest || !latest.staffId) {
-    return "GK-1001";
+  const existingNums = new Set<number>();
+  let maxBelow1000 = 0;
+
+  for (const u of users) {
+    if (u.staffId) {
+      const match = u.staffId.match(/^EMP-(\d+)$/i);
+      if (match && match[1]) {
+        const num = parseInt(match[1], 10);
+        if (!isNaN(num)) {
+          existingNums.add(num);
+          if (num < 1000 && num > maxBelow1000) {
+            maxBelow1000 = num;
+          }
+        }
+      }
+    }
   }
 
-  const numPart = parseInt(latest.staffId.replace("GK-", ""), 10);
-  if (isNaN(numPart)) {
-    return `GK-${Date.now().toString().slice(-4)}`;
+  // Strictly start from EMP-001 or increment sequentially
+  let candidateNum = maxBelow1000 > 0 ? maxBelow1000 + 1 : 1;
+  while (
+    existingNums.has(candidateNum) ||
+    (await User.exists({ staffId: `EMP-${String(candidateNum).padStart(3, "0")}` }))
+  ) {
+    candidateNum++;
   }
 
-  return `GK-${numPart + 1}`;
+  return `EMP-${String(candidateNum).padStart(3, "0")}`;
 }
 
 /**
@@ -140,7 +156,7 @@ export async function getStaffById(req: Request, res: Response) {
  */
 export async function createStaff(req: Request, res: Response) {
   try {
-    const { name, role, phone, password, address, photo, status } = req.body as CreateStaffInput;
+    const { name, role, phone, password, address, photo, state, district, status } = req.body as CreateStaffInput;
 
     const normalizedPhone = phone.replace(/\D/g, "");
 
@@ -167,12 +183,14 @@ export async function createStaff(req: Request, res: Response) {
       password: hashedPassword,
       address: address?.trim() || "",
       photo: photo?.trim() || "",
+      state: state?.trim() || "",
+      district: district?.trim() || "",
       status: status || "active",
     });
 
     res.status(201).json({
       success: true,
-      message: `Staff member ${name} created with ID ${staffId}`,
+      message: `Staff member ${name} created with Employee Code ${staffId}`,
       data: {
         id: newStaff._id.toString(),
         staffId: newStaff.staffId,
@@ -181,6 +199,8 @@ export async function createStaff(req: Request, res: Response) {
         phone: newStaff.phone,
         address: newStaff.address,
         photo: newStaff.photo,
+        state: newStaff.state,
+        district: newStaff.district,
         status: newStaff.status,
         createdAt: newStaff.createdAt,
       },
@@ -224,6 +244,8 @@ export async function updateStaff(req: Request, res: Response) {
     if (updates.role !== undefined) staff.role = updates.role;
     if (updates.address !== undefined) staff.address = updates.address.trim();
     if (updates.photo !== undefined) staff.photo = updates.photo.trim();
+    if (updates.state !== undefined) staff.state = updates.state.trim();
+    if (updates.district !== undefined) staff.district = updates.district.trim();
     if (updates.status !== undefined) staff.status = updates.status;
 
     // If staff member lacks a staffId, generate one now
@@ -244,6 +266,8 @@ export async function updateStaff(req: Request, res: Response) {
         phone: staff.phone,
         address: staff.address,
         photo: staff.photo,
+        state: staff.state,
+        district: staff.district,
         status: staff.status,
         updatedAt: staff.updatedAt,
       },

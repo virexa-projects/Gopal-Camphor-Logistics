@@ -2,6 +2,7 @@ import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
+  Building2,
   Package,
   Settings2,
   TicketPercent,
@@ -24,7 +25,7 @@ export type AdminSection =
   | "Locations"
   | "Team"
   | "Orders"
-  | "Profile";
+  | "Company Profile";
 
 export interface NavGroupItem {
   label: AdminSection;
@@ -58,7 +59,7 @@ export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
   {
     label: "Account",
     items: [
-      { label: "Profile", href: "/admin/profile", icon: UserCircle },
+      { label: "Company Profile", href: "/admin/profile", icon: Building2 },
     ],
   },
 ] as const;
@@ -254,11 +255,11 @@ export function Sidebar({
           <Link
             to="/admin/profile"
             onClick={() => {
-              onSelectSection?.("Profile");
+              onSelectSection?.("Company Profile");
               if (isMobile) onCloseMobile?.();
             }}
             className="flex items-center gap-2.5 min-w-0 flex-1 hover:opacity-80 transition-opacity"
-            title={`View Profile (${displayName})`}
+            title={`View Company Profile (${displayName})`}
           >
             {userPhoto ? (
               <img

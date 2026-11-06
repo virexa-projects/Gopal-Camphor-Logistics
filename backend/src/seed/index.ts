@@ -62,6 +62,8 @@ export async function seedDevDatabase() {
           gstin: u.gstin,
           tagline: u.tagline,
           address: u.address,
+          state: u.state || "",
+          district: u.district || "",
           status: u.status,
           password: hashedPassword,
         },

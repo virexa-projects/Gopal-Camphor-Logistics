@@ -33,7 +33,7 @@ import {
   useDeleteStaffMutation,
 } from "@/hooks/useStaff";
 import {
-  StaffModal,
+  StaffDrawer,
   ResetPasswordModal,
   ResetPhoneModal,
   DeleteStaffModal,
@@ -230,10 +230,10 @@ export function AdminStaff() {
         <TableScroll>
           <TableHead cols={STAFF_COLS} minWidth="940px">
             <span>Staff Member</span>
-            <span>Staff ID</span>
+            <span>Employee Code</span>
             <span>Phone Number</span>
             <span>Role</span>
-            <span>Address</span>
+            <span>Territory & Address</span>
             <span>Status</span>
             <span className="text-right">Actions</span>
           </TableHead>
@@ -320,18 +320,23 @@ export function AdminStaff() {
                     </span>
                   </div>
 
-                  {/* Address */}
+                  {/* Territory & Address */}
                   <div className="min-w-0">
-                    <span className="block truncate text-xs text-muted-foreground" title={person.address || ""}>
-                      {person.address ? (
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="size-3 shrink-0 text-muted-foreground/70" />
-                          {person.address}
+                    {person.district || person.state ? (
+                      <div className="flex items-center gap-1 text-xs font-semibold text-foreground">
+                        <MapPin className="size-3 shrink-0 text-primary" />
+                        <span className="truncate">
+                          {[person.district, person.state].filter(Boolean).join(", ")}
                         </span>
-                      ) : (
-                        "—"
-                      )}
-                    </span>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground/60 italic">All territories</span>
+                    )}
+                    {person.address ? (
+                      <p className="truncate text-[11px] text-muted-foreground" title={person.address}>
+                        {person.address}
+                      </p>
+                    ) : null}
                   </div>
 
                   {/* Status Badge */}
@@ -416,8 +421,8 @@ export function AdminStaff() {
         />
       </TableShell>
 
-      {/* Modals */}
-      <StaffModal
+      {/* Side Drawer for Add / Edit Staff */}
+      <StaffDrawer
         open={staffModalOpen}
         staff={editingStaff}
         onClose={() => {

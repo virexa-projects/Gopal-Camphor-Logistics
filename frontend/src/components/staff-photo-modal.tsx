@@ -52,7 +52,7 @@ export function StaffPhotoModal({ open, staff, onClose }: StaffPhotoModalProps) 
               <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground font-mono">
                 {staff.staffId && (
                   <span className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">
-                    ID: {staff.staffId}
+                    Code: {staff.staffId}
                   </span>
                 )}
                 <span>•</span>

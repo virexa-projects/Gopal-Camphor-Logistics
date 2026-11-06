@@ -49,7 +49,7 @@ import type { ProductItem, CreateProductPayload, UpdateProductPayload } from "@/
 import { exportCatalogCsv } from "@/lib/catalog-export";
 import { toast } from "sonner";
 
-const PRODUCT_COLS = "minmax(0,1.8fr) 1fr 0.9fr 0.8fr 140px";
+const PRODUCT_COLS = "100px minmax(0,1.8fr) 1fr 0.9fr 0.8fr 140px";
 const PAGE_SIZE = 12;
 
 interface AdminProductsProps {
@@ -373,7 +373,8 @@ export function AdminProducts(props: AdminProductsProps = {}) {
         <TableSummary shown={products.length} total={totalCount} noun="products" />
 
         <TableScroll>
-          <TableHead cols={PRODUCT_COLS} minWidth="720px">
+          <TableHead cols={PRODUCT_COLS} minWidth="800px">
+            <span>Item Code</span>
             <span>Product</span>
             <span>Category</span>
             <span>Pack</span>
@@ -386,9 +387,16 @@ export function AdminProducts(props: AdminProductsProps = {}) {
               <div
                 key={product.id}
                 className={ROW_CLASS}
-                style={{ gridTemplateColumns: PRODUCT_COLS, minWidth: "720px" }}
+                style={{ gridTemplateColumns: PRODUCT_COLS, minWidth: "800px" }}
               >
-                {/* Product Name, Image & Code */}
+                {/* Item Code */}
+                <div className="flex items-center">
+                  <span className="inline-block font-mono text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
+                    {product.code || "—"}
+                  </span>
+                </div>
+
+                {/* Product Name, Image & Description */}
                 <div className="flex min-w-0 items-center gap-3">
                   <img
                     src={product.image}
@@ -401,7 +409,6 @@ export function AdminProducts(props: AdminProductsProps = {}) {
                       {product.name}
                     </span>
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      {product.code ? `${product.code} · ` : ""}
                       {product.description || "Catalog item"}
                     </span>
                   </span>

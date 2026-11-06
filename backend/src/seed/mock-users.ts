@@ -14,12 +14,14 @@ export interface MockUser {
   gstin: string;
   tagline: string;
   address: string;
+  state?: string;
+  district?: string;
   status: "active" | "inactive";
 }
 
 export const MOCK_USERS: MockUser[] = [
   {
-    staffId: "EMP-1001",
+    staffId: "EMP-001",
     name: "Sivabalan M (System Admin)",
     phone: "+919080256542",
     role: "admin",
@@ -31,7 +33,7 @@ export const MOCK_USERS: MockUser[] = [
     status: "active",
   },
   {
-    staffId: "EMP-1002",
+    staffId: "EMP-002",
     name: "Ragu Admin",
     phone: "9876543210",
     role: "admin",
@@ -43,7 +45,7 @@ export const MOCK_USERS: MockUser[] = [
     status: "active",
   },
   {
-    staffId: "EMP-1003",
+    staffId: "EMP-003",
     name: "Ramesh Kumar",
     phone: "9876543211",
     role: "marketing",
@@ -52,10 +54,12 @@ export const MOCK_USERS: MockUser[] = [
     gstin: "33AABCG1234F1Z5",
     tagline: "Field Sales & Marketing",
     address: "Gandhipuram, Coimbatore, Tamil Nadu",
+    state: "Tamil Nadu",
+    district: "Coimbatore",
     status: "active",
   },
   {
-    staffId: "EMP-1004",
+    staffId: "EMP-004",
     name: "Priya Sundaram",
     phone: "9876543212",
     role: "marketing",
@@ -64,10 +68,12 @@ export const MOCK_USERS: MockUser[] = [
     gstin: "33AABCG1234F1Z5",
     tagline: "Field Sales & Marketing",
     address: "T. Nagar, Chennai, Tamil Nadu",
+    state: "Tamil Nadu",
+    district: "Chennai",
     status: "active",
   },
   {
-    staffId: "EMP-1005",
+    staffId: "EMP-005",
     name: "Anand Shop Operations",
     phone: "9876543213",
     role: "shop",
@@ -79,7 +85,7 @@ export const MOCK_USERS: MockUser[] = [
     status: "active",
   },
   {
-    staffId: "EMP-1006",
+    staffId: "EMP-006",
     name: "Murugan Agency Distributor",
     phone: "9876543214",
     role: "agency",
@@ -91,7 +97,7 @@ export const MOCK_USERS: MockUser[] = [
     status: "active",
   },
   {
-    staffId: "EMP-1007",
+    staffId: "EMP-007",
     name: "Kavitha Accounts Manager",
     phone: "9876543215",
     role: "account",

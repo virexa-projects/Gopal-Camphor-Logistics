@@ -6,6 +6,7 @@ export interface IProduct extends Document {
   description: string;
   category: string;
   unit: string;
+  pack?: string;
   image: string;
   images: string[];
   active: boolean;
@@ -43,6 +44,11 @@ const productSchema = new Schema<IProduct>(
       type: String,
       required: [true, "Unit or packaging specification is required"],
       trim: true,
+    },
+    pack: {
+      type: String,
+      trim: true,
+      default: "",
     },
     image: {
       type: String,

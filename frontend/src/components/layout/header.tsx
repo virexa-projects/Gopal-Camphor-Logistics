@@ -74,7 +74,7 @@ export function Header({
 
   const activeSection = React.useMemo(() => {
     if (section) return section;
-    if (pathname.includes("/profile")) return "Profile";
+    if (pathname.includes("/profile")) return "Company Profile";
     if (pathname.includes("/pricing")) return "Pricing";
     if (pathname.includes("/offers")) return "Offers";
     if (pathname.includes("/stores")) return "Stores";

@@ -14,6 +14,8 @@ interface UseOrderStoreSelectionOptions {
   filterStates?: string[] | undefined;
   urlStoreId?: string | undefined;
   onSyncStoreId: (storeId?: string) => void;
+  assignedState?: string | undefined;
+  assignedDistrict?: string | undefined;
 }
 
 /**
@@ -26,18 +28,37 @@ export function useOrderStoreSelection({
   filterStates,
   urlStoreId,
   onSyncStoreId,
+  assignedState,
+  assignedDistrict,
 }: UseOrderStoreSelectionOptions) {
   // Track whether we are hydrating an existing store from the URL on initial mount/reload
   const isHydratingRef = useRef(Boolean(urlStoreId));
 
   const states = useMemo(() => {
+    if (assignedState) return [assignedState];
     if (filterStates?.length) return filterStates;
     return statesFromStores(stores);
-  }, [filterStates, stores]);
-  const [state, setState] = useState("");
+  }, [assignedState, filterStates, stores]);
+  const [state, setState] = useState(() => assignedState || "");
 
-  const districts = useMemo(() => (state ? districtsForState(stores, state) : []), [stores, state]);
-  const [district, setDistrict] = useState("");
+  const districts = useMemo(() => {
+    if (assignedDistrict) return [assignedDistrict];
+    return state ? districtsForState(stores, state) : [];
+  }, [assignedDistrict, stores, state]);
+  const [district, setDistrict] = useState(() => assignedDistrict || "");
+
+  // Sync assigned territory if user changes or completes profile
+  useEffect(() => {
+    if (assignedState && state !== assignedState) {
+      setState(assignedState);
+    }
+  }, [assignedState, state]);
+
+  useEffect(() => {
+    if (assignedDistrict && district !== assignedDistrict) {
+      setDistrict(assignedDistrict);
+    }
+  }, [assignedDistrict, district]);
 
   const cities = useMemo(
     () => (state && district ? citiesForDistrict(stores, state, district) : []),
@@ -289,8 +310,8 @@ export function useOrderStoreSelection({
 
   const resetSelection = () => {
     isHydratingRef.current = false;
-    setState("");
-    setDistrict("");
+    setState(assignedState || "");
+    setDistrict(assignedDistrict || "");
     setCity("");
     setStoreName("");
     setStoreId("");

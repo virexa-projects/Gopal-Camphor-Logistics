@@ -240,6 +240,9 @@ export async function login(req: Request<{}, {}, LoginInput>, res: Response): Pr
         phone: user.phone,
         name: user.name,
         role: user.role,
+        staffId: user.staffId || "",
+        state: user.state || "",
+        district: user.district || "",
       },
     });
   } catch (error) {
@@ -310,6 +313,8 @@ export async function getMe(req: Request, res: Response): Promise<void> {
         address: user.address || "",
         photo: user.photo || "",
         staffId: user.staffId || "",
+        state: user.state || "",
+        district: user.district || "",
         createdAt: user.createdAt,
       },
     });
