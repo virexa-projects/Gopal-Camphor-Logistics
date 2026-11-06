@@ -230,7 +230,7 @@ export function OrderSendStep({
                       alt={line.product.name}
                       width={1024}
                       height={1024}
-                      className="size-12 shrink-0 rounded-md object-cover border border-border"
+                      className="size-12 sm:size-14 shrink-0 rounded-lg object-contain p-1 bg-muted/20 border border-border"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -371,7 +371,7 @@ export function OrderSendStep({
           <div className="mt-5 space-y-2.5">
             {isOrderSaved && onStartNextOrder && (
               <Button
-                className="h-11 w-full gap-2 text-xs font-semibold cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                className="h-11 sm:h-12 w-full gap-2 text-xs sm:text-sm font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
                 onClick={onStartNextOrder}
               >
                 <PlusCircle className="size-4" /> Start Next Order
@@ -379,7 +379,7 @@ export function OrderSendStep({
             )}
             <Button
               variant={isOrderSaved ? "outline" : "default"}
-              className="h-11 w-full gap-2 text-xs font-semibold cursor-pointer shadow-xs"
+              className="h-11 sm:h-12 w-full gap-2 text-xs sm:text-sm font-semibold cursor-pointer shadow-xs"
               disabled={!cartDetails.length || !selectedStore}
               onClick={onSendWhatsapp}
             >

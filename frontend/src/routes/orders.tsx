@@ -240,15 +240,15 @@ function OrdersPage() {
         </header>
 
         {/* Content container matching expenses.tsx padding and max-width */}
-        <div className="mx-auto max-w-3xl px-4 pb-36 pt-5 lg:max-w-[1440px] lg:px-6 lg:pb-12 lg:pt-8 xl:px-8">
+        <div className="mx-auto max-w-3xl px-3 sm:px-4 pb-36 pt-4 sm:pt-5 lg:max-w-[1440px] lg:px-6 lg:pb-12 lg:pt-8 xl:px-8">
           {/* Header matching expenses.tsx without excessive border/padding */}
-          <div className="mb-6 flex items-end justify-between gap-4">
+          <div className="mb-4 sm:mb-6 flex items-end justify-between gap-4">
             <div className="min-w-0">
-              <p className="mb-1.5 text-[10px] font-semibold text-primary">FIELD SALES</p>
-              <h1 className="font-display text-2xl font-semibold">Order history</h1>
-              <p className="mt-1 text-sm text-muted-foreground">Orders you have sent from this device.</p>
+              <p className="mb-1 text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-primary">FIELD SALES</p>
+              <h1 className="font-display text-xl sm:text-2xl md:text-3xl font-semibold">Order history</h1>
+              <p className="mt-0.5 sm:mt-1 text-xs sm:text-sm text-muted-foreground">Orders you have sent from this device.</p>
             </div>
-            <Button asChild className="hidden h-10 shrink-0 gap-2 lg:inline-flex">
+            <Button asChild className="hidden h-10 shrink-0 gap-2 lg:inline-flex text-xs sm:text-sm font-semibold">
               <Link to="/">
                 <Plus className="size-4" /> Take new order
               </Link>
@@ -256,14 +256,14 @@ function OrdersPage() {
           </div>
 
           {/* Mobile summary strip */}
-          <div className="mb-6 grid grid-cols-2 gap-3 lg:hidden">
-            <div className="rounded-lg border border-border bg-card p-4">
-              <p className="text-xs text-muted-foreground">Today</p>
-              <p className="mt-1 text-xl font-semibold">{formatRupees(todayTotal)}</p>
+          <div className="mb-4 sm:mb-6 grid grid-cols-2 gap-2.5 sm:gap-3 lg:hidden">
+            <div className="rounded-xl border border-border bg-card p-3 sm:p-4 shadow-2xs">
+              <p className="text-[11px] sm:text-xs text-muted-foreground">Today</p>
+              <p className="mt-1 text-lg sm:text-xl font-bold tabular-nums">{formatRupees(todayTotal)}</p>
             </div>
-            <div className="rounded-lg border border-border bg-card p-4">
-              <p className="text-xs text-muted-foreground">This month</p>
-              <p className="mt-1 text-xl font-semibold">{formatRupees(monthTotal)}</p>
+            <div className="rounded-xl border border-border bg-card p-3 sm:p-4 shadow-2xs">
+              <p className="text-[11px] sm:text-xs text-muted-foreground">This month</p>
+              <p className="mt-1 text-lg sm:text-xl font-bold tabular-nums">{formatRupees(monthTotal)}</p>
             </div>
           </div>
 

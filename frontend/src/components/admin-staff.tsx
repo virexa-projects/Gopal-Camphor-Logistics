@@ -148,15 +148,18 @@ export function AdminStaff() {
 
   return (
     <section aria-label="Staff management">
-      {/* Header Bar */}
-      <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      {/* Header Bar matching standard admin module typography & layout */}
+      <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h2 className="font-display text-base font-semibold">Staff Directory & Access</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="mb-2 text-xs font-semibold text-primary">TEAM &amp; ACCESS</p>
+          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">
+            Staff &amp; Team
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
             Manage field representatives, agency coordinators, and system administrators with secure credentials.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button
             variant="outline"
             className="h-9 px-3.5 text-xs font-semibold gap-2 rounded-lg cursor-pointer"

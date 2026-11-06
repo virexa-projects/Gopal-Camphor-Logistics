@@ -10,6 +10,7 @@ export interface StoreItem {
   district?: string;
   address?: string;
   contactPhone?: string;
+  gst?: string | undefined;
   type?: StoreType | undefined;
   status: "active" | "inactive";
   createdAt?: string;
@@ -43,6 +44,7 @@ export interface CreateStorePayload {
   district?: string | undefined;
   address?: string | undefined;
   contactPhone?: string | undefined;
+  gst?: string | undefined;
   type?: StoreType | undefined;
   status?: ("active" | "inactive") | undefined;
 }
@@ -55,6 +57,7 @@ export interface UpdateStorePayload {
   district?: string | undefined;
   address?: string | undefined;
   contactPhone?: string | undefined;
+  gst?: string | undefined;
   type?: StoreType | undefined;
   status?: ("active" | "inactive") | undefined;
 }

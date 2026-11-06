@@ -24,6 +24,7 @@ export type Store = {
   city: string;
   area: string;
   address: string;
+  gst?: string | undefined;
   type?: ("agency" | "store") | undefined;
 };
 

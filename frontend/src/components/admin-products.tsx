@@ -394,7 +394,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
                     src={product.image}
                     alt={product.name}
                     loading="lazy"
-                    className="size-11 shrink-0 rounded-md border border-border object-cover"
+                    className="size-11 shrink-0 rounded-lg border border-border object-contain p-0.5 bg-muted/20"
                   />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-foreground">

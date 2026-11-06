@@ -24,13 +24,12 @@ import {
 } from "@/hooks/useAuth";
 import { useAuthStore } from "@/store/useAuthStore";
 import { ProfileHero } from "@/components/profile/profile-hero";
-import { ChangePasswordCard } from "@/components/profile/change-password-card";
 import { toast } from "sonner";
 
 /**
  * Full-stack Admin Company Profile Management View.
  * Coordinates company details hydration, live enterprise logo uploads,
- * GSTIN, business email, tagline, warehouse address, and password rotation.
+ * GSTIN, business email, tagline, and warehouse address.
  * Strictly complies with Rule 1 (code splitting), Rule 2 (<600 lines), Rule 4 (tokens only), Rule 7 (TanStack Query + Zustand).
  */
 export function AdminProfile() {
@@ -304,9 +303,6 @@ export function AdminProfile() {
             </CardFooter>
           </form>
         </Card>
-
-        {/* Card: Change Password */}
-        <ChangePasswordCard />
       </div>
     </div>
   );

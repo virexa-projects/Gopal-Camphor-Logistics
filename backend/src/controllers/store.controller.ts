@@ -82,6 +82,7 @@ export async function getStores(req: Request, res: Response) {
           { state: searchRegex },
           { code: searchRegex },
           { address: searchRegex },
+          { gst: searchRegex },
         ],
       });
     }
@@ -93,7 +94,7 @@ export async function getStores(req: Request, res: Response) {
     // Execute query with projection and limit (Rule 10)
     const [stores, total] = await Promise.all([
       Store.find(query)
-        .select("name code city state area district address contactPhone type status createdAt updatedAt")
+        .select("name code city state area district address contactPhone gst type status createdAt updatedAt")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -111,6 +112,7 @@ export async function getStores(req: Request, res: Response) {
       district: s.district || "",
       address: s.address || "",
       contactPhone: s.contactPhone || "",
+      gst: s.gst || "",
       type: s.type || "store",
       status: s.status || "active",
       createdAt: s.createdAt,
@@ -205,6 +207,7 @@ export async function getStoreById(req: Request, res: Response) {
         district: store.district || "",
         address: store.address || "",
         contactPhone: store.contactPhone || "",
+        gst: store.gst || "",
         type: store.type || "store",
         status: store.status,
         createdAt: store.createdAt,
@@ -240,6 +243,7 @@ export async function createStore(req: Request, res: Response) {
         district: body.district?.trim() || "",
         address: body.address?.trim() || "",
         contactPhone: body.contactPhone?.trim() || "",
+        gst: body.gst?.trim().toUpperCase() || "",
         type: body.type || "store",
         status: body.status || "active",
       });
@@ -255,6 +259,7 @@ export async function createStore(req: Request, res: Response) {
           district: body.district?.trim() || "",
           address: body.address?.trim() || "",
           contactPhone: body.contactPhone?.trim() || "",
+          gst: body.gst?.trim().toUpperCase() || "",
           type: body.type || "store",
           status: body.status || "active",
         });
@@ -276,6 +281,7 @@ export async function createStore(req: Request, res: Response) {
         district: store.district,
         address: store.address,
         contactPhone: store.contactPhone,
+        gst: store.gst,
         type: store.type,
         status: store.status,
         createdAt: store.createdAt,
@@ -324,6 +330,7 @@ export async function updateStore(req: Request, res: Response) {
         district: body.district?.trim() || "",
         address: body.address?.trim() || "",
         contactPhone: body.contactPhone?.trim() || "",
+        gst: body.gst?.trim().toUpperCase() || "",
         type: body.type || "store",
         status: body.status || "active",
       });
@@ -341,6 +348,7 @@ export async function updateStore(req: Request, res: Response) {
           district: created.district,
           address: created.address,
           contactPhone: created.contactPhone,
+          gst: created.gst,
           type: created.type,
           status: created.status,
           createdAt: created.createdAt,
@@ -356,6 +364,7 @@ export async function updateStore(req: Request, res: Response) {
     if (body.district !== undefined) store.district = body.district.trim();
     if (body.address !== undefined) store.address = body.address.trim();
     if (body.contactPhone !== undefined) store.contactPhone = body.contactPhone.trim();
+    if (body.gst !== undefined) store.gst = body.gst.trim().toUpperCase();
     if (body.type !== undefined) store.type = body.type;
     if (body.status !== undefined) store.status = body.status;
 
@@ -374,6 +383,7 @@ export async function updateStore(req: Request, res: Response) {
         district: store.district,
         address: store.address,
         contactPhone: store.contactPhone,
+        gst: store.gst,
         type: store.type,
         status: store.status,
         updatedAt: store.updatedAt,

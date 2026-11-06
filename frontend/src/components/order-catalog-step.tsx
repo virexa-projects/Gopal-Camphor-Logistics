@@ -115,13 +115,13 @@ export function OrderCatalogStep({
       </div>
 
       {/* Product Count Label */}
-      <p className="mt-3 text-[11px] text-muted-foreground">
+      <p className="mt-2.5 text-[11px] sm:text-xs text-muted-foreground">
         {filteredProducts.length} {filteredProducts.length === 1 ? "product" : "products"} · Catalog
       </p>
 
-      {/* Previous Visual E-commerce Product Cards Grid */}
+      {/* Visual E-commerce Product Cards Grid (Fully Responsive: xs 2-col, sm 2-col, md 3-col, lg 2-col, xl 3-col, 2xl 4-col) */}
       {filteredProducts.length > 0 ? (
-        <div className="mt-3 grid grid-cols-2 gap-3 sm:gap-4 lg:mt-4 2xl:grid-cols-3">
+        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:gap-3.5 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {filteredProducts.map((product) => {
             const quantity = cart.find((line) => line.productId === product.id)?.quantity ?? 0;
             const price = priceFor(product);
@@ -129,7 +129,7 @@ export function OrderCatalogStep({
             return (
               <article
                 key={product.id}
-                className="group flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card transition-colors hover:border-ring/40"
+                className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-sm"
               >
                 {/* Product Image Tile with Full Packaging Visibility (Rule 1, Rule 6 - aspect-square & object-contain) */}
                 <button
@@ -149,48 +149,48 @@ export function OrderCatalogStep({
                 </button>
 
                 {/* Card Content with Clear Product Code & Full Name */}
-                <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:p-3 lg:p-4">
+                <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:p-3 md:p-3.5 lg:p-4">
                   <div className="mb-1 flex items-center justify-between gap-1">
                     {product.code ? (
-                      <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-bold text-foreground shrink-0">
+                      <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[9px] sm:text-[10px] font-bold text-foreground shrink-0">
                         {product.code}
                       </span>
                     ) : (
                       <span />
                     )}
-                    <span className="truncate text-[10px] text-muted-foreground">
+                    <span className="truncate text-[9px] sm:text-[10px] text-muted-foreground font-medium">
                       {product.category}
                     </span>
                   </div>
                   <h3
-                    className="min-h-9 text-xs font-semibold leading-[18px] sm:text-sm line-clamp-2 cursor-pointer hover:text-primary transition-colors"
+                    className="min-h-8 sm:min-h-9 text-xs sm:text-sm font-semibold leading-snug line-clamp-2 cursor-pointer hover:text-primary transition-colors"
                     title={product.name}
                     onClick={() => onOpenProductSheet(product.id)}
                   >
                     {product.name}
                   </h3>
-                  <p className="mt-1 flex flex-wrap gap-x-1 text-[10px] leading-4 text-muted-foreground sm:text-xs">
+                  <p className="mt-1 flex flex-wrap gap-x-1 text-[10px] sm:text-xs leading-4 text-muted-foreground">
                     <span className="whitespace-nowrap">Per unit</span>
                     <span aria-hidden="true">·</span>
                     <span className="whitespace-nowrap">{product.unit}</span>
                   </p>
 
-                  <div className="mt-auto pt-2.5">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="truncate text-xs text-muted-foreground">Price</span>
+                  <div className="mt-auto pt-2 sm:pt-2.5">
+                    <div className="flex items-baseline justify-between gap-1.5">
+                      <span className="truncate text-[11px] sm:text-xs text-muted-foreground">Price</span>
                       <div className="text-right shrink-0">
-                        <span className="text-sm font-bold tabular-nums sm:text-base text-foreground">
+                        <span className="text-xs sm:text-sm md:text-base font-bold tabular-nums text-foreground">
                           {price ? formatRupees(price.amount) : "Not set"}
                         </span>
                         {price && (price.gstRate ?? 0) > 0 && (
-                          <span className="block text-[10px] text-muted-foreground font-medium">
+                          <span className="block text-[9px] sm:text-[10px] text-muted-foreground font-medium">
                             +{price.gstRate}% GST ({formatRupees(price.amount * (1 + price.gstRate / 100))})
                           </span>
                         )}
                       </div>
                     </div>
 
-                    <div className="mt-3">
+                    <div className="mt-2.5 sm:mt-3">
                       {quantity > 0 ? (
                         <div className="flex items-center justify-center">
                           <QuantityStepper
@@ -205,11 +205,11 @@ export function OrderCatalogStep({
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-8 w-full gap-1.5 text-xs font-semibold cursor-pointer hover:border-primary hover:text-primary hover:bg-primary/5 transition-colors"
+                          className="h-8 sm:h-9 w-full gap-1.5 text-xs sm:text-sm font-semibold cursor-pointer hover:border-primary hover:text-primary hover:bg-primary/5 transition-colors"
                           disabled={!price}
                           onClick={() => onOpenProductSheet(product.id)}
                         >
-                          <ShoppingCart className="size-3.5" />
+                          <ShoppingCart className="size-3.5 sm:size-4" />
                           <span>Add</span>
                         </Button>
                       )}

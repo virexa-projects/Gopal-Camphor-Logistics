@@ -40,13 +40,22 @@ const storeClientSchema = z.object({
     .trim()
     .min(2, "State must be at least 2 characters")
     .max(80, "State cannot exceed 80 characters"),
-  district: z.string().trim().max(80).optional(),
+  district: z
+    .string({ required_error: "District is required" })
+    .trim()
+    .min(2, "District is required")
+    .max(80, "District cannot exceed 80 characters"),
   address: z.string().trim().max(255).optional(),
   contactPhone: z
     .string()
     .trim()
     .regex(/^[0-9+\-\s()]*$/, "Please enter a valid phone number")
     .max(20, "Phone cannot exceed 20 characters")
+    .optional(),
+  gst: z
+    .string()
+    .trim()
+    .max(20, "GSTIN cannot exceed 20 characters")
     .optional(),
   type: z.enum(["agency", "store"]),
   status: z.enum(["active", "inactive"]),
@@ -111,6 +120,7 @@ export function StoreDrawer({
       district: store?.district || "",
       address: store?.address || "",
       contactPhone: store?.contactPhone || "",
+      gst: store?.gst || "",
       type: store?.type || "store",
       status: store?.status || "active",
     },
@@ -130,9 +140,10 @@ export function StoreDrawer({
             area: values.area.trim(),
             city: values.city.trim(),
             state: values.state.trim(),
-            district: values.district?.trim() || undefined,
+            district: values.district.trim(),
             address: values.address?.trim() || undefined,
             contactPhone: values.contactPhone?.trim() || undefined,
+            gst: values.gst?.trim().toUpperCase() || undefined,
             type: values.type,
             status: values.status,
           });
@@ -142,9 +153,10 @@ export function StoreDrawer({
             area: values.area.trim(),
             city: values.city.trim(),
             state: values.state.trim(),
-            district: values.district?.trim() || undefined,
+            district: values.district.trim(),
             address: values.address?.trim() || undefined,
             contactPhone: values.contactPhone?.trim() || undefined,
+            gst: values.gst?.trim().toUpperCase() || undefined,
             type: values.type,
             status: values.status,
           });
@@ -263,7 +275,7 @@ export function StoreDrawer({
             {/* District Selection */}
             <div>
               <label htmlFor="store-district" className="block text-xs font-semibold text-muted-foreground mb-1">
-                District <span className="text-[11px] font-normal text-muted-foreground">(Pricing territory)</span>
+                District <span className="text-destructive">*</span>
               </label>
               <DropdownSelect
                 id="store-district"
@@ -272,13 +284,14 @@ export function StoreDrawer({
                 onChange={(val) => formik.setFieldValue("district", val)}
                 onBlur={() => formik.setFieldTouched("district", true)}
                 options={districtsList}
-                placeholder="Select district (optional)..."
+                placeholder="Select district..."
                 searchPlaceholder="Search or type new district..."
                 creatable={true}
                 onCreateOption={(newVal) => {
                   setExtraDistricts((prev) => [...prev, newVal]);
                   formik.setFieldValue("district", newVal);
                 }}
+                error={formik.touched.district && formik.errors.district ? formik.errors.district : undefined}
               />
             </div>
           </div>
@@ -370,21 +383,40 @@ export function StoreDrawer({
             </div>
           </div>
 
-          {/* Contact Phone */}
-          <div>
-            <label htmlFor="store-phone" className="block text-xs font-semibold text-muted-foreground mb-1">
-              Contact Phone
-            </label>
-            <Input
-              id="store-phone"
-              name="contactPhone"
-              type="tel"
-              value={formik.values.contactPhone}
-              onChange={formik.handleChange}
-              onBlur={formik.handleBlur}
-              placeholder="e.g. 98765 43210"
-              error={formik.touched.contactPhone && formik.errors.contactPhone ? formik.errors.contactPhone : undefined}
-            />
+          {/* Contact Phone & GSTIN (Optional) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="store-phone" className="block text-xs font-semibold text-muted-foreground mb-1">
+                Contact Phone <span className="text-[11px] font-normal text-muted-foreground">(Optional)</span>
+              </label>
+              <Input
+                id="store-phone"
+                name="contactPhone"
+                type="tel"
+                value={formik.values.contactPhone}
+                onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                placeholder="e.g. 98765 43210"
+                error={formik.touched.contactPhone && formik.errors.contactPhone ? formik.errors.contactPhone : undefined}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="store-gst" className="block text-xs font-semibold text-muted-foreground mb-1">
+                GSTIN / Tax ID <span className="text-[11px] font-normal text-muted-foreground">(Optional)</span>
+              </label>
+              <Input
+                id="store-gst"
+                name="gst"
+                value={formik.values.gst}
+                onChange={(e) => formik.setFieldValue("gst", e.target.value.toUpperCase())}
+                onBlur={formik.handleBlur}
+                placeholder="e.g. 33AAAAA0000A1Z5"
+                maxLength={15}
+                className="uppercase font-mono text-xs"
+                error={formik.touched.gst && formik.errors.gst ? formik.errors.gst : undefined}
+              />
+            </div>
           </div>
 
           {/* Full Address */}

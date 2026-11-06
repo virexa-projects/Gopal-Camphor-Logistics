@@ -25,13 +25,22 @@ export const createStoreSchema = z.object({
     .trim()
     .min(2, "Area must be at least 2 characters")
     .max(120, "Area cannot exceed 120 characters"),
-  district: z.string().trim().max(80).optional(),
+  district: z
+    .string({ required_error: "District is required" })
+    .trim()
+    .min(2, "District is required")
+    .max(80, "District cannot exceed 80 characters"),
   address: z.string().trim().max(255).optional(),
   contactPhone: z
     .string()
     .trim()
     .regex(/^[0-9+\-\s()]*$/, "Please enter a valid phone number")
     .max(20, "Contact phone cannot exceed 20 characters")
+    .optional(),
+  gst: z
+    .string()
+    .trim()
+    .max(20, "GSTIN cannot exceed 20 characters")
     .optional(),
   type: z.enum(STORE_TYPES).optional().default("store"),
   status: z.enum(STORE_STATUSES).optional(),

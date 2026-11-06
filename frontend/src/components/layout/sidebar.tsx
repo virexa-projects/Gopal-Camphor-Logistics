@@ -296,7 +296,7 @@ export function Sidebar({
   return (
     <>
       {/* 1. Desktop Permanent Sidebar (Hidden on mobile/tablet < 1024px) */}
-      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[248px] lg:flex-col lg:border-r lg:border-sidebar-border lg:bg-sidebar lg:px-3 lg:py-5">
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-full lg:w-[248px] lg:flex-col lg:border-r lg:border-sidebar-border lg:bg-sidebar lg:px-3 lg:py-5">
         {renderContent(false)}
       </aside>
 

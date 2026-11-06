@@ -193,6 +193,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       area: payload.area || editingStore?.area || "",
       address: payload.address || editingStore?.address || "",
       type: payload.type || editingStore?.type || "store",
+      ...(payload.gst ? { gst: payload.gst } : editingStore?.gst ? { gst: editingStore.gst } : {}),
       ...(updatedDistrict ? { district: updatedDistrict } : {}),
     };
     ws.updateStore(updatedStore);
@@ -369,13 +370,18 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
                     <span className="block truncate text-sm font-semibold text-foreground">
                       {store.name}
                     </span>
-                    <div className="mt-0.5 flex items-center gap-1.5">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                       <span className="block truncate text-[11px] font-mono text-muted-foreground">
                         {store.code || "STR-OUTLET"}
                       </span>
                       <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium capitalize bg-secondary text-secondary-foreground border border-border">
                         {store.type || "store"}
                       </span>
+                      {store.gst && (
+                        <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-mono font-medium bg-muted text-muted-foreground border border-border">
+                          GST: {store.gst}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>

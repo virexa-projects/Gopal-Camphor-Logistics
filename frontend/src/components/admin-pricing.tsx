@@ -320,7 +320,7 @@ export function AdminPricing() {
                         src={product.image}
                         alt=""
                         loading="lazy"
-                        className="size-9 shrink-0 rounded-sm object-cover"
+                        className="size-9 shrink-0 rounded-md border border-border object-contain p-0.5 bg-muted/20"
                       />
                     )}
                     <span className="min-w-0">

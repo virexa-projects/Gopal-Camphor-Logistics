@@ -79,7 +79,7 @@ export function ExpenseForm({ staffId, expense, onDone }: ExpenseFormProps) {
     <div>
       <div className="space-y-5">
         <fieldset>
-          <legend className="mb-2 text-sm font-medium">Type</legend>
+          <legend className="mb-2 text-xs sm:text-sm font-medium">Type</legend>
           <div className="grid grid-cols-3 gap-2">
             {EXPENSE_TYPES.map((t) => {
               const Icon = EXPENSE_ICONS[t];
@@ -93,9 +93,9 @@ export function ExpenseForm({ staffId, expense, onDone }: ExpenseFormProps) {
                     setType(t);
                     setError("");
                   }}
-                  className={`flex h-16 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition-colors ${
+                  className={`flex h-14 sm:h-16 flex-col items-center justify-center gap-1 rounded-xl border text-[11px] sm:text-xs font-semibold cursor-pointer transition-colors ${
                     active
-                      ? "border-primary bg-accent text-primary"
+                      ? "border-primary bg-primary/10 text-primary shadow-2xs"
                       : "border-border bg-card text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -106,9 +106,9 @@ export function ExpenseForm({ staffId, expense, onDone }: ExpenseFormProps) {
             })}
           </div>
         </fieldset>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
           <div>
-            <label htmlFor="exp-amount" className="text-sm font-medium">
+            <label htmlFor="exp-amount" className="text-xs sm:text-sm font-medium">
               Amount (₹)
             </label>
             <Input
@@ -122,11 +122,11 @@ export function ExpenseForm({ staffId, expense, onDone }: ExpenseFormProps) {
                 setError("");
               }}
               placeholder="150"
-              className="mt-1.5 h-12 text-base"
+              className="mt-1.5 h-11 sm:h-12 text-sm sm:text-base"
             />
           </div>
           <div>
-            <label htmlFor="exp-date" className="text-sm font-medium">
+            <label htmlFor="exp-date" className="text-xs sm:text-sm font-medium">
               Date
             </label>
             <Input
@@ -135,12 +135,12 @@ export function ExpenseForm({ staffId, expense, onDone }: ExpenseFormProps) {
               max={todayIso()}
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="mt-1.5 h-12 text-base"
+              className="mt-1.5 h-11 sm:h-12 text-sm sm:text-base"
             />
           </div>
         </div>
         <div>
-          <label htmlFor="exp-remark" className="text-sm font-medium">
+          <label htmlFor="exp-remark" className="text-xs sm:text-sm font-medium">
             Remark {type !== "Other" && <span className="font-normal text-muted-foreground">(optional)</span>}
           </label>
           <Textarea
@@ -153,22 +153,22 @@ export function ExpenseForm({ staffId, expense, onDone }: ExpenseFormProps) {
               setError("");
             }}
             placeholder={type === "Other" ? "What was this for? e.g. Parking at DMart" : "e.g. Coimbatore to Tiruppur"}
-            className="mt-1.5"
+            className="mt-1.5 text-xs sm:text-sm"
           />
         </div>
         <div>
-          <p className="text-sm font-medium">
+          <p className="text-xs sm:text-sm font-medium">
             Bill photo <span className="font-normal text-muted-foreground">(optional)</span>
           </p>
           {photo ? (
             <div className="mt-2 flex items-center gap-3">
-              <img src={photo} alt="Bill" className="size-20 rounded-md border border-border object-cover" />
-              <Button variant="outline" size="sm" onClick={() => setPhoto("")}>
+              <img src={photo} alt="Bill" className="size-16 sm:size-20 rounded-lg border border-border object-contain p-1 bg-muted/20" />
+              <Button variant="outline" size="sm" onClick={() => setPhoto("")} className="cursor-pointer text-xs">
                 Remove
               </Button>
             </div>
           ) : (
-            <label className="mt-2 flex h-20 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border text-sm text-muted-foreground hover:text-foreground">
+            <label className="mt-2 flex h-16 sm:h-20 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-border text-xs sm:text-sm text-muted-foreground hover:text-foreground">
               <Camera className="size-4" /> Add photo
               <input
                 type="file"
@@ -181,12 +181,12 @@ export function ExpenseForm({ staffId, expense, onDone }: ExpenseFormProps) {
           )}
         </div>
         {error && (
-          <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-xs sm:text-sm text-destructive font-medium">
             {error}
           </p>
         )}
       </div>
-      <Button className="mt-6 h-12 w-full text-sm font-semibold" onClick={save}>
+      <Button className="mt-5 sm:mt-6 h-11 sm:h-12 w-full text-xs sm:text-sm font-semibold cursor-pointer shadow-xs" onClick={save}>
         {expense ? "Save changes" : "Save expense"}
       </Button>
     </div>

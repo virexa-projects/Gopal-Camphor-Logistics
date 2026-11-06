@@ -15,6 +15,7 @@ export interface IStore extends Document {
   district?: string;
   address?: string;
   contactPhone?: string;
+  gst?: string;
   type: StoreType;
   status: StoreStatus;
   createdAt: Date;
@@ -67,6 +68,12 @@ const storeSchema = new Schema<IStore>(
     contactPhone: {
       type: String,
       trim: true,
+      default: "",
+    },
+    gst: {
+      type: String,
+      trim: true,
+      uppercase: true,
       default: "",
     },
     type: {
