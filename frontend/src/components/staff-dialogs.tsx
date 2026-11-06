@@ -300,14 +300,9 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
           </div>
 
           {/* Assigned Territory (State & District) for field marketing */}
-          <div className="rounded-lg border border-border/80 bg-muted/20 p-3 space-y-3">
-            <div className="flex items-center gap-1.5">
-              <MapPin className="size-3.5 text-primary" />
-              <p className="text-xs font-semibold text-foreground">Assigned Territory (State & District)</p>
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Restricts store ordering & regional catalog pricing for this marketing staff to their assigned district.
-            </p>
+          <div className="">
+            
+            
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-muted-foreground mb-1">State</label>

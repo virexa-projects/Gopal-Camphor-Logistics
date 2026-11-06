@@ -213,7 +213,7 @@ export async function createProduct(req: Request, res: Response) {
         description: body.description?.trim() || "",
         category: body.category.trim(),
         unit: body.unit.trim(),
-        image: body.image?.trim() || "/src/assets/camphor.webp",
+        image: body.image?.trim() || "/uploads/products/gopal-camphor-original.webp",
         images: body.images || [],
         active: body.active !== undefined ? body.active : true,
       });
@@ -227,7 +227,7 @@ export async function createProduct(req: Request, res: Response) {
           description: body.description?.trim() || "",
           category: body.category.trim(),
           unit: body.unit.trim(),
-          image: body.image?.trim() || "/src/assets/camphor.webp",
+          image: body.image?.trim() || "/uploads/products/gopal-camphor-original.webp",
           images: body.images || [],
           active: body.active !== undefined ? body.active : true,
         });

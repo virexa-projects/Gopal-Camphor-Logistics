@@ -160,7 +160,7 @@ export async function importProducts(req: Request, res: Response) {
       const gstRate = !isNaN(rawGst) && rawGst >= 0 ? rawGst : 12;
       const rawActive = (rowData["active"] || "true").toLowerCase();
       const active = rawActive !== "false" && rawActive !== "0" && rawActive !== "inactive" && rawActive !== "no";
-      const image = (rowData["image"] || "").trim() || "/src/assets/camphor.webp";
+      const image = (rowData["image"] || "").trim() || "/uploads/products/gopal-camphor-original.webp";
 
       parsedRows.push({
         name,
@@ -202,7 +202,7 @@ export async function importProducts(req: Request, res: Response) {
         existing.unit = item.unit || existing.unit;
         existing.pack = item.unit || existing.pack || existing.unit;
         if (item.description) existing.description = item.description;
-        if (item.image && item.image !== "/src/assets/camphor.webp") existing.image = item.image;
+        if (item.image && item.image !== "/uploads/products/gopal-camphor-original.webp") existing.image = item.image;
         existing.active = item.active;
         await existing.save();
         productDoc = existing;

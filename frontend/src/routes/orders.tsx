@@ -16,6 +16,8 @@ import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { useOrdersQuery } from "@/hooks/useOrders";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { FieldProfileDropdown } from "@/components/field-header";
+import { useIsMarketing } from "@/hooks/useAuth";
+import { useAuthStore } from "@/store/useAuthStore";
 
 export const Route = createFileRoute("/orders")({
   head: () => ({
@@ -68,6 +70,9 @@ function OrderEmptyState({ hasOrders, onClear }: { hasOrders: boolean; onClear: 
 function OrdersPage() {
   const me = useRequireStaff();
   const { orders } = useWorkspaceData();
+  const { user } = useAuthStore();
+  const isMarketingHook = useIsMarketing();
+  const isMarketing = user?.role === "admin" ? false : (isMarketingHook || Boolean(me?.role?.toLowerCase().includes("marketing")));
 
   // Listen to realtime WebSocket updates for order approval/rejection broadcasts (Rule 7 & 8)
   useRealtimeOrders();
@@ -215,7 +220,8 @@ function OrdersPage() {
 
   return (
     <main className="min-h-screen bg-background text-foreground lg:flex lg:items-start">
-      <OrderDesktopSidebar />
+      {/* Hide desktop sidebar for marketing role */}
+      {!isMarketing && <OrderDesktopSidebar />}
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur lg:hidden">
           <div className="grid h-14 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 px-2">
@@ -231,9 +237,18 @@ function OrdersPage() {
 
         <header className="sticky top-0 z-30 hidden h-[66px] items-center justify-between gap-4 border-b border-border bg-card/95 px-6 backdrop-blur lg:flex xl:px-8">
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-muted-foreground">Field sales</span>
-            <span className="text-muted-foreground">/</span>
-            <span className="font-semibold">Order history</span>
+            {isMarketing ? (
+              <Link to="/" className="flex items-center gap-2 font-medium text-muted-foreground hover:text-foreground">
+                <ArrowLeft className="size-4" />
+                <span>Back to New Order</span>
+              </Link>
+            ) : (
+              <>
+                <span className="text-muted-foreground">Field sales</span>
+                <span className="text-muted-foreground">/</span>
+                <span className="font-semibold">Order history</span>
+              </>
+            )}
           </div>
           <FieldProfileDropdown />
         </header>
@@ -477,7 +492,13 @@ function OrdersPage() {
         </div>
 
         {/* Mobile floating action button */}
-        <div className="fixed inset-x-0 bottom-[calc(74px+env(safe-area-inset-bottom,0px))] z-30 border-t border-border bg-background/95 p-3.5 backdrop-blur shadow-md lg:hidden">
+        <div
+          className={`fixed inset-x-0 ${
+            isMarketing
+              ? "bottom-0 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
+              : "bottom-[calc(74px+env(safe-area-inset-bottom,0px))]"
+          } z-30 border-t border-border bg-background/95 p-3.5 backdrop-blur shadow-md lg:hidden`}
+        >
           <Button asChild className="h-12 w-full gap-2 text-sm font-semibold shadow-xs">
             <Link to="/">
               <Plus className="size-4" /> Take new order
@@ -512,7 +533,8 @@ function OrdersPage() {
       />
 
       {openOrder && <OrderDetailDialog key={openOrder.id} order={openOrder} canEdit={canEdit} onClose={() => setOpenId(null)} />}
-      <FieldBottomNav />
+      {/* Hide bottom navigation for marketing role */}
+      {!isMarketing && <FieldBottomNav />}
     </main>
   );
 }
