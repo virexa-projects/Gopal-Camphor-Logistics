@@ -59,36 +59,6 @@ export function useRealtimeOrders() {
               );
             } else if (message.type === "ORDER_STATUS_UPDATED" && message.data) {
               queryClient.invalidateQueries({ queryKey: ORDERS_QUERY_KEY });
-            } else if (message.type === "NEW_EXPENSE" && message.data) {
-              const exp = message.data;
-              queryClient.invalidateQueries({ queryKey: ["expenses"] });
-              toast.info(
-                `💸 New Expense Logged!`,
-                {
-                  description: `${exp.staffName || "Staff"} · ₹${Number(exp.amount).toLocaleString("en-IN")} (${exp.type})`,
-                  duration: 6000,
-                }
-              );
-            } else if (message.type === "EXPENSE_STATUS_UPDATED" && message.data) {
-              const exp = message.data;
-              queryClient.invalidateQueries({ queryKey: ["expenses"] });
-              if (exp.status === "approved") {
-                toast.success(
-                  `✅ Expense Approved!`,
-                  {
-                    description: `₹${Number(exp.amount).toLocaleString("en-IN")} (${exp.type}) marked approved by ${exp.approvedBy || "Admin"}.`,
-                    duration: 7000,
-                  }
-                );
-              } else if (exp.status === "rejected") {
-                toast.error(
-                  `❌ Expense Rejected`,
-                  {
-                    description: `₹${Number(exp.amount).toLocaleString("en-IN")} (${exp.type}) - ${exp.rejectionReason || "Rejected by admin"}.`,
-                    duration: 7000,
-                  }
-                );
-              }
             } else if (message.type === "PRODUCTS_UPDATED") {
               queryClient.invalidateQueries({ queryKey: ["products"], refetchType: "all" });
               queryClient.invalidateQueries({ queryKey: ["product-categories"], refetchType: "all" });

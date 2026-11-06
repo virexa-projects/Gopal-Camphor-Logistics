@@ -34,6 +34,12 @@ export interface StoreFilterOptionsResponse {
   districts: string[];
   cities: string[];
   names?: string[] | undefined;
+  stores?: Array<{
+    name: string;
+    state: string;
+    district: string;
+    city: string;
+  }> | undefined;
 }
 
 export interface CreateStorePayload {

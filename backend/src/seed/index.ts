@@ -19,7 +19,6 @@ import { MOCK_STORES } from "./mock-stores.js";
 import { MOCK_COUPONS } from "./mock-coupons.js";
 import { seedLocationsFromCsv } from "./seed-locations.js";
 import { seedMockOrders } from "./mock-orders.js";
-import { seedMockExpenses } from "./mock-expenses.js";
 import { generateAllProductImages } from "./generate-product-images.js";
 
 const MONGO_URI =
@@ -198,14 +197,9 @@ export async function seedDevDatabase() {
   const locStats = await seedLocationsFromCsv();
 
   // 7. Seed Mock Orders
-  console.log("▶ 7/8 Seeding Field Sales Orders (Status: pending, approved, processing, completed)...");
+  console.log("▶ 7/7 Seeding Field Sales Orders (Status: pending, approved, processing, completed)...");
   const ordersSeeded = await seedMockOrders();
   console.log(`   ✔ ${ordersSeeded} field sales orders successfully seeded.\n`);
-
-  // 8. Seed Mock Expenses
-  console.log("▶ 8/8 Seeding Field Marketing Expenses (Petrol, Tea/Food, Other)...");
-  const expensesSeeded = await seedMockExpenses();
-  console.log(`   ✔ ${expensesSeeded} field expenses successfully seeded.\n`);
 
   // Summary
   console.log("=================================================");
@@ -218,7 +212,6 @@ export async function seedDevDatabase() {
   console.log(`   5. Offers & Coupons: ${offersSeeded}`);
   console.log(`   6. Master Locations: ${locStats.uniqueLocations} (${locStats.uniqueStates} States & ${locStats.uniqueDistricts} Districts)`);
   console.log(`   7. Field Orders:     ${ordersSeeded}`);
-  console.log(`   8. Field Expenses:   ${expensesSeeded}`);
   console.log("=================================================");
   console.log("Sample Login Credentials:");
   console.log("  Admin:     Phone: 9876543210   Password: Password@123");

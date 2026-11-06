@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ChevronRight, ClipboardList, History, LogOut, UserRound, Wallet, X } from "lucide-react";
+import { ChevronRight, ClipboardList, History, LogOut, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceData } from "@/lib/workspace-data";
 import { useSignOut } from "@/components/field-session";
@@ -44,7 +44,6 @@ export function ProfileMenuButton() {
   const items = [
     { to: "/account" as const, label: "Account details", icon: UserRound },
     { to: "/orders" as const, label: "Order history", icon: History },
-    { to: "/expenses" as const, label: "Expenses", icon: Wallet },
     { to: "/" as const, label: "New order", icon: ClipboardList },
   ];
   return (

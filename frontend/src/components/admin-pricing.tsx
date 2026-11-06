@@ -15,9 +15,10 @@ import {
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
-import { ProductPricesPanel } from "@/components/product-prices-panel";
+import { ProductPricesPanel, getRowStoreOptions, type StoreLocationRef } from "@/components/product-prices-panel";
 import type { diffPriceRows } from "@/lib/price-rows";
 import { useStoreLocations } from "@/hooks/useStoreLocations";
+import { useStoresQuery } from "@/hooks/useStores";
 import {
   usePricesQuery,
   usePriceFilterOptionsQuery,
@@ -30,6 +31,7 @@ import {
   ALL_DISTRICTS,
   formatRupees,
   type RegionalPrice,
+  useWorkspaceData,
 } from "@/lib/workspace-data";
 import type { Product } from "@/lib/workspace-data";
 
@@ -67,6 +69,31 @@ export function AdminPricing() {
 
   // Live State, District, and Agency / Store outlet names sourced directly from Master Location DB
   const { states: storeStates, districts: storeDistricts, districtsByState, storeNames, quickAddLocation } = useStoreLocations();
+
+  // Live Store outlets from Backend / TanStack Query & workspace cache (Rule 7)
+  const storesQuery = useStoresQuery({ limit: 1000 });
+  const ws = useWorkspaceData();
+
+  const storesList: StoreLocationRef[] = React.useMemo(() => {
+    const fromApi = storesQuery.data?.data;
+    if (fromApi && fromApi.length > 0) {
+      return fromApi.map((s) => ({
+        name: s.name,
+        state: s.state,
+        district: s.district || "",
+        city: s.city || "",
+      }));
+    }
+    if (ws.stores && ws.stores.length > 0) {
+      return ws.stores.map((s) => ({
+        name: s.name,
+        state: s.state,
+        district: s.district || "",
+        city: s.city || "",
+      }));
+    }
+    return [];
+  }, [storesQuery.data?.data, ws.stores]);
 
   // Live Price Filter Options (Agencies) from Backend API
   const priceFilterOptionsQuery = usePriceFilterOptionsQuery();
@@ -113,6 +140,17 @@ export function AdminPricing() {
     );
     return combined.sort();
   }, [storeNames, priceFilterOptionsQuery.data]);
+
+  // Context-aware store filter options for the top toolbar (Rule 3)
+  const filteredStoreFilterOptions = React.useMemo(() => {
+    const st = priceStateFilter !== "All states" ? priceStateFilter : undefined;
+    const dist =
+      priceDistrictFilter !== "All" && priceDistrictFilter !== ALL_DISTRICTS
+        ? priceDistrictFilter
+        : undefined;
+    const opts = getRowStoreOptions(st, dist, undefined, storesList, priceAgencies);
+    return opts.filter((o) => o.value !== ALL_AGENCIES);
+  }, [priceStateFilter, priceDistrictFilter, storesList, priceAgencies]);
 
   // Live Price records from API
   const pagedPrices = React.useMemo(() => {
@@ -229,6 +267,7 @@ export function AdminPricing() {
             onChange={(v) => {
               setPriceStateFilter(v);
               setPriceDistrictFilter("All");
+              setPriceAgencyFilter("All");
               setPricePage(0);
             }}
             options={["All states", ...priceStates]}
@@ -245,6 +284,7 @@ export function AdminPricing() {
             value={priceDistrictFilter}
             onChange={(v) => {
               setPriceDistrictFilter(v);
+              setPriceAgencyFilter("All");
               setPricePage(0);
             }}
             options={[
@@ -270,7 +310,7 @@ export function AdminPricing() {
             options={[
               { value: "All", label: "Any store" },
               { value: ALL_AGENCIES, label: "All" },
-              ...priceAgencies.filter((a) => a !== ALL_AGENCIES && a !== "All").map((a) => ({ value: a, label: a })),
+              ...filteredStoreFilterOptions,
             ]}
             placeholder="Any store"
             searchPlaceholder="Search store..."
@@ -388,6 +428,7 @@ export function AdminPricing() {
         districts={priceDistricts}
         districtsByState={districtsByState}
         agencies={priceAgencies}
+        stores={storesList}
         onClose={() => setPriceEditorOpen(false)}
         onSave={applyPriceChanges}
       />

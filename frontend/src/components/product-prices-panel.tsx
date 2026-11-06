@@ -11,8 +11,103 @@ import { diffPriceRows, rowsFromPrices, validatePriceRows, type PriceRow } from 
 const GST_RATES = [0, 5, 12, 18, 28];
 const newKey = () => `new-${Math.random().toString(36).slice(2)}`;
 
+export interface StoreLocationRef {
+  name: string;
+  state?: string | undefined;
+  district?: string | undefined;
+  city?: string | undefined;
+}
+
+function normalizeLocationName(name?: string): string {
+  if (!name) return "";
+  return name
+    .toLowerCase()
+    .replace(/\s+(district|dist\.?)$/i, "")
+    .trim();
+}
+
+/**
+ * Returns store dropdown options filtered by the row's state and district (Rule 1, Rule 3).
+ * E.g., Selecting Tamil Nadu & Coimbatore returns Coimbatore stores (DMart Peelamedu, Kovai Murugan Agency, etc.)
+ */
+export function getRowStoreOptions(
+  rowState?: string,
+  rowDistrict?: string,
+  currentRowAgency?: string,
+  stores: StoreLocationRef[] = [],
+  fallbackAgencies: string[] = []
+): Array<{ value: string; label: string }> {
+  const defaultOption = { value: ALL_AGENCIES, label: "All" };
+
+  const normState = normalizeLocationName(rowState);
+  const normDistrict = normalizeLocationName(rowDistrict);
+  const isDistrictAll =
+    !rowDistrict ||
+    normDistrict === "" ||
+    normDistrict === "all" ||
+    normDistrict === normalizeLocationName(ALL_DISTRICTS);
+
+  let candidateNames: string[] = [];
+
+  if (stores && stores.length > 0) {
+    const matched = stores.filter((s) => {
+      if (!s.name) return false;
+      const sState = normalizeLocationName(s.state);
+      const sDistrict = normalizeLocationName(s.district);
+      const sCity = normalizeLocationName(s.city);
+
+      // If a state is selected in the row, store state must match
+      if (normState && sState && sState !== normState) {
+        return false;
+      }
+
+      // If a specific district is selected (not "All"), store district or city must match
+      if (!isDistrictAll) {
+        const districtMatches =
+          sDistrict &&
+          (sDistrict === normDistrict ||
+            sDistrict.includes(normDistrict) ||
+            normDistrict.includes(sDistrict));
+        const cityMatches =
+          sCity &&
+          (sCity === normDistrict ||
+            sCity.includes(normDistrict) ||
+            normDistrict.includes(sCity));
+        if (!districtMatches && !cityMatches) {
+          return false;
+        }
+      }
+
+      return true;
+    });
+
+    candidateNames = matched.map((s) => s.name);
+  } else {
+    candidateNames = fallbackAgencies.filter((a) => a && a !== ALL_AGENCIES && a !== "All");
+  }
+
+  const uniqueNames = Array.from(new Set(candidateNames.filter(Boolean))).sort();
+
+  const options: Array<{ value: string; label: string }> = [
+    defaultOption,
+    ...uniqueNames.map((name) => ({ value: name, label: name })),
+  ];
+
+  // Preserve the row's currently selected agency if it's already populated and not "All"
+  if (
+    currentRowAgency &&
+    currentRowAgency !== ALL_AGENCIES &&
+    currentRowAgency !== "All" &&
+    !options.some((o) => o.value.toLowerCase() === currentRowAgency.toLowerCase())
+  ) {
+    options.push({ value: currentRowAgency, label: currentRowAgency });
+  }
+
+  return options;
+}
+
 /** One side panel holding every price for a product; add, copy, remove rows, then save all at once. */
-export function ProductPricesPanel({ open, productId, products, prices, states, districts, districtsByState = {}, agencies, onClose, onSave }: {
+export function ProductPricesPanel({ open, productId, products, prices, states, districts, districtsByState = {}, agencies, stores = [], onClose, onSave }: {
   open: boolean;
   productId: string | null; // null = ask which product first
   products: Product[];
@@ -21,6 +116,7 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
   districts: string[];
   districtsByState?: Record<string, string[]>;
   agencies: string[];
+  stores?: StoreLocationRef[];
   onClose: () => void;
   onSave: (changes: ReturnType<typeof diffPriceRows>, productName: string, productId?: string) => void;
 }) {
@@ -28,13 +124,6 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
   const [rows, setRows] = useState<PriceRow[]>([]);
   const product = products.find((item) => item.id === selectedId);
   const original = useMemo(() => prices.filter((price) => price.productId === selectedId), [prices, selectedId]);
-
-  const storeOptions = useMemo(() => [
-    { value: ALL_AGENCIES, label: "All" },
-    ...agencies
-      .filter((a) => a && a !== ALL_AGENCIES && a !== "All")
-      .map((a) => ({ value: a, label: a })),
-  ], [agencies]);
 
   function blankRow(from?: PriceRow): PriceRow {
     return {
@@ -131,9 +220,18 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                           onChange={(v) => {
                             const newValid = v && districtsByState[v] ? districtsByState[v] : [];
                             const shouldReset = row.district && row.district !== ALL_DISTRICTS && !newValid.includes(row.district);
+                            const nextDistrict = shouldReset ? ALL_DISTRICTS : row.district;
+                            const nextStoreOptions = getRowStoreOptions(v, nextDistrict, undefined, stores, agencies);
+                            const isStoreValid =
+                              !row.agency ||
+                              row.agency === ALL_AGENCIES ||
+                              row.agency === "All" ||
+                              nextStoreOptions.some((s) => s.value.toLowerCase() === row.agency.toLowerCase());
+
                             update(row.key, {
                               state: v,
-                              district: shouldReset ? ALL_DISTRICTS : row.district,
+                              district: nextDistrict,
+                              ...(!isStoreValid ? { agency: ALL_AGENCIES } : {}),
                             });
                           }}
                           onCreateOption={(newVal) => {
@@ -149,10 +247,32 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                         <DropdownSelect
                           id={`row-${index}-district`}
                           value={row.district || ""}
-                          onChange={(v) => update(row.key, { district: v })}
+                          onChange={(v) => {
+                            const nextStoreOptions = getRowStoreOptions(row.state, v, undefined, stores, agencies);
+                            const isStoreValid =
+                              !row.agency ||
+                              row.agency === ALL_AGENCIES ||
+                              row.agency === "All" ||
+                              nextStoreOptions.some((s) => s.value.toLowerCase() === row.agency.toLowerCase());
+
+                            update(row.key, {
+                              district: v,
+                              ...(!isStoreValid ? { agency: ALL_AGENCIES } : {}),
+                            });
+                          }}
                           onCreateOption={(newVal) => {
                             if (newVal !== ALL_DISTRICTS) {
-                              update(row.key, { district: newVal });
+                              const nextStoreOptions = getRowStoreOptions(row.state, newVal, undefined, stores, agencies);
+                              const isStoreValid =
+                                !row.agency ||
+                                row.agency === ALL_AGENCIES ||
+                                row.agency === "All" ||
+                                nextStoreOptions.some((s) => s.value.toLowerCase() === row.agency.toLowerCase());
+
+                              update(row.key, {
+                                district: newVal,
+                                ...(!isStoreValid ? { agency: ALL_AGENCIES } : {}),
+                              });
                             }
                           }}
                           options={[ALL_DISTRICTS, ...rowDistricts]}
@@ -170,7 +290,7 @@ export function ProductPricesPanel({ open, productId, products, prices, states, 
                             const cleaned = newVal.trim();
                             update(row.key, { agency: cleaned.toLowerCase() === "all" ? ALL_AGENCIES : cleaned });
                           }}
-                          options={storeOptions}
+                          options={getRowStoreOptions(row.state, row.district, row.agency, stores, agencies)}
                           placeholder="Select store..."
                           searchPlaceholder="Search or type store..."
                           creatable={true}

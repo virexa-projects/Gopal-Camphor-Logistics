@@ -4,8 +4,7 @@ import { Check, ClipboardList, Download, ExternalLink, FileText, MapPin, X } fro
 import { CELL, MONEY, PAGE_SIZE, ROW_CLASS, ROW_INTERACTIVE, TableEmpty, TableFilter, TableHead, TablePager, TableScroll, TableSearch, TableShell, TableSummary, TableToolbar } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
-import { formatExpenseDate } from "@/lib/expenses";
-import { filterOrders, orderTotals, type Order } from "@/lib/orders";
+import { filterOrders, formatOrderDate, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { useOrdersQuery } from "@/hooks/useOrders";
 import { useProductsQuery } from "@/hooks/useProducts";
@@ -190,7 +189,7 @@ export function AdminOrders() {
               >
                 {/* Brand Primary Color styled order number matching user request & screenshot */}
                 <span className="truncate text-sm font-semibold text-primary">{o.number}</span>
-                <span className={CELL}>{formatExpenseDate(o.date)}</span>
+                <span className={CELL}>{formatOrderDate(o.date)}</span>
                 <span className={CELL}>{o.staffName}</span>
                 <span className="min-w-0"><span className="block truncate text-sm font-medium text-foreground">{o.storeName}</span><span className="block truncate text-xs text-muted-foreground">{o.area}</span></span>
                 <span className={CELL}>{o.city}</span>
@@ -259,7 +258,7 @@ function OrderPanel({
           <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-4">
             <div className="min-w-0">
               <Dialog.Title className="font-display text-lg font-semibold">Order {o.number}</Dialog.Title>
-              <p className="mt-0.5 text-xs text-muted-foreground">{formatExpenseDate(o.date)} · {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{formatOrderDate(o.date)} · {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>
             </div>
             <Dialog.Close asChild><Button variant="ghost" size="icon" aria-label="Close"><X /></Button></Dialog.Close>
           </div>

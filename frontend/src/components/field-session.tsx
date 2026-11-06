@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ClipboardList, LogOut, Wallet } from "lucide-react";
+import { ClipboardList, History, LogOut } from "lucide-react";
 import { useWorkspaceData, type StaffMember } from "@/lib/workspace-data";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useQueryClient } from "@tanstack/react-query";
@@ -28,7 +28,7 @@ export function useRequireStaff(): StaffMember | null {
       password: "",
       role: "Marketing person",
       agency: "All agencies",
-      permissions: ["Create orders", "View catalog", "Edit expenses"],
+      permissions: ["Create orders", "View catalog"],
       status: "Active",
     };
   }
@@ -63,14 +63,14 @@ export function useSignOut() {
   };
 }
 
-/** Compact phone top-bar actions: switch between order and expenses, sign out. */
-export function FieldMobileActions({ current = "order" }: { current?: "order" | "expenses" }) {
+/** Compact phone top-bar actions: switch between new order and history, sign out. */
+export function FieldMobileActions({ current = "order" }: { current?: "order" | "history" }) {
   const handleSignOut = useSignOut();
   const pill = "flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground";
   return (
     <div className="flex items-center gap-1.5">
       {current === "order" ? (
-        <Link to="/expenses" className={pill}><Wallet className="size-3.5" /> Expenses</Link>
+        <Link to="/orders" className={pill}><History className="size-3.5" /> Orders</Link>
       ) : (
         <Link to="/" className={pill}><ClipboardList className="size-3.5" /> New order</Link>
       )}

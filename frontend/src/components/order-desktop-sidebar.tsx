@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { ChevronLeft, ClipboardList, History, LogOut, PanelLeftClose, PanelLeftOpen, Settings2, Wallet } from "lucide-react";
+import { ChevronLeft, ClipboardList, History, LogOut, PanelLeftClose, PanelLeftOpen, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceData } from "@/lib/workspace-data";
 import { useSignOut } from "@/components/field-session";
@@ -15,7 +15,6 @@ export function OrderDesktopSidebar() {
   const items = [
     { to: "/" as const, label: "New order", icon: ClipboardList },
     { to: "/orders" as const, label: "Order history", icon: History },
-    { to: "/expenses" as const, label: "Expenses", icon: Wallet },
   ];
   const initials = (currentStaff?.name ?? "").split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 

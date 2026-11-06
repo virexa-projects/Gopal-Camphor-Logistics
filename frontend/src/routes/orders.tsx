@@ -11,8 +11,7 @@ import { OrderDetailDialog } from "@/components/order-detail-dialog";
 import { OrdersFilterDialog } from "@/components/orders-filter-dialog";
 import { useRequireStaff } from "@/components/field-session";
 import { todayIso } from "@/lib/coupons";
-import { formatExpenseDate } from "@/lib/expenses";
-import { filterOrders, groupOrdersByDay, orderTotals, type Order } from "@/lib/orders";
+import { filterOrders, formatOrderDate, groupOrdersByDay, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { useOrdersQuery } from "@/hooks/useOrders";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
@@ -166,12 +165,12 @@ function OrdersPage() {
   const customOpen = datePreset === "custom" || dateCustom;
   const setCustomOpen = setDateCustom;
 
-  // Pagination for desktop table matching expenses.tsx
+  // Pagination for desktop table
   const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
   const pageRows = shown.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
-  // Summary statistics matching expenses.tsx
+  // Summary statistics
   const monthMine = mine.filter((o) => o.date.slice(0, 7) === today.slice(0, 7));
   const todayMine = mine.filter((o) => o.date === today);
   const todayTotal = todayMine.reduce((s, o) => s + orderTotals(o).total, 0);
@@ -239,9 +238,9 @@ function OrdersPage() {
           <FieldProfileDropdown />
         </header>
 
-        {/* Content container matching expenses.tsx padding and max-width */}
+        {/* Content container */}
         <div className="mx-auto max-w-3xl px-3 sm:px-4 pb-36 pt-4 sm:pt-5 lg:max-w-[1440px] lg:px-6 lg:pb-12 lg:pt-8 xl:px-8">
-          {/* Header matching expenses.tsx without excessive border/padding */}
+          {/* Header without excessive border/padding */}
           <div className="mb-4 sm:mb-6 flex items-end justify-between gap-4">
             <div className="min-w-0">
               <p className="mb-1 text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-primary">FIELD SALES</p>
@@ -315,7 +314,7 @@ function OrdersPage() {
                 {groups.map((g) => (
                   <section key={g.date}>
                     <div className="mb-2 flex items-center justify-between px-1">
-                      <h2 className="text-sm font-semibold">{g.date === today ? "Today" : formatExpenseDate(g.date)}</h2>
+                      <h2 className="text-sm font-semibold">{g.date === today ? "Today" : formatOrderDate(g.date)}</h2>
                       <span className="text-sm font-semibold">{formatRupees(g.items.reduce((s, o) => s + orderTotals(o).total, 0))}</span>
                     </div>
                     <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
@@ -351,7 +350,7 @@ function OrdersPage() {
             )}
           </div>
 
-          {/* Desktop toolbar + table matching expenses.tsx structure */}
+          {/* Desktop toolbar + table structure */}
           <div className="hidden lg:block">
             <div className="overflow-hidden rounded-lg border border-border bg-card shadow-xs">
               <div className="flex flex-wrap items-center gap-3 border-b border-border bg-card p-3 sm:px-4">
@@ -440,7 +439,7 @@ function OrdersPage() {
                         <tr key={o.id} className="hover:bg-secondary/40">
                           <td className="whitespace-nowrap px-5 py-3 font-semibold text-primary">{o.number}</td>
                           <td className="whitespace-nowrap px-5 py-3 text-muted-foreground">
-                            {o.date === today ? "Today" : formatExpenseDate(o.date)}, {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
+                            {o.date === today ? "Today" : formatOrderDate(o.date)}, {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
                           </td>
                           <td className="px-5 py-3 font-medium text-foreground">{o.storeName}</td>
                           <td className="px-5 py-3 text-muted-foreground">
@@ -477,7 +476,7 @@ function OrdersPage() {
           </div>
         </div>
 
-        {/* Mobile floating action button matching expenses.tsx */}
+        {/* Mobile floating action button */}
         <div className="fixed inset-x-0 bottom-[calc(74px+env(safe-area-inset-bottom,0px))] z-30 border-t border-border bg-background/95 p-3.5 backdrop-blur shadow-md lg:hidden">
           <Button asChild className="h-12 w-full gap-2 text-sm font-semibold shadow-xs">
             <Link to="/">

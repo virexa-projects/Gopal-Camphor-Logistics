@@ -81,7 +81,6 @@ export function Header({
     if (pathname.includes("/locations")) return "Locations";
     if (pathname.includes("/team")) return "Team";
     if (pathname.includes("/orders")) return "Orders";
-    if (pathname.includes("/expenses")) return "Expenses";
     return "Products";
   }, [section, pathname]);
 

@@ -38,6 +38,19 @@ export type Order = {
   rejectionReason?: string | undefined;
 };
 
+/** Formats a YYYY-MM-DD date string to localized Indian date (e.g. Mon, 24 Oct, 2026). */
+export function formatOrderDate(date: string) {
+  if (!date) return "";
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return date;
+  return new Date(y, m - 1, d).toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 /** Next order number after the highest existing one, e.g. GK-0001. */
 export function nextOrderNumber(orders: Pick<Order, "number">[]) {
   const max = orders.reduce((m, o) => Math.max(m, Number(o.number.replace(/\D/g, "")) || 0), 0);

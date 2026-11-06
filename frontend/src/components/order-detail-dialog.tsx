@@ -3,8 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Check, Clock, Minus, Pencil, Plus, Send, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { formatExpenseDate } from "@/lib/expenses";
-import { orderTotals, type Order } from "@/lib/orders";
+import { formatOrderDate, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { buildWhatsappUrlFromOrder } from "@/lib/order-whatsapp";
 
@@ -56,7 +55,7 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                 </Dialog.Title>
               </div>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                {order.number} · {order.area} · {formatExpenseDate(order.date)},{" "}
+                {order.number} · {order.area} · {formatOrderDate(order.date)},{" "}
                 {new Date(order.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
               </p>
             </div>

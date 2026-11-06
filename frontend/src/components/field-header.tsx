@@ -19,7 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ChevronDown, History, LogOut, RefreshCw, User, Wallet } from "lucide-react";
+import { ChevronDown, History, LogOut, RefreshCw, User } from "lucide-react";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useCompanyInfo } from "@/hooks/useAuth";
 
@@ -141,16 +141,6 @@ export function FieldProfileDropdown() {
             >
               <History className="size-4 text-muted-foreground" />
               <span>Order History</span>
-            </Link>
-          </DropdownMenuItem>
-
-          <DropdownMenuItem asChild>
-            <Link
-              to="/expenses"
-              className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium cursor-pointer"
-            >
-              <Wallet className="size-4 text-muted-foreground" />
-              <span>Expenses</span>
             </Link>
           </DropdownMenuItem>
 

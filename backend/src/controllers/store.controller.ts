@@ -148,7 +148,7 @@ export async function getStoreFilterOptions(_req: Request, res: Response) {
       Store.distinct("city"),
       Store.distinct("state"),
       Store.distinct("district"),
-      Store.find({ status: { $ne: "inactive" } }).select("name").lean(),
+      Store.find({ status: { $ne: "inactive" } }).select("name state district city").lean(),
     ]);
 
     const names = storeDocs
@@ -156,12 +156,20 @@ export async function getStoreFilterOptions(_req: Request, res: Response) {
       .filter(Boolean)
       .sort();
 
+    const stores = storeDocs.map((s: any) => ({
+      name: (s.name || "") as string,
+      state: (s.state || "") as string,
+      district: (s.district || "") as string,
+      city: (s.city || "") as string,
+    }));
+
     res.json({
       success: true,
       states: (states as string[]).filter(Boolean).sort(),
       districts: (districts as string[]).filter(Boolean).sort(),
       cities: (cities as string[]).filter(Boolean).sort(),
       names,
+      stores,
     });
   } catch (error: any) {
     res.status(500).json({

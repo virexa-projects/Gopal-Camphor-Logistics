@@ -8,7 +8,6 @@ import {
   Store,
   UsersRound,
   ClipboardList,
-  Wallet,
   UserCircle,
   MapPin,
   X,
@@ -24,7 +23,6 @@ export type AdminSection =
   | "Stores"
   | "Locations"
   | "Team"
-  | "Expenses"
   | "Orders"
   | "Profile";
 
@@ -55,7 +53,6 @@ export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
       { label: "Locations", href: "/admin/locations", icon: MapPin },
       { label: "Team", href: "/admin/team", icon: UsersRound },
       { label: "Orders", href: "/admin/orders", icon: ClipboardList },
-      { label: "Expenses", href: "/admin/expenses", icon: Wallet },
     ],
   },
   {
