@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
+import { MultiDropdownSelect } from "@/components/ui/multi-dropdown-select";
 import { Eye, EyeOff, UserPlus, Save, Camera, Upload, Loader2, MapPin } from "lucide-react";
 import type { StaffItem, CreateStaffPayload, UpdateStaffPayload } from "@/lib/staff-api";
 import { useUploadStaffPhotoMutation } from "@/hooks/useStaff";
@@ -41,8 +42,8 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
   const [address, setAddress] = React.useState("");
   const [photo, setPhoto] = React.useState("");
   const [previewUrl, setPreviewUrl] = React.useState("");
-  const [state, setState] = React.useState("");
-  const [district, setDistrict] = React.useState("");
+  const [selectedStates, setSelectedStates] = React.useState<string[]>([]);
+  const [selectedDistricts, setSelectedDistricts] = React.useState<string[]>([]);
   const [status, setStatus] = React.useState<"active" | "inactive">("active");
   const [showPassword, setShowPassword] = React.useState(false);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
@@ -56,10 +57,26 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
   }, [allStates]);
 
   const districtOptions = React.useMemo(() => {
-    if (!state) return [];
-    const list = districtsByState[state] || [];
-    return list.map((d) => ({ value: d, label: d }));
-  }, [state, districtsByState]);
+    if (selectedStates.length === 0) return [];
+    const allDistricts: string[] = [];
+    selectedStates.forEach((st) => {
+      const list = districtsByState[st] || [];
+      list.forEach((d) => {
+        if (!allDistricts.includes(d)) allDistricts.push(d);
+      });
+    });
+    return allDistricts.sort().map((d) => ({ value: d, label: d }));
+  }, [selectedStates, districtsByState]);
+
+  const handleStatesChange = (newStates: string[]) => {
+    setSelectedStates(newStates);
+    const validDistricts = new Set<string>();
+    newStates.forEach((st) => {
+      const list = districtsByState[st] || [];
+      list.forEach((d) => validDistricts.add(d));
+    });
+    setSelectedDistricts((prev) => prev.filter((d) => validDistricts.has(d)));
+  };
 
   React.useEffect(() => {
     if (staff) {
@@ -70,8 +87,14 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
       setAddress(staff.address || "");
       setPhoto(staff.photo || "");
       setPreviewUrl(staff.photo || "");
-      setState(staff.state || "");
-      setDistrict(staff.district || "");
+      const parsedStates = staff.state
+        ? staff.state.split(",").map((s) => s.trim()).filter(Boolean)
+        : [];
+      const parsedDistricts = staff.district
+        ? staff.district.split(",").map((d) => d.trim()).filter(Boolean)
+        : [];
+      setSelectedStates(parsedStates);
+      setSelectedDistricts(parsedDistricts);
       setStatus(staff.status || "active");
     } else {
       setName("");
@@ -81,8 +104,8 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
       setAddress("");
       setPhoto("");
       setPreviewUrl("");
-      setState("");
-      setDistrict("");
+      setSelectedStates([]);
+      setSelectedDistricts([]);
       setStatus("active");
     }
     setErrors({});
@@ -143,8 +166,8 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
           role,
           address: address.trim(),
           photo: photo.trim(),
-          state: state.trim(),
-          district: district.trim(),
+          state: selectedStates.join(", "),
+          district: selectedDistricts.join(", "),
           status,
         });
       } else {
@@ -155,8 +178,8 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
           password,
           address: address.trim(),
           photo: photo.trim(),
-          state: state.trim(),
-          district: district.trim(),
+          state: selectedStates.join(", "),
+          district: selectedDistricts.join(", "),
           status,
         });
         setName("");
@@ -166,8 +189,8 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
         setAddress("");
         setPhoto("");
         setPreviewUrl("");
-        setState("");
-        setDistrict("");
+        setSelectedStates([]);
+        setSelectedDistricts([]);
         setStatus("active");
         setErrors({});
         if (fileInputRef.current) {
@@ -299,41 +322,51 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
             </div>
           </div>
 
-          {/* Assigned Territory (State & District) for field marketing */}
-          <div className="">
-            
-            
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-muted-foreground mb-1">State</label>
-                <DropdownSelect
-                  value={state}
-                  onChange={(val: string) => {
-                    setState(val);
-                    setDistrict("");
-                  }}
-                  options={stateOptions}
-                  placeholder="Select state"
-                  searchPlaceholder="Search state..."
-                  searchable={true}
-                  creatable={false}
-                  triggerClassName="h-9 w-full bg-background border-input text-sm"
-                />
+          {/* Assigned Territory (Multiple States & Districts) for field marketing */}
+          <div className="space-y-3 rounded-lg border border-border/80 bg-muted/20 p-3">
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Assigned State(s)
+                </label>
+                {selectedStates.length > 0 && (
+                  <span className="text-[10px] text-muted-foreground font-medium">
+                    {selectedStates.length} selected
+                  </span>
+                )}
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-muted-foreground mb-1">District</label>
-                <DropdownSelect
-                  value={district}
-                  onChange={(val: string) => setDistrict(val)}
-                  options={districtOptions}
-                  placeholder={state ? "Select district" : "Select state first"}
-                  searchPlaceholder="Search district..."
-                  searchable={true}
-                  creatable={false}
-                  disabled={!state || districtOptions.length === 0}
-                  triggerClassName="h-9 w-full bg-background border-input text-sm"
-                />
+              <MultiDropdownSelect
+                values={selectedStates}
+                onChange={handleStatesChange}
+                options={stateOptions}
+                placeholder="Select state(s)..."
+                searchPlaceholder="Search states..."
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Assigned District(s)
+                </label>
+                {selectedDistricts.length > 0 && (
+                  <span className="text-[10px] text-muted-foreground font-medium">
+                    {selectedDistricts.length} selected
+                  </span>
+                )}
               </div>
+              <MultiDropdownSelect
+                values={selectedDistricts}
+                onChange={setSelectedDistricts}
+                options={districtOptions}
+                placeholder={
+                  selectedStates.length > 0
+                    ? "Select district(s)..."
+                    : "Select state(s) first"
+                }
+                searchPlaceholder="Search districts..."
+                disabled={selectedStates.length === 0 || districtOptions.length === 0}
+              />
             </div>
           </div>
 

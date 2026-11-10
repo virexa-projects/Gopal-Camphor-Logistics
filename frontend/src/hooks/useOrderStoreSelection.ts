@@ -34,31 +34,43 @@ export function useOrderStoreSelection({
   // Track whether we are hydrating an existing store from the URL on initial mount/reload
   const isHydratingRef = useRef(Boolean(urlStoreId));
 
+  const assignedStatesList = useMemo(() => {
+    return (assignedState || "").split(",").map((s) => s.trim()).filter(Boolean);
+  }, [assignedState]);
+
+  const assignedDistrictsList = useMemo(() => {
+    return (assignedDistrict || "").split(",").map((d) => d.trim()).filter(Boolean);
+  }, [assignedDistrict]);
+
   const states = useMemo(() => {
-    if (assignedState) return [assignedState];
+    if (assignedStatesList.length > 0) return assignedStatesList;
     if (filterStates?.length) return filterStates;
     return statesFromStores(stores);
-  }, [assignedState, filterStates, stores]);
-  const [state, setState] = useState(() => assignedState || "");
+  }, [assignedStatesList, filterStates, stores]);
+  const [state, setState] = useState(() => assignedStatesList[0] || assignedState || "");
 
   const districts = useMemo(() => {
-    if (assignedDistrict) return [assignedDistrict];
-    return state ? districtsForState(stores, state) : [];
-  }, [assignedDistrict, stores, state]);
-  const [district, setDistrict] = useState(() => assignedDistrict || "");
+    const rawDistricts = state ? districtsForState(stores, state) : [];
+    if (assignedDistrictsList.length > 0) {
+      const filtered = rawDistricts.filter((d) => assignedDistrictsList.includes(d));
+      return filtered.length > 0 ? filtered : assignedDistrictsList;
+    }
+    return rawDistricts;
+  }, [assignedDistrictsList, stores, state]);
+  const [district, setDistrict] = useState(() => (assignedDistrictsList.length === 1 ? assignedDistrictsList[0] : assignedDistrict || ""));
 
   // Sync assigned territory if user changes or completes profile
   useEffect(() => {
-    if (assignedState && state !== assignedState) {
-      setState(assignedState);
+    if (assignedStatesList.length > 0 && !assignedStatesList.includes(state)) {
+      setState(assignedStatesList[0] || "");
     }
-  }, [assignedState, state]);
+  }, [assignedStatesList, state]);
 
   useEffect(() => {
-    if (assignedDistrict && district !== assignedDistrict) {
-      setDistrict(assignedDistrict);
+    if (assignedDistrictsList.length === 1 && district !== assignedDistrictsList[0]) {
+      setDistrict(assignedDistrictsList[0] || "");
     }
-  }, [assignedDistrict, district]);
+  }, [assignedDistrictsList, district]);
 
   const cities = useMemo(
     () => (state && district ? citiesForDistrict(stores, state, district) : []),

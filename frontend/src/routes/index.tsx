@@ -114,12 +114,18 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     if (!storesQuery.isSuccess || !storesQuery.data?.data) return [];
     let list = storesQuery.data.data;
     if (assignedState) {
-      const match = list.filter((s) => s.state?.trim().toLowerCase() === assignedState.toLowerCase());
-      if (match.length > 0) list = match;
+      const allowedStates = assignedState.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+      if (allowedStates.length > 0) {
+        const match = list.filter((s) => allowedStates.includes(s.state?.trim().toLowerCase()));
+        if (match.length > 0) list = match;
+      }
     }
     if (assignedDistrict) {
-      const match = list.filter((s) => s.district?.trim().toLowerCase() === assignedDistrict.toLowerCase());
-      if (match.length > 0) list = match;
+      const allowedDistricts = assignedDistrict.split(",").map((d) => d.trim().toLowerCase()).filter(Boolean);
+      if (allowedDistricts.length > 0) {
+        const match = list.filter((s) => allowedDistricts.includes(s.district?.trim().toLowerCase()));
+        if (match.length > 0) list = match;
+      }
     }
     return list.map((item) => ({
       id: item.id || (item as any)._id,
