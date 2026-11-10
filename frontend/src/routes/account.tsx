@@ -56,7 +56,7 @@ function AccountPage() {
           <div className="flex items-center gap-3.5 sm:gap-4">
             <span className="grid size-14 sm:size-16 shrink-0 place-items-center rounded-full bg-primary/10 text-base sm:text-lg font-bold text-primary shadow-2xs">{staffInitials(me.name)}</span>
             <div className="min-w-0">
-              <h1 className="truncate font-display text-xl sm:text-2xl md:text-3xl font-semibold">{me.name}</h1>
+              <h1 className="truncate app-page-title">{me.name}</h1>
               <div className="mt-1 flex items-center gap-2 text-xs sm:text-sm text-muted-foreground">{me.role}<StatusBadge on={me.status === "Active"} onLabel="Active" offLabel="Inactive" /></div>
             </div>
           </div>

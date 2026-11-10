@@ -101,13 +101,13 @@ export function OrderSendStep({
   return (
     <section aria-label="Send order" className="w-full max-w-full overflow-x-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-x-6 xl:grid-cols-[minmax(0,1fr)_370px] xl:gap-x-8 2xl:grid-cols-[minmax(0,1fr)_390px]">
       <div className="mb-5 hidden sm:block lg:col-span-2 lg:mb-8">
-        <div className="mb-1.5 flex items-center gap-2 text-[10px] font-semibold text-primary sm:text-xs">
-          <span className="size-1.5 rounded-full bg-primary" /> STEP 3 OF 3
+        <div className="app-kicker mb-1.5 flex items-center gap-1.5">
+          <span className="size-1.5 rounded-full bg-primary" /> Step 3 of 3 · Review & Send
         </div>
-        <h1 className="font-display text-[23px] font-semibold leading-tight sm:text-[28px]">
+        <h1 className="app-page-title">
           Send the order
         </h1>
-        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+        <p className="app-subtitle mt-1">
           Check the items and GPS visit proof, then share with the sales team.
         </p>
       </div>

@@ -112,12 +112,12 @@ export function FieldProfileDropdown() {
                 </p>
               </div>
             </div>
-            <div className="mt-2 flex items-center justify-between">
-              <span className="inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                {staff.role === "marketing" ? "Marketing person" : staff.role === "admin" ? "Admin" : staff.role}
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="inline-flex shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                {user?.role === "admin" ? "Admin" : user?.role === "marketing" ? "Marketing person" : staff.role}
               </span>
-              <span className="text-[10px] text-muted-foreground">
-                {staff.agency || "All agencies"}
+              <span className="text-[10px] text-muted-foreground truncate text-right">
+                {user?.district ? `${user.district}, ${user.state || ""}` : (staff.agency || "All agencies")}
               </span>
             </div>
           </DropdownMenuLabel>

@@ -231,9 +231,9 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       {/* Page Header */}
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="mb-2 text-xs font-semibold text-primary">FIELD OPERATIONS</p>
-          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Stores</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+          <p className="app-kicker mb-1.5">FIELD OPERATIONS</p>
+          <h1 className="app-page-title">Stores</h1>
+          <p className="app-subtitle mt-1 max-w-2xl">
             Manage authorized agencies, store outlets, and territorial address directories.
           </p>
         </div>

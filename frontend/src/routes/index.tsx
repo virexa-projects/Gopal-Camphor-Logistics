@@ -15,7 +15,7 @@ import { OrderMobileBars } from "@/components/order-mobile-bars";
 import { OrderInnerHeader } from "@/components/order-inner-header";
 import { useAccurateGeolocation } from "@/lib/use-accurate-geolocation";
 import { resolveProductPrice, useWorkspaceData, type Product, type Store, type RegionalPrice } from "@/lib/workspace-data";
-import { resolveStoreProductPrice } from "@/lib/price-resolver";
+import { resolveStoreProductPrice, matchAnyLocation } from "@/lib/price-resolver";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useCreateOrderMutation } from "@/hooks/useOrders";
 import { useStoresQuery, useStoreFilterOptionsQuery } from "@/hooks/useStores";
@@ -78,9 +78,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const [savedOrderNumber, setSavedOrderNumber] = useState("");
   const { products, prices, coupons, currentStaff, addOrder, stores: localStores } = useWorkspaceData();
   const { user } = useAuthStore();
-  const isMarketingUser = user?.role === "marketing";
-  const assignedState = isMarketingUser ? (user?.state || "").trim() : "";
-  const assignedDistrict = isMarketingUser ? (user?.district || "").trim() : "";
+  const assignedState = (user?.state || "").trim();
+  const assignedDistrict = (user?.district || "").trim();
 
   // TanStack Query: Live products & regional prices & categories from backend API (Rule 7 & Rule 10 - Pure Live API)
   const productsQuery = useProductsQuery({ limit: 1000, status: "active" });
@@ -113,23 +112,15 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const filterOptionsQuery = useStoreFilterOptionsQuery();
 
   // Pure live API stores directory directly from Store DB (Rule 7 & Rule 10)
-  // Scoped to marketing user's assigned territory if configured
+  // Scoped to staff member's assigned territory if configured
   const stores: Store[] = useMemo(() => {
     if (!storesQuery.isSuccess || !storesQuery.data?.data) return [];
     let list = storesQuery.data.data;
     if (assignedState) {
-      const allowedStates = assignedState.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-      if (allowedStates.length > 0) {
-        const match = list.filter((s) => allowedStates.includes(s.state?.trim().toLowerCase()));
-        if (match.length > 0) list = match;
-      }
+      list = list.filter((s) => matchAnyLocation(s.state, assignedState));
     }
     if (assignedDistrict) {
-      const allowedDistricts = assignedDistrict.split(",").map((d) => d.trim().toLowerCase()).filter(Boolean);
-      if (allowedDistricts.length > 0) {
-        const match = list.filter((s) => allowedDistricts.includes(s.district?.trim().toLowerCase()));
-        if (match.length > 0) list = match;
-      }
+      list = list.filter((s) => matchAnyLocation(s.district, assignedDistrict));
     }
     // Always guarantee store from URL is present in stores list
     if (searchParams.storeId) {

@@ -44,10 +44,10 @@ export function OrderCatalogStep({
       {/* Step Header (Shown on desktop; mobile uses sticky OrderInnerHeader with back button) */}
       <div className="mb-4 hidden sm:flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="mb-1.5 flex items-center gap-2 text-[10px] font-semibold text-primary sm:text-xs">
-            <span className="size-1.5 rounded-full bg-primary" /> STEP 2 OF 3
+          <div className="app-kicker mb-1.5 flex items-center gap-1.5">
+            <span className="size-1.5 rounded-full bg-primary" /> Step 2 of 3 · Catalog
           </div>
-          <h1 className="font-display text-[23px] font-semibold leading-tight sm:text-[28px]">
+          <h1 className="app-page-title">
             Add products
           </h1>
         </div>

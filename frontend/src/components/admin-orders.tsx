@@ -110,11 +110,11 @@ export function AdminOrders() {
     <section aria-label="Orders">
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div className="mb-2 flex items-center gap-2">
-            <p className="text-xs font-semibold text-primary">FIELD OPERATIONS</p>
+          <div className="mb-1.5 flex items-center gap-2">
+            <p className="app-kicker">FIELD OPERATIONS</p>
           </div>
-          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Orders</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+          <h1 className="app-page-title">Orders</h1>
+          <p className="app-subtitle mt-1 max-w-2xl">
             Realtime orders sent by field sales staff with GPS proof &amp; invoice tracking.
           </p>
         </div>

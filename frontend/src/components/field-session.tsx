@@ -20,14 +20,21 @@ export function useRequireStaff(): StaffMember | null {
   }, [isLoading, sessionReady, isAuthenticated, currentStaff, navigate]);
 
   if (isAuthenticated && user) {
+    const roleTitle =
+      user.role === "admin"
+        ? "Admin"
+        : user.role === "marketing"
+          ? "Marketing person"
+          : (user.role || "Marketing person");
+
     return {
       id: user.id || "staff-user",
-      name: user.name || "Field Marketing",
-      email: `${user.phone}@gk.com`,
+      name: user.name || (user.role === "admin" ? "Admin" : "Field Marketing"),
+      email: user.email || `${user.phone}@gk.com`,
       phone: user.phone,
       password: "",
-      role: "Marketing person",
-      agency: "All agencies",
+      role: roleTitle as any,
+      agency: (user as any).agency || (user.district ? `${user.district}, ${user.state || ""}` : "All agencies"),
       permissions: ["Create orders", "View catalog"],
       status: "Active",
     };

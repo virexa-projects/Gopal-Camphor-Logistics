@@ -262,9 +262,9 @@ function OrdersPage() {
           {/* Header without excessive border/padding */}
           <div className="mb-4 sm:mb-6 flex items-end justify-between gap-4">
             <div className="min-w-0">
-              <p className="mb-1 text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-primary">FIELD SALES</p>
-              <h1 className="font-display text-xl sm:text-2xl md:text-3xl font-semibold">Order history</h1>
-              <p className="mt-0.5 sm:mt-1 text-xs sm:text-sm text-muted-foreground">Orders you have sent from this device.</p>
+              <p className="app-kicker mb-1.5">FIELD SALES</p>
+              <h1 className="app-page-title">Order history</h1>
+              <p className="app-subtitle mt-1">Orders you have sent from this device.</p>
             </div>
             <Button asChild className="hidden h-10 shrink-0 gap-2 lg:inline-flex text-xs sm:text-sm font-semibold">
               <Link to="/">

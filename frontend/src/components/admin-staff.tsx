@@ -151,11 +151,11 @@ export function AdminStaff() {
       {/* Header Bar matching standard admin module typography & layout */}
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="mb-2 text-xs font-semibold text-primary">TEAM &amp; ACCESS</p>
-          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">
+          <p className="app-kicker mb-1.5">TEAM &amp; ACCESS</p>
+          <h1 className="app-page-title">
             Staff &amp; Team
           </h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+          <p className="app-subtitle mt-1 max-w-2xl">
             Manage field representatives, agency coordinators, and system administrators with secure credentials.
           </p>
         </div>

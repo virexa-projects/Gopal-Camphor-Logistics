@@ -77,13 +77,13 @@ export function OrderStoreStep({
   return (
     <section className="rounded-xl border border-border bg-card p-3.5 shadow-2xs sm:p-6 md:p-7 lg:p-8 sm:rounded-2xl">
       <div className="mb-4 sm:mb-6">
-        <div className="mb-1.5 sm:mb-2 flex items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-primary">
-          <StoreIcon className="size-3.5 sm:size-4" /> Order Details · Step 1 of 3
+        <div className="app-kicker mb-1.5 flex items-center gap-1.5">
+          <StoreIcon className="size-3.5" /> Order Details · Step 1 of 3
         </div>
-        <h1 className="font-display text-xl font-semibold leading-tight sm:text-2xl md:text-3xl lg:text-3xl">
+        <h1 className="app-page-title">
           Select your outlet
         </h1>
-        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+        <p className="app-subtitle mt-1">
           Choose state, district, city, store, and capture live visit GPS coordinates.
         </p>
       </div>
