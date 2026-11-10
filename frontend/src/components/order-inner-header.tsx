@@ -1,5 +1,6 @@
 import { ArrowLeft, RefreshCw, Store as StoreIcon } from "lucide-react";
 import type { Store } from "@/lib/workspace-data";
+import { FieldProfileDropdown } from "@/components/field-header";
 
 interface OrderInnerHeaderProps {
   title: string;
@@ -39,8 +40,8 @@ export function OrderInnerHeader({
         </h1>
       </div>
 
-      {/* Right: Sync Refresh */}
-      <div className="flex items-center gap-2 shrink-0">
+      {/* Right: Sync Refresh & Staff Profile Dropdown */}
+      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
         {onRefresh && (
           <button
             type="button"
@@ -48,11 +49,12 @@ export function OrderInnerHeader({
             disabled={isRefreshing}
             title={isRefreshing ? "Refreshing catalog & pricing..." : "Refresh catalog data"}
             aria-label="Refresh catalog data"
-            className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background/80 text-muted-foreground shadow-2xs hover:text-foreground disabled:opacity-50 cursor-pointer"
+            className="flex size-7.5 sm:size-8 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background/80 text-muted-foreground shadow-2xs hover:text-foreground disabled:opacity-50 cursor-pointer"
           >
-            <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
+            <RefreshCw className={`size-3.5 ${isRefreshing ? "animate-spin text-primary" : ""}`} />
           </button>
         )}
+        <FieldProfileDropdown />
       </div>
     </header>
   );

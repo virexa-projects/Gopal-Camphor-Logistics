@@ -7,6 +7,7 @@ import {
   outletsForHierarchy,
 } from "@/lib/store-selection";
 import type { RegionalPrice, Store } from "@/lib/workspace-data";
+import { matchLocationName } from "@/lib/price-resolver";
 
 interface UseOrderStoreSelectionOptions {
   stores: Store[];
@@ -52,25 +53,25 @@ export function useOrderStoreSelection({
   const districts = useMemo(() => {
     const rawDistricts = state ? districtsForState(stores, state) : [];
     if (assignedDistrictsList.length > 0) {
-      const filtered = rawDistricts.filter((d) => assignedDistrictsList.includes(d));
+      const filtered = rawDistricts.filter((d) => assignedDistrictsList.some((ad) => matchLocationName(ad, d)));
       return filtered.length > 0 ? filtered : assignedDistrictsList;
     }
     return rawDistricts;
   }, [assignedDistrictsList, stores, state]);
-  const [district, setDistrict] = useState(() => (assignedDistrictsList.length === 1 ? assignedDistrictsList[0] : assignedDistrict || ""));
+  const [district, setDistrict] = useState(() => assignedDistrictsList[0] || assignedDistrict || "");
 
-  // Sync assigned territory if user changes or completes profile
+  // Sync assigned territory if user changes or completes profile (only when not loading store from URL)
   useEffect(() => {
-    if (assignedStatesList.length > 0 && !assignedStatesList.includes(state)) {
+    if (!urlStoreId && assignedStatesList.length > 0 && !assignedStatesList.some((s) => matchLocationName(s, state))) {
       setState(assignedStatesList[0] || "");
     }
-  }, [assignedStatesList, state]);
+  }, [assignedStatesList, state, urlStoreId]);
 
   useEffect(() => {
-    if (assignedDistrictsList.length === 1 && district !== assignedDistrictsList[0]) {
+    if (!urlStoreId && assignedDistrictsList.length > 0 && !assignedDistrictsList.some((d) => matchLocationName(d, district))) {
       setDistrict(assignedDistrictsList[0] || "");
     }
-  }, [assignedDistrictsList, district]);
+  }, [assignedDistrictsList, district, urlStoreId]);
 
   const cities = useMemo(
     () => (state && district ? citiesForDistrict(stores, state, district) : []),

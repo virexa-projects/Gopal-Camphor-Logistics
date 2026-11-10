@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRequireStaff } from "@/components/field-session";
 import { useOrderStoreSelection } from "@/hooks/useOrderStoreSelection";
-import { FieldBottomNav } from "@/components/field-bottom-nav";
 import { FieldHeader } from "@/components/field-header";
 import { todayIso, couponDiscount, eligibleCoupons, isCouponEligible } from "@/lib/coupons";
 import { useOrderCartStore } from "@/store/useOrderCartStore";
@@ -16,6 +15,7 @@ import { OrderMobileBars } from "@/components/order-mobile-bars";
 import { OrderInnerHeader } from "@/components/order-inner-header";
 import { useAccurateGeolocation } from "@/lib/use-accurate-geolocation";
 import { resolveProductPrice, useWorkspaceData, type Product, type Store, type RegionalPrice } from "@/lib/workspace-data";
+import { resolveStoreProductPrice } from "@/lib/price-resolver";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useCreateOrderMutation } from "@/hooks/useOrders";
 import { useStoresQuery, useStoreFilterOptionsQuery } from "@/hooks/useStores";
@@ -71,12 +71,16 @@ function OrderDesk() {
 }
 
 function OrderDeskScreen({ staffName }: { staffName: string }) {
+  const navigate = Route.useNavigate();
+  const searchParams = Route.useSearch();
+  const step: Step = searchParams.step || "details";
   const { isSyncing, syncNow } = useOrderDeskSync();
   const [savedOrderNumber, setSavedOrderNumber] = useState("");
   const { products, prices, coupons, currentStaff, addOrder, stores: localStores } = useWorkspaceData();
   const { user } = useAuthStore();
-  const assignedState = (user?.state || "").trim();
-  const assignedDistrict = (user?.district || "").trim();
+  const isMarketingUser = user?.role === "marketing";
+  const assignedState = isMarketingUser ? (user?.state || "").trim() : "";
+  const assignedDistrict = isMarketingUser ? (user?.district || "").trim() : "";
 
   // TanStack Query: Live products & regional prices & categories from backend API (Rule 7 & Rule 10 - Pure Live API)
   const productsQuery = useProductsQuery({ limit: 1000, status: "active" });
@@ -127,16 +131,21 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         if (match.length > 0) list = match;
       }
     }
+    // Always guarantee store from URL is present in stores list
+    if (searchParams.storeId) {
+      const urlStore = storesQuery.data.data.find(
+        (s: any) => (s.id || s._id) === searchParams.storeId
+      );
+      if (urlStore && !list.some((s: any) => (s.id || s._id) === (urlStore.id || (urlStore as any)._id))) {
+        list = [urlStore, ...list];
+      }
+    }
     return list.map((item) => ({
       id: item.id || (item as any)._id,
       name: item.name, state: item.state, district: item.district, city: item.city,
       area: item.area || "", address: item.address || `${item.area}, ${item.city}`, type: item.type,
     }));
-  }, [storesQuery.data?.data, storesQuery.isSuccess, assignedState, assignedDistrict]);
-
-  const navigate = Route.useNavigate();
-  const searchParams = Route.useSearch();
-  const step: Step = searchParams.step || "details";
+  }, [storesQuery.data?.data, storesQuery.isSuccess, assignedState, assignedDistrict, searchParams.storeId]);
 
   const {
     state, district, city, storeName, storeId, agency,
@@ -145,8 +154,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     onCityChange, onStoreNameChange, onStoreIdChange, onAgencyChange, resetSelection,
   } = useOrderStoreSelection({
     stores,
-    prices,
-    filterStates: assignedState ? [assignedState] : filterOptionsQuery.data?.states,
+    prices: livePrices,
+    filterStates: assignedState ? assignedState.split(",").map((s) => s.trim()).filter(Boolean) : filterOptionsQuery.data?.states,
     urlStoreId: searchParams.storeId,
     assignedState,
     assignedDistrict,
@@ -204,29 +213,25 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     }
     return ["Camphor", "Incense", "Pooja essentials", "Dhoop", "Oils"];
   }, [categoriesQuery.data?.data]);
-  function priceFor(product: Product, outlet: Store | undefined) {
-    if (outlet?.state) {
-      const targetAgency = agency || (outlet.type?.toLowerCase() === "store" ? "Store" : "Agency");
-      const match = resolveProductPrice(livePrices, product.id, outlet.state, outlet.district, targetAgency);
-      if (match) return match;
-      const stateMatch = resolveProductPrice(livePrices, product.id, outlet.state, undefined, "All agencies");
-      if (stateMatch) return stateMatch;
-    }
-    const targetState = state || assignedState;
-    const targetDistrict = district || assignedDistrict;
-    if (targetState) {
-      const targetAgency = agency || "All agencies";
-      const match = resolveProductPrice(livePrices, product.id, targetState, targetDistrict, targetAgency);
-      if (match) return match;
-      return resolveProductPrice(livePrices, product.id, targetState, undefined, "All agencies");
-    }
-    return undefined;
+  const activeStore = selectedStore || stores.find((s) => s.id === searchParams.storeId);
+  function priceFor(product: Product, outlet: Store | undefined = activeStore) {
+    return resolveStoreProductPrice({
+      product,
+      outlet: outlet || activeStore,
+      livePrices,
+      agency,
+      state: outlet?.state || activeStore?.state || state,
+      district: outlet?.district || activeStore?.district || district,
+      storeName: outlet?.name || activeStore?.name || storeName,
+      assignedState,
+      assignedDistrict,
+    });
   }
 
   // Only list products if a valid price is configured for the selected outlet/region (Rule 1 & Rule 3)
   const filteredProducts = useMemo(() => {
     return availableProducts.filter((product) => {
-      const price = priceFor(product, selectedStore);
+      const price = priceFor(product, activeStore);
       if (!price || !price.amount || price.amount <= 0) return false;
 
       const searchMatch = `${product.name} ${product.description} ${product.category}`
@@ -234,7 +239,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         .includes(search.toLowerCase());
       return searchMatch && (category === "All items" || product.category === category);
     });
-  }, [availableProducts, selectedStore, agency, livePrices, state, search, category]);
+  }, [availableProducts, activeStore, agency, livePrices, state, district, search, category]);
 
   const activeProduct = availableProducts.find((product) => product.id === activeProductId) ?? null;
 
@@ -244,11 +249,11 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         .map((line) => {
           const product = availableProducts.find((item) => item.id === line.productId);
           if (!product) return null;
-          const price = priceFor(product, selectedStore);
+          const price = priceFor(product, activeStore);
           return { ...line, product, price, lineTotal: (price?.amount ?? 0) * line.quantity };
         })
         .filter((line): line is NonNullable<typeof line> => line !== null),
-    [cart, availableProducts, livePrices, selectedStore, agency],
+    [cart, availableProducts, livePrices, activeStore, agency],
   );
 
   // TanStack Query: Fetch active coupons and offers from MongoDB API (Rule 7 & Rule 10)
@@ -402,9 +407,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   return (
     <main
-      className={`min-h-screen bg-background text-foreground lg:flex lg:items-start lg:pb-0 w-full max-w-full overflow-x-clip ${
-        step === "details" ? "pb-24" : "pb-12"
-      }`}
+      className="min-h-screen bg-background text-foreground lg:flex lg:items-start lg:pb-0 w-full max-w-full overflow-x-clip pb-12"
     >
       <OrderDesktopSidebar />
       <div className="min-w-0 flex-1 w-full max-w-full overflow-x-clip">
@@ -417,7 +420,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
               setStep(step === "products" ? "details" : "products");
               window.scrollTo({ top: 0 });
             }}
-            selectedStore={selectedStore}
+            selectedStore={activeStore}
             onRefresh={syncNow}
             isRefreshing={isSyncing}
           />
@@ -472,7 +475,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 category={category}
                 search={search}
                 cart={cart}
-                selectedStore={selectedStore}
+                selectedStore={activeStore}
                 onSetSearch={setSearch}
                 onSetCategory={setCategory}
                 onBackToDetails={() => {
@@ -482,7 +485,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 onOpenProductSheet={openProductSheet}
                 onUpdateQuantity={updateQuantity}
                 onClearCart={clearCart}
-                priceFor={(product) => priceFor(product, selectedStore)}
+                priceFor={(product) => priceFor(product, activeStore)}
               />
             )}
 
@@ -581,9 +584,6 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
           onClose={() => setActiveProductId(null)}
         />
       </div>
-
-      {/* Mobile-first Field Bottom Navigation Tab Bar (Rule 1 & Rule 3) - Only on root store step */}
-      {step === "details" && <FieldBottomNav />}
     </main>
   );
 }

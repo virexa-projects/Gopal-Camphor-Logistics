@@ -6,7 +6,6 @@ import { Input } from "@/components/ui/input";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
-import { FieldBottomNav } from "@/components/field-bottom-nav";
 import { OrderDetailDialog } from "@/components/order-detail-dialog";
 import { OrdersFilterDialog } from "@/components/orders-filter-dialog";
 import { useRequireStaff } from "@/components/field-session";
@@ -224,13 +223,18 @@ function OrdersPage() {
       {!isMarketing && <OrderDesktopSidebar />}
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur lg:hidden">
-          <div className="grid h-14 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 px-2">
-            <Link to="/" aria-label="Back to new order" className="grid size-10 place-items-center rounded-full hover:bg-secondary">
-              <ArrowLeft className="size-5" />
-            </Link>
-            <div className="min-w-0">
-              <span className="block truncate text-sm font-semibold">Order history</span>
-              <span className="block truncate text-[11px] text-muted-foreground">{me.name}</span>
+          <div className="flex h-14 items-center justify-between gap-2 px-2.5 sm:px-4">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <Link to="/" aria-label="Back to new order" className="grid size-9 place-items-center rounded-full hover:bg-secondary shrink-0">
+                <ArrowLeft className="size-5" />
+              </Link>
+              <div className="min-w-0">
+                <span className="block truncate text-sm font-semibold">Order history</span>
+                <span className="block truncate text-[11px] text-muted-foreground">{me.name}</span>
+              </div>
+            </div>
+            <div className="shrink-0">
+              <FieldProfileDropdown />
             </div>
           </div>
         </header>
@@ -492,13 +496,7 @@ function OrdersPage() {
         </div>
 
         {/* Mobile floating action button */}
-        <div
-          className={`fixed inset-x-0 ${
-            isMarketing
-              ? "bottom-0 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
-              : "bottom-[calc(74px+env(safe-area-inset-bottom,0px))]"
-          } z-30 border-t border-border bg-background/95 p-3.5 backdrop-blur shadow-md lg:hidden`}
-        >
+        <div className="fixed inset-x-0 bottom-0 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] z-30 border-t border-border bg-background/95 p-3.5 backdrop-blur shadow-md lg:hidden">
           <Button asChild className="h-12 w-full gap-2 text-sm font-semibold shadow-xs">
             <Link to="/">
               <Plus className="size-4" /> Take new order
@@ -533,8 +531,6 @@ function OrdersPage() {
       />
 
       {openOrder && <OrderDetailDialog key={openOrder.id} order={openOrder} canEdit={canEdit} onClose={() => setOpenId(null)} />}
-      {/* Hide bottom navigation for marketing role */}
-      {!isMarketing && <FieldBottomNav />}
     </main>
   );
 }

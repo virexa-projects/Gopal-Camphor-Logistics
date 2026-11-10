@@ -1,6 +1,7 @@
 import type { Coupon } from "@/lib/coupons";
 import { nextOrderNumber, type Order } from "@/lib/orders";
 import { createContext, useContext, useEffect, useMemo, useState, type Context, type ReactNode } from "react";
+import { matchLocationName } from "@/lib/price-resolver";
 
 export type Product = {
   id: string;
@@ -82,7 +83,7 @@ export function priceDistrict(price: RegionalPrice) {
 /**
  * Most specific rule wins: district+agency, district+all agencies,
  * all districts+agency, all districts+all agencies. Newest wins within a level.
- * Never falls back to another agency's or state's price.
+ * Falls back to "All states" if no state-specific price exists.
  */
 export function resolveProductPrice(
   prices: RegionalPrice[],
@@ -90,18 +91,60 @@ export function resolveProductPrice(
   state: string,
   district: string | undefined,
   agency: string,
+  productCode?: string,
 ) {
-  const newestFirst = prices.filter((price) => price.productId === productId && price.state === state).reverse();
-  const outletDistrict = district?.trim();
+  if (!prices || !Array.isArray(prices) || prices.length === 0) return undefined;
+  const outletDistrict = district?.trim() || "";
+
+  const matchProd = (pricePid: string) => {
+    const p = pricePid.trim().toLowerCase();
+    return p === productId.trim().toLowerCase() || (productCode && p === productCode.trim().toLowerCase());
+  };
+
+  // 1. First search in prices matching the specific state (using phonetic & suffix-tolerant location match)
+  const statePrices = prices
+    .filter(
+      (price) =>
+        matchProd(price.productId) &&
+        matchLocationName(price.state, state)
+    )
+    .reverse();
+
   const levels: Array<[string, string]> = [
     ...(outletDistrict ? ([[outletDistrict, agency], [outletDistrict, ALL_AGENCIES]] as Array<[string, string]>) : []),
     [ALL_DISTRICTS, agency],
     [ALL_DISTRICTS, ALL_AGENCIES],
   ];
+
   for (const [d, a] of levels) {
-    const match = newestFirst.find((price) => priceDistrict(price) === d && price.agency === a);
+    const match = statePrices.find(
+      (price) =>
+        matchLocationName(priceDistrict(price), d) &&
+        matchLocationName(price.agency || "", a)
+    );
     if (match) return match;
   }
+
+  // 2. If state was not "All states", fall back to "All states" baseline prices
+  if (!matchLocationName(state, "all states")) {
+    const allStatesPrices = prices
+      .filter(
+        (price) =>
+          matchProd(price.productId) &&
+          matchLocationName(price.state, "all states")
+      )
+      .reverse();
+
+    for (const [d, a] of levels) {
+      const match = allStatesPrices.find(
+        (price) =>
+          matchLocationName(priceDistrict(price), d) &&
+          matchLocationName(price.agency || "", a)
+      );
+      if (match) return match;
+    }
+  }
+
   return undefined;
 }
 

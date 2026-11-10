@@ -4,6 +4,7 @@ import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { useRequireStaff, useSignOut } from "@/components/field-session";
 import { staffInitials } from "@/components/profile-menu";
 import { StatusBadge } from "@/components/admin-table";
+import { FieldProfileDropdown } from "@/components/field-header";
 
 export const Route = createFileRoute("/account")({
   head: () => ({
@@ -35,13 +36,21 @@ function AccountPage() {
       <OrderDesktopSidebar />
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur lg:hidden">
-          <div className="grid h-14 grid-cols-[auto_minmax(0,1fr)] items-center gap-2 px-2">
-            <Link to="/" aria-label="Back to new order" className="grid size-10 place-items-center rounded-full hover:bg-secondary"><ArrowLeft className="size-5" /></Link>
-            <span className="truncate text-sm font-semibold">Account details</span>
+          <div className="flex h-14 items-center justify-between gap-2 px-2.5 sm:px-4">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <Link to="/" aria-label="Back to new order" className="grid size-9 place-items-center rounded-full hover:bg-secondary shrink-0"><ArrowLeft className="size-5" /></Link>
+              <span className="truncate text-sm font-semibold">Account details</span>
+            </div>
+            <div className="shrink-0">
+              <FieldProfileDropdown />
+            </div>
           </div>
         </header>
-        <header className="sticky top-0 z-30 hidden h-[66px] items-center border-b border-border bg-card/95 px-6 text-xs backdrop-blur lg:flex xl:px-8">
-          <span className="text-muted-foreground">Field sales</span><span className="mx-2 text-muted-foreground">/</span><span className="font-semibold">Account details</span>
+        <header className="sticky top-0 z-30 hidden h-[66px] items-center justify-between gap-4 border-b border-border bg-card/95 px-6 text-xs backdrop-blur lg:flex xl:px-8">
+          <div className="flex items-center gap-2">
+            <span className="text-muted-foreground">Field sales</span><span className="text-muted-foreground">/</span><span className="font-semibold">Account details</span>
+          </div>
+          <FieldProfileDropdown />
         </header>
         <div className="mx-auto max-w-2xl px-3 sm:px-4 md:px-6 pb-12 pt-4 sm:pt-6 lg:pt-10">
           <div className="flex items-center gap-3.5 sm:gap-4">

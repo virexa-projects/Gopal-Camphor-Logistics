@@ -82,8 +82,8 @@ export function FieldProfileDropdown() {
               </span>
             )}
             <div className="flex flex-col text-left min-w-0">
-              <span className="hidden text-[10px] text-muted-foreground sm:inline">Signed in as</span>
-              <span className="max-w-[65px] xs:max-w-[90px] sm:max-w-[140px] truncate text-xs font-semibold text-foreground">
+              <span className="text-[10px] text-muted-foreground leading-tight">Signed in as</span>
+              <span className="max-w-[75px] xs:max-w-[100px] sm:max-w-[140px] truncate text-xs font-semibold text-foreground leading-tight">
                 {staff.name}
               </span>
             </div>
@@ -114,10 +114,10 @@ export function FieldProfileDropdown() {
             </div>
             <div className="mt-2 flex items-center justify-between">
               <span className="inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                {staff.role}
+                {staff.role === "marketing" ? "Marketing person" : staff.role === "admin" ? "Admin" : staff.role}
               </span>
               <span className="text-[10px] text-muted-foreground">
-                {staff.agency || "Field Sales"}
+                {staff.agency || "All agencies"}
               </span>
             </div>
           </DropdownMenuLabel>

@@ -21,6 +21,7 @@ export function AuthLayout({
   const { companyName, companyLogo, companyTagline } = useCompanyInfo();
   const displayTitle = title || companyName || "Gopal Karpooram";
   const displayLogo = logo !== undefined ? logo : companyLogo;
+  const displaySubtitle = subtitle !== undefined ? subtitle : companyTagline;
 
   const [imgError, setImgError] = React.useState(false);
 
@@ -57,7 +58,11 @@ export function AuthLayout({
           <h1 className="mt-3 font-display text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-foreground">
             {displayTitle}
           </h1>
-         
+          {displaySubtitle && (
+            <p className="mt-1 text-xs text-muted-foreground max-w-xs leading-relaxed">
+              {displaySubtitle}
+            </p>
+          )}
         </div>
 
         {/* Auth Card Shell */}
