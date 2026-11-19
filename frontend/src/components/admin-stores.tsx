@@ -35,7 +35,7 @@ import { toast } from "sonner";
 import type { StoreItem, CreateStorePayload, UpdateStorePayload } from "@/lib/store-api";
 import { useWorkspaceData, type Store as WorkspaceStore } from "@/lib/workspace-data";
 
-const STORE_COLS = "minmax(0,1.4fr) 1fr 1fr minmax(0,1.2fr) 130px 80px 90px";
+const STORE_COLS = "minmax(0,1.3fr) 1fr 1fr minmax(0,1.2fr) 130px 125px 80px 90px";
 const PAGE_SIZE = 12;
 
 interface AdminStoresProps {
@@ -346,11 +346,12 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
         <TableSummary shown={stores.length} total={totalCount} noun="outlets" />
 
         <TableScroll>
-          <TableHead cols={STORE_COLS} minWidth="980px">
+          <TableHead cols={STORE_COLS} minWidth="1100px">
             <span>Outlet / Code</span>
             <span>State & District</span>
             <span>City & Area</span>
-            <span>Address / Phone</span>
+            <span>Address</span>
+            <span>Phone</span>
             <span>Discounts</span>
             <span>Status</span>
             <span className="text-right">Actions</span>
@@ -366,7 +367,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
               <div
                 key={store.id}
                 className={ROW_CLASS}
-                style={{ gridTemplateColumns: STORE_COLS, minWidth: "980px" }}
+                style={{ gridTemplateColumns: STORE_COLS, minWidth: "1100px" }}
               >
                 {/* Store Name & Code */}
                 <div className="flex min-w-0 items-center gap-3">
@@ -407,17 +408,23 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
                   <span className="mt-0.5 block truncate text-xs text-muted-foreground">{store.area}</span>
                 </div>
 
-                {/* Address & Phone */}
+                {/* Address */}
                 <div className="min-w-0">
-                  <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1 truncate text-xs text-muted-foreground" title={store.address || ""}>
                     <MapPin className="size-3 shrink-0 text-muted-foreground/70" />
-                    <span className="truncate">{store.address || "Address not specified"}</span>
+                    <span className="truncate">{store.address || "—"}</span>
                   </span>
-                  {store.contactPhone && (
-                    <span className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                      <Phone className="size-2.5 shrink-0" />
-                      {store.contactPhone}
+                </div>
+
+                {/* Phone */}
+                <div className="min-w-0">
+                  {store.contactPhone ? (
+                    <span className="flex items-center gap-1 truncate text-xs text-foreground font-medium">
+                      <Phone className="size-2.5 shrink-0 text-muted-foreground/70" />
+                      <span className="truncate">{store.contactPhone}</span>
                     </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
                   )}
                 </div>
 
