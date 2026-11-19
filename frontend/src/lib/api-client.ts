@@ -8,10 +8,13 @@ export interface AuthUser {
   tagline?: string;
   role: "admin" | "marketing" | "shop" | "agency" | "account";
   address?: string;
+  city?: string;
+  state?: string;
+  stateCode?: string;
+  district?: string;
+  pan?: string;
   photo?: string;
   staffId?: string;
-  state?: string;
-  district?: string;
   createdAt?: string;
 }
 
@@ -35,9 +38,13 @@ export interface CompanyProfileResponse {
     logo: string;
     tagline: string;
     address?: string;
+    city?: string;
+    state?: string;
+    stateCode?: string;
     email?: string;
     phone?: string;
     gstin?: string;
+    pan?: string;
   };
 }
 
@@ -54,6 +61,11 @@ export interface UpdateProfilePayload {
   gstin?: string;
   tagline?: string;
   address?: string;
+  city?: string;
+  state?: string;
+  stateCode?: string;
+  district?: string;
+  pan?: string;
   photo?: string;
 }
 

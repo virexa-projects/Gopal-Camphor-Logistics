@@ -5,6 +5,7 @@ import {
   createStore,
   updateStore,
   deleteStore,
+  importStores,
   type CreateStorePayload,
   type UpdateStorePayload,
 } from "@/lib/store-api";
@@ -79,6 +80,20 @@ export function useDeleteStoreMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => deleteStore(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
+    },
+  });
+}
+
+/**
+ * Hook to import stores spreadsheet (Rule 1 & Rule 7).
+ */
+export function useImportStoresMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => importStores(file),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });

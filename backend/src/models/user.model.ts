@@ -17,9 +17,12 @@ export interface IUser extends Document {
   tagline?: string;
   role: UserRole;
   address?: string;
+  city?: string;
   photo?: string;
   state?: string;
+  stateCode?: string;
   district?: string;
+  pan?: string;
   status: UserStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -85,6 +88,11 @@ const userSchema = new Schema<IUser>(
       trim: true,
       default: "",
     },
+    city: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     photo: {
       type: String,
       trim: true,
@@ -96,11 +104,21 @@ const userSchema = new Schema<IUser>(
       default: "",
       index: true,
     },
+    stateCode: {
+      type: String,
+      trim: true,
+      default: "33",
+    },
     district: {
       type: String,
       trim: true,
       default: "",
       index: true,
+    },
+    pan: {
+      type: String,
+      trim: true,
+      default: "",
     },
     status: {
       type: String,

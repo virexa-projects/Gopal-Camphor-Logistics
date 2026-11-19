@@ -40,6 +40,28 @@ async function generateNextStoreCode(): Promise<string> {
  */
 export async function getStores(req: Request, res: Response) {
   try {
+    // Normalization of legacy store state/district/city records (Rule 10)
+    try {
+      await Store.updateMany(
+        { state: { $regex: /^tamil\s*nadu$/i, $ne: "Tamil Nadu" } },
+        { $set: { state: "Tamil Nadu" } }
+      );
+      await Store.updateMany(
+        { state: "TAMILNADU" },
+        { $set: { state: "Tamil Nadu" } }
+      );
+      await Store.updateMany(
+        { district: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
+        { $set: { district: "Coimbatore" } }
+      );
+      await Store.updateMany(
+        { city: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
+        { $set: { city: "Coimbatore" } }
+      );
+    } catch {
+      // Non-blocking
+    }
+
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
     const limit = Math.min(1000, Math.max(1, parseInt(req.query.limit as string) || 50));
     const search = ((req.query.search as string) || "").trim();
@@ -51,24 +73,51 @@ export async function getStores(req: Request, res: Response) {
 
     const andClauses: any[] = [];
 
-    if (city && city !== "All" && city !== "All cities") {
-      andClauses.push({ city });
-    }
-
+    // State filter: case-insensitive & space-insensitive regex (Rule 10)
     if (state && state !== "All" && state !== "All states") {
-      andClauses.push({ state });
+      const cleanState = state.replace(/[\s_-]+/g, "");
+      const isTN = cleanState.toLowerCase() === "tamilnadu";
+      const statePattern = isTN
+        ? "^\\s*tamil\\s*nadu\\s*$"
+        : `^\\s*${state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`;
+      andClauses.push({
+        $or: [
+          { state: { $regex: new RegExp(statePattern, "i") } },
+          { state: { $regex: new RegExp(`^\\s*${cleanState}\\s*$`, "i") } },
+        ],
+      });
     }
 
+    // District filter: case-insensitive regex, matches district or city (Rule 10)
     if (district && district !== "All" && district !== "All districts") {
-      andClauses.push({ district });
+      const distSanitized = district.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const distRegex = new RegExp(`^\\s*${distSanitized}\\s*$`, "i");
+      andClauses.push({
+        $or: [
+          { district: distRegex },
+          { city: distRegex },
+        ],
+      });
+    }
+
+    // City filter: case-insensitive regex, matches city or area (Rule 10)
+    if (city && city !== "All" && city !== "All cities") {
+      const citySanitized = city.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const cityRegex = new RegExp(`^\\s*${citySanitized}\\s*$`, "i");
+      andClauses.push({
+        $or: [
+          { city: cityRegex },
+          { area: cityRegex },
+        ],
+      });
     }
 
     if (status && status !== "All" && status.toLowerCase() !== "all") {
-      andClauses.push({ status: status.toLowerCase() });
+      andClauses.push({ status: { $regex: new RegExp(`^\\s*${status.trim()}\\s*$`, "i") } });
     }
 
     if (type && type !== "All" && type.toLowerCase() !== "all" && type.toLowerCase() !== "all types") {
-      andClauses.push({ type: type.toLowerCase() });
+      andClauses.push({ type: { $regex: new RegExp(`^\\s*${type.trim()}\\s*$`, "i") } });
     }
 
     if (search) {
@@ -142,11 +191,53 @@ export async function getStores(req: Request, res: Response) {
 }
 
 /**
+ * Helper to deduplicate array case-insensitively, preferring Title Case over ALL-CAPS (Rule 1 & Rule 9).
+ */
+function dedupeCaseInsensitive(arr: string[]): string[] {
+  const map = new Map<string, string>();
+  for (const item of arr) {
+    if (!item || !item.trim()) continue;
+    let clean = item.trim();
+    if (clean.replace(/[\s_-]+/g, "").toLowerCase() === "tamilnadu") {
+      clean = "Tamil Nadu";
+    }
+    const lower = clean.toLowerCase();
+    if (!map.has(lower)) {
+      map.set(lower, clean);
+    } else {
+      const existing = map.get(lower)!;
+      if (existing === existing.toUpperCase() && clean !== clean.toUpperCase()) {
+        map.set(lower, clean);
+      }
+    }
+  }
+  return Array.from(map.values()).sort();
+}
+
+/**
  * GET /api/stores/filter-options
  * Fast aggregation for distinct cities, states, and districts for filter dropdowns (Rule 10).
  */
 export async function getStoreFilterOptions(_req: Request, res: Response) {
   try {
+    // Perform background normalization of legacy all-caps store records
+    try {
+      await Store.updateMany(
+        { state: { $regex: /^tamil\s*nadu$/i, $ne: "Tamil Nadu" } },
+        { $set: { state: "Tamil Nadu" } }
+      );
+      await Store.updateMany(
+        { district: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
+        { $set: { district: "Coimbatore" } }
+      );
+      await Store.updateMany(
+        { city: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
+        { $set: { city: "Coimbatore" } }
+      );
+    } catch {
+      // Non-blocking
+    }
+
     const [cities, states, districts, storeDocs] = await Promise.all([
       Store.distinct("city"),
       Store.distinct("state"),
@@ -166,11 +257,15 @@ export async function getStoreFilterOptions(_req: Request, res: Response) {
       city: (s.city || "") as string,
     }));
 
+    const cleanStates = dedupeCaseInsensitive(states as string[]);
+    const cleanDistricts = dedupeCaseInsensitive(districts as string[]);
+    const cleanCities = dedupeCaseInsensitive(cities as string[]);
+
     res.json({
       success: true,
-      states: (states as string[]).filter(Boolean).sort(),
-      districts: (districts as string[]).filter(Boolean).sort(),
-      cities: (cities as string[]).filter(Boolean).sort(),
+      states: cleanStates,
+      districts: cleanDistricts,
+      cities: cleanCities,
       names,
       stores,
     });

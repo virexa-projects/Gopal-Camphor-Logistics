@@ -132,9 +132,10 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       }
     }
     return list.map((item) => ({
-      id: item.id || (item as any)._id,
-      name: item.name, state: item.state, district: item.district, city: item.city,
-      area: item.area || "", address: item.address || `${item.area}, ${item.city}`, type: item.type,
+      id: item.id || (item as any)._id, code: item.code, name: item.name,
+      state: item.state, district: item.district, city: item.city,
+      area: item.area || "", address: item.address || `${item.area}, ${item.city}`,
+      type: item.type, contactPhone: item.contactPhone, gst: item.gst, status: item.status,
       camphorDiscount: (item as any).camphorDiscount ?? 0,
       otherDiscount: (item as any).otherDiscount ?? (item as any).otherProductDiscount ?? 0,
     }));

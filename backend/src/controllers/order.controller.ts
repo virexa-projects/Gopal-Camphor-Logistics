@@ -360,7 +360,20 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
 
     // Direct download as Excel if requested via format=excel
     if (req.query.format === "excel" || req.query.download === "excel") {
-      const excelBuffer = await generateOrderExcelBuffer(order);
+      let store = null;
+      if (order.storeId) {
+        const isStoreObjectId = /^[0-9a-fA-F]{24}$/.test(order.storeId);
+        store = await Store.findOne({
+          $or: isStoreObjectId
+            ? [{ _id: order.storeId }, { code: order.storeId }, { name: order.storeName }]
+            : [{ code: order.storeId }, { name: order.storeName }],
+        }).lean();
+      }
+      if (!store && order.storeName) {
+        store = await Store.findOne({ name: order.storeName }).lean();
+      }
+
+      const excelBuffer = await generateOrderExcelBuffer(order, store);
       const fileName = `Order_${order.orderNumber}.xlsx`;
       res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
@@ -395,7 +408,18 @@ export async function getOrderExcel(req: Request, res: Response): Promise<void> 
       return;
     }
 
-    const store = order.storeId ? await Store.findById(order.storeId).lean() : null;
+    let store = null;
+    if (order.storeId) {
+      const isStoreObjectId = /^[0-9a-fA-F]{24}$/.test(order.storeId);
+      store = await Store.findOne({
+        $or: isStoreObjectId
+          ? [{ _id: order.storeId }, { code: order.storeId }, { name: order.storeName }]
+          : [{ code: order.storeId }, { name: order.storeName }],
+      }).lean();
+    }
+    if (!store && order.storeName) {
+      store = await Store.findOne({ name: order.storeName }).lean();
+    }
     const excelBuffer = await generateOrderExcelBuffer(order, store);
     const fileName = `Order_${order.orderNumber}.xlsx`;
 

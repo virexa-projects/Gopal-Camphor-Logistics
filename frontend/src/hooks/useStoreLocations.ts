@@ -16,14 +16,22 @@ export interface StoreLocationsResult {
   refetch: () => void;
 }
 
-function dedupeCaseInsensitive(arr: string[]): string[] {
+export function dedupeCaseInsensitive(arr: string[]): string[] {
   const map = new Map<string, string>();
   for (const item of arr) {
     if (!item || !item.trim()) continue;
-    const clean = item.trim();
+    let clean = item.trim();
+    if (clean.replace(/[\s_-]+/g, "").toLowerCase() === "tamilnadu") {
+      clean = "Tamil Nadu";
+    }
     const lower = clean.toLowerCase();
-    if (!map.has(lower) || (clean !== lower && map.get(lower) === lower)) {
+    if (!map.has(lower)) {
       map.set(lower, clean);
+    } else {
+      const existing = map.get(lower)!;
+      if (existing === existing.toUpperCase() && clean !== clean.toUpperCase()) {
+        map.set(lower, clean);
+      }
     }
   }
   return Array.from(map.values()).sort();

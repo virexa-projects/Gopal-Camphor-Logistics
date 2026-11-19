@@ -164,3 +164,29 @@ export async function deleteStore(id: string): Promise<{ success: boolean; messa
     method: "DELETE",
   });
 }
+
+/**
+ * Bulk import stores from spreadsheet file (.xlsx, .csv).
+ */
+export async function importStores(file: File): Promise<{
+  success: boolean;
+  message: string;
+  created: number;
+  updated: number;
+  total: number;
+}> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const res = await fetch("/api/stores/import", {
+    method: "POST",
+    body: formData,
+    credentials: "include",
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || "Failed to import stores spreadsheet");
+  }
+  return data;
+}

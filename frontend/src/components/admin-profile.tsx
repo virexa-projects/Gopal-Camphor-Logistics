@@ -2,13 +2,13 @@ import * as React from "react";
 import {
   Building2,
   CheckCircle2,
+  FileSpreadsheet,
   Loader2,
   Lock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Card,
   CardContent,
@@ -47,19 +47,39 @@ export function AdminProfile() {
   const [gstin, setGstin] = React.useState("");
   const [tagline, setTagline] = React.useState("");
   const [address, setAddress] = React.useState("");
+  const [city, setCity] = React.useState("");
+  const [state, setState] = React.useState("");
+  const [stateCode, setStateCode] = React.useState("");
+  const [pan, setPan] = React.useState("");
   const [photoUrl, setPhotoUrl] = React.useState("");
 
   // Sync state when user data is ready or changes
   React.useEffect(() => {
     if (user) {
-      setCompanyName(user.companyName || "Gopal Karpooram");
-      setEmail(user.email || "");
-      setGstin(user.gstin || "");
+      setCompanyName(user.companyName || "GOKUL ENTERPRISES");
+      setEmail(user.email || "camphorgopal@gmail.com");
+      setGstin(user.gstin || "33ACHPG4958J1ZF");
       setTagline(user.tagline || "");
-      setAddress(user.address || "");
+      setAddress(user.address || "286-B,TELUGUBRAMIN STREET");
+      setCity(user.city || "COIMBATORE-1");
+      setState(user.state || "Tamil Nadu");
+      setStateCode(user.stateCode || "33");
+      setPan(user.pan || (user.gstin && user.gstin.length >= 12 ? user.gstin.substring(2, 12) : "ACHPG4958J"));
       setPhotoUrl(user.photo || "");
     }
   }, [user]);
+
+  // Handle GSTIN update and auto-extract PAN if applicable
+  const handleGstinChange = (val: string) => {
+    const upper = val.toUpperCase();
+    setGstin(upper);
+    if (upper.length >= 12) {
+      const derivedPan = upper.substring(2, 12);
+      if (!pan || pan === gstin.substring(2, 12)) {
+        setPan(derivedPan);
+      }
+    }
+  };
 
   // Handle Logo File Upload (Uploads WebP & immediately updates profile so sidebar reflects logo)
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -82,11 +102,15 @@ export function AdminProfile() {
 
       // Auto-save the new logo directly to the company profile so sidebar and header update immediately
       await updateProfileMutation.mutateAsync({
-        companyName: companyName.trim() || user?.companyName || "Gopal Karpooram",
+        companyName: companyName.trim() || user?.companyName || "GOKUL ENTERPRISES",
         email: email.trim(),
         gstin: gstin.trim().toUpperCase(),
         tagline: tagline.trim(),
         address: address.trim(),
+        city: city.trim(),
+        state: state.trim(),
+        stateCode: stateCode.trim(),
+        pan: pan.trim().toUpperCase(),
         photo: res.photoUrl,
       });
 
@@ -102,11 +126,15 @@ export function AdminProfile() {
     try {
       setPhotoUrl("");
       await updateProfileMutation.mutateAsync({
-        companyName: companyName.trim() || user?.companyName || "Gopal Karpooram",
+        companyName: companyName.trim() || user?.companyName || "GOKUL ENTERPRISES",
         email: email.trim(),
         gstin: gstin.trim().toUpperCase(),
         tagline: tagline.trim(),
         address: address.trim(),
+        city: city.trim(),
+        state: state.trim(),
+        stateCode: stateCode.trim(),
+        pan: pan.trim().toUpperCase(),
         photo: "",
       });
       toast.success("Company logo removed");
@@ -131,6 +159,10 @@ export function AdminProfile() {
         gstin: gstin.trim().toUpperCase(),
         tagline: tagline.trim(),
         address: address.trim(),
+        city: city.trim(),
+        state: state.trim(),
+        stateCode: stateCode.trim(),
+        pan: pan.trim().toUpperCase(),
         photo: photoUrl,
       });
       toast.success("Company profile saved successfully");
@@ -141,11 +173,15 @@ export function AdminProfile() {
   };
 
   const hasProfileChanges =
-    companyName.trim() !== (user?.companyName || "Gopal Karpooram") ||
-    email.trim() !== (user?.email || "") ||
-    gstin.trim().toUpperCase() !== (user?.gstin || "") ||
+    companyName.trim() !== (user?.companyName || "GOKUL ENTERPRISES") ||
+    email.trim() !== (user?.email || "camphorgopal@gmail.com") ||
+    gstin.trim().toUpperCase() !== (user?.gstin || "33ACHPG4958J1ZF") ||
     tagline.trim() !== (user?.tagline || "") ||
-    address.trim() !== (user?.address || "");
+    address.trim() !== (user?.address || "286-B,TELUGUBRAMIN STREET") ||
+    city.trim() !== (user?.city || "COIMBATORE-1") ||
+    state.trim() !== (user?.state || "Tamil Nadu") ||
+    stateCode.trim() !== (user?.stateCode || "33") ||
+    pan.trim().toUpperCase() !== (user?.pan || "ACHPG4958J");
 
   if (isUserLoading && !user) {
     return (
@@ -174,16 +210,16 @@ export function AdminProfile() {
             <div className="flex items-center gap-2">
               <Building2 className="size-4 text-primary" />
               <CardTitle className="text-base font-bold sm:text-lg">
-                Company Profile
+                Company Profile & GST Billing Coordinates
               </CardTitle>
             </div>
-            <CardDescription className="text-xs sm:text-sm">
-              Manage enterprise identity, official contact coordinates, GST registration, and warehouse address.
-            </CardDescription>
           </CardHeader>
 
           <form onSubmit={handleProfileSubmit}>
-            <CardContent className="space-y-4 sm:space-y-5">
+            <CardContent className="space-y-6">
+           
+
+              {/* Company Identity Fields */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                 {/* Company Name */}
                 <div className="space-y-1.5">
@@ -194,10 +230,11 @@ export function AdminProfile() {
                     id="company-name"
                     value={companyName}
                     onChange={(e) => setCompanyName(e.target.value)}
-                    placeholder="e.g. Gopal Karpooram Industries"
-                    className="h-10 text-sm"
+                    placeholder="e.g. GOKUL ENTERPRISES"
+                    className="h-10 text-sm font-semibold"
                     required
                   />
+                  
                 </div>
 
                 {/* Mobile Phone (Read-only primary credential) */}
@@ -216,9 +253,7 @@ export function AdminProfile() {
                     disabled
                     className="h-10 text-sm bg-muted/50 cursor-not-allowed font-mono text-muted-foreground"
                   />
-                  <p className="text-[11px] text-muted-foreground">
-                    Phone numbers serve as unique authentication handles and cannot be edited directly.
-                  </p>
+                
                 </div>
 
                 {/* Business Email */}
@@ -231,54 +266,125 @@ export function AdminProfile() {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="e.g. contact@gopalkarpooram.com"
+                    placeholder="e.g. camphorgopal@gmail.com"
                     className="h-10 text-sm"
                   />
+                 
                 </div>
 
-                {/* GSTIN */}
+                {/* Tagline / Nature of Business */}
                 <div className="space-y-1.5">
+                  <Label htmlFor="company-tagline" className="text-xs font-semibold">
+                    Tagline / Nature of Business
+                  </Label>
+                  <Input
+                    id="company-tagline"
+                    value={tagline}
+                    onChange={(e) => setTagline(e.target.value)}
+                    placeholder="e.g. Camphor Manufacturing & Wholesale Distribution"
+                    className="h-10 text-sm"
+                  />
+                 
+                </div>
+              </div>
+
+              {/* Address Fields */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 border-t border-border/60 pt-4">
+                {/* Street Address (Row 2) */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="company-address" className="text-xs font-semibold">
+                    Street Address (Row 2 in Invoice)
+                  </Label>
+                  <Input
+                    id="company-address"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="e.g. 286-B,TELUGUBRAMIN STREET"
+                    className="h-10 text-sm uppercase"
+                  />
+                 
+                </div>
+
+                {/* City / Location (Row 3) */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="company-city" className="text-xs font-semibold">
+                    City / Town (Row 3 in Invoice)
+                  </Label>
+                  <Input
+                    id="company-city"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    placeholder="e.g. COIMBATORE-1"
+                    className="h-10 text-sm uppercase"
+                  />
+                
+                </div>
+              </div>
+
+              {/* GST & Tax Coordinates */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 border-t border-border/60 pt-4">
+                {/* GSTIN */}
+                <div className="space-y-1.5 sm:col-span-2 lg:col-span-1">
                   <Label htmlFor="company-gstin" className="text-xs font-semibold">
-                    GSTIN / Tax Identification No.
+                    GSTIN / Tax ID
                   </Label>
                   <Input
                     id="company-gstin"
                     value={gstin}
-                    onChange={(e) => setGstin(e.target.value.toUpperCase())}
-                    placeholder="e.g. 33AAAAA0000A1Z5"
+                    onChange={(e) => handleGstinChange(e.target.value)}
+                    placeholder="33ACHPG4958J1ZF"
                     maxLength={15}
                     className="h-10 text-sm font-mono uppercase tracking-wide"
                   />
+                 
                 </div>
-              </div>
 
-              {/* Tagline / Nature of Business */}
-              <div className="space-y-1.5">
-                <Label htmlFor="company-tagline" className="text-xs font-semibold">
-                  Tagline / Nature of Business
-                </Label>
-                <Input
-                  id="company-tagline"
-                  value={tagline}
-                  onChange={(e) => setTagline(e.target.value)}
-                  placeholder="e.g. Camphor Manufacturing & Wholesale Distribution"
-                  className="h-10 text-sm"
-                />
-              </div>
+                {/* State Name */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="company-state" className="text-xs font-semibold">
+                    State Name
+                  </Label>
+                  <Input
+                    id="company-state"
+                    value={state}
+                    onChange={(e) => setState(e.target.value)}
+                    placeholder="Tamil Nadu"
+                    className="h-10 text-sm"
+                  />
+                 
+                </div>
 
-              {/* Registered Office / Warehouse Address */}
-              <div className="space-y-1.5">
-                <Label htmlFor="company-address" className="text-xs font-semibold">
-                  Registered Office / Warehouse Address
-                </Label>
-                <Textarea
-                  id="company-address"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Door number, industrial estate, dispatch warehouse unit, city, state, pincode..."
-                  rows={3}
-                  className="text-sm resize-none"
-                />
+                {/* State Code */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="company-state-code" className="text-xs font-semibold">
+                    State Code
+                  </Label>
+                  <Input
+                    id="company-state-code"
+                    value={stateCode}
+                    onChange={(e) => setStateCode(e.target.value)}
+                    placeholder="33"
+                    maxLength={2}
+                    className="h-10 text-sm font-mono"
+                  />
+                
+                </div>
+
+                {/* PAN */}
+                <div className="space-y-1.5">
+                  <Label htmlFor="company-pan" className="text-xs font-semibold">
+                    Company PAN
+                  </Label>
+                  <Input
+                    id="company-pan"
+                    value={pan}
+                    onChange={(e) => setPan(e.target.value.toUpperCase())}
+                    placeholder="ACHPG4958J"
+                    maxLength={10}
+                    className="h-10 text-sm font-mono uppercase"
+                  />
+                 
+                </div>
               </div>
             </CardContent>
 

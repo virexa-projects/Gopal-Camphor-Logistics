@@ -305,15 +305,18 @@ export async function getMe(req: Request, res: Response): Promise<void> {
         id: user._id,
         phone: user.phone,
         name: user.name || "",
-        companyName: (user as any).companyName || "Gopal Karpooram",
-        email: (user as any).email || "",
-        gstin: (user as any).gstin || "",
+        companyName: (user as any).companyName || "GOKUL ENTERPRISES",
+        email: (user as any).email || "camphorgopal@gmail.com",
+        gstin: (user as any).gstin || "33ACHPG4958J1ZF",
         tagline: (user as any).tagline || "",
         role: user.role,
-        address: user.address || "",
+        address: user.address || "286-B,TELUGUBRAMIN STREET",
+        city: (user as any).city || "COIMBATORE-1",
+        state: user.state || "Tamil Nadu",
+        stateCode: (user as any).stateCode || "33",
+        pan: (user as any).pan || "ACHPG4958J",
         photo: user.photo || "",
         staffId: user.staffId || "",
-        state: user.state || "",
         district: user.district || "",
         createdAt: user.createdAt,
       },
@@ -335,15 +338,23 @@ export async function updateProfile(req: Request, res: Response): Promise<void> 
       return;
     }
 
-    const { name, companyName, email, gstin, tagline, address, photo } = req.body as UpdateProfileInput;
+    const { name, companyName, email, gstin, tagline, address, city, state, stateCode, pan, photo } = req.body as UpdateProfileInput;
     const updateFields: Record<string, string> = {};
 
     if (name !== undefined) updateFields["name"] = name.trim();
     if (companyName !== undefined) updateFields["companyName"] = companyName.trim();
     if (email !== undefined) updateFields["email"] = email.trim();
-    if (gstin !== undefined) updateFields["gstin"] = gstin.trim();
+    if (gstin !== undefined) updateFields["gstin"] = gstin.trim().toUpperCase();
     if (tagline !== undefined) updateFields["tagline"] = tagline.trim();
     if (address !== undefined) updateFields["address"] = address.trim();
+    if (city !== undefined) updateFields["city"] = city.trim();
+    if (state !== undefined) updateFields["state"] = state.trim();
+    if (stateCode !== undefined) updateFields["stateCode"] = stateCode.trim();
+    if (pan !== undefined) {
+      updateFields["pan"] = pan.trim().toUpperCase();
+    } else if (gstin && gstin.trim().length >= 12) {
+      updateFields["pan"] = gstin.trim().substring(2, 12).toUpperCase();
+    }
     if (photo !== undefined) updateFields["photo"] = photo.trim();
 
     const updatedUser = await User.findByIdAndUpdate(
@@ -364,9 +375,13 @@ export async function updateProfile(req: Request, res: Response): Promise<void> 
       const enterpriseSync: Record<string, string> = {};
       if (companyName !== undefined) enterpriseSync["companyName"] = companyName.trim();
       if (email !== undefined) enterpriseSync["email"] = email.trim();
-      if (gstin !== undefined) enterpriseSync["gstin"] = gstin.trim();
+      if (gstin !== undefined) enterpriseSync["gstin"] = gstin.trim().toUpperCase();
       if (tagline !== undefined) enterpriseSync["tagline"] = tagline.trim();
       if (address !== undefined) enterpriseSync["address"] = address.trim();
+      if (city !== undefined) enterpriseSync["city"] = city.trim();
+      if (state !== undefined) enterpriseSync["state"] = state.trim();
+      if (stateCode !== undefined) enterpriseSync["stateCode"] = stateCode.trim();
+      if (updateFields["pan"]) enterpriseSync["pan"] = updateFields["pan"];
       if (photo !== undefined) enterpriseSync["photo"] = photo.trim();
       if (Object.keys(enterpriseSync).length > 0) {
         await User.updateMany({ role: "admin" }, { $set: enterpriseSync });
@@ -380,12 +395,16 @@ export async function updateProfile(req: Request, res: Response): Promise<void> 
         id: updatedUser._id,
         phone: updatedUser.phone,
         name: updatedUser.name || "",
-        companyName: (updatedUser as any).companyName || "Gopal Karpooram",
+        companyName: (updatedUser as any).companyName || "GOKUL ENTERPRISES",
         email: (updatedUser as any).email || "",
         gstin: (updatedUser as any).gstin || "",
         tagline: (updatedUser as any).tagline || "",
         role: updatedUser.role,
         address: updatedUser.address || "",
+        city: (updatedUser as any).city || "",
+        state: updatedUser.state || "",
+        stateCode: (updatedUser as any).stateCode || "33",
+        pan: (updatedUser as any).pan || "",
         photo: updatedUser.photo || "",
         staffId: updatedUser.staffId || "",
         createdAt: updatedUser.createdAt,
