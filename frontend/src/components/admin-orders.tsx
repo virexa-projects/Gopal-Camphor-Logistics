@@ -62,6 +62,9 @@ export function AdminOrders() {
         couponCode: (o as any).couponCode,
         couponTitle: (o as any).couponTitle,
         discount: o.discount || 0,
+        camphorDiscount: (o as any).camphorDiscount || 0,
+        otherDiscount: (o as any).otherDiscount || 0,
+        couponDiscount: (o as any).couponDiscount || 0,
         remark: (o as any).remark,
       }));
     }
@@ -355,9 +358,20 @@ function OrderPanel({
                 </table>
               </div>
             </div>
-            <dl className="space-y-1.5">
-              <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{formatRupees(t.subtotal)}</dd></div>
-              {o.couponCode && <div className="flex justify-between"><dt className="text-muted-foreground">Coupon {o.couponCode}</dt><dd className="tabular-nums">−{formatRupees(t.discount)}</dd></div>}
+            <dl className="space-y-1.5 text-xs">
+              <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums font-medium">{formatRupees(t.subtotal)}</dd></div>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                <dt>Camphor discount{matchedStore?.camphorDiscount ? ` (${matchedStore.camphorDiscount}%)` : ""}</dt>
+                <dd className="tabular-nums">{o.camphorDiscount && o.camphorDiscount > 0 ? `−${formatRupees(o.camphorDiscount)}` : "₹0.00"}</dd>
+              </div>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                <dt>Other product discount{matchedStore?.otherDiscount ? ` (${matchedStore.otherDiscount}%)` : ""}</dt>
+                <dd className="tabular-nums">{o.otherDiscount && o.otherDiscount > 0 ? `−${formatRupees(o.otherDiscount)}` : "₹0.00"}</dd>
+              </div>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                <dt>Coupon discount{o.couponCode ? ` (${o.couponCode})` : ""}</dt>
+                <dd className="tabular-nums">{o.couponDiscount && o.couponDiscount > 0 ? `−${formatRupees(o.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `−${formatRupees(t.discount)}` : "₹0.00")}</dd>
+              </div>
               <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatRupees(t.gst)}</dd></div>
               <div className="flex justify-between border-t border-border pt-2 text-base font-semibold"><dt>Order total</dt><dd className="tabular-nums">{formatRupees(t.total)}</dd></div>
             </dl>

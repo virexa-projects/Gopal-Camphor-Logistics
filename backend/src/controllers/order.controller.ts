@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { Order, IOrderLine } from "../models/order.model.js";
+import { Store } from "../models/store.model.js";
 import { User } from "../models/user.model.js";
 import { Coupon, ICoupon } from "../models/coupon.model.js";
 import { CreateOrderInput, OrderQueryInput, orderQuerySchema, UpdateOrderStatusInput } from "../schemas/order.schema.js";
@@ -92,7 +93,9 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
     );
 
     // Guaranteed coupon verification and detailed discount calculation (Rule 8)
-    let discount = 0;
+    const camphorDiscount = Math.round((input.camphorDiscount || 0) * 100) / 100;
+    const otherDiscount = Math.round((input.otherDiscount || 0) * 100) / 100;
+    let couponDiscount = Math.round((input.couponDiscount || 0) * 100) / 100;
     let couponCode = input.couponCode ? input.couponCode.toUpperCase().trim() : undefined;
     let couponTitle = input.couponTitle;
     let discountType: "percent" | "flat" | undefined = input.discountType;
@@ -106,15 +109,16 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
         discountValue = couponDoc.value;
         const rawDiscount = couponDoc.type === "percent" ? (subtotal * couponDoc.value) / 100 : couponDoc.value;
         const cappedDiscount = couponDoc.type === "percent" && couponDoc.maxDiscount ? Math.min(rawDiscount, couponDoc.maxDiscount) : rawDiscount;
-        discount = Math.min(cappedDiscount, subtotal);
-      } else if (input.discount) {
-        discount = Math.min(input.discount, subtotal);
+        couponDiscount = Math.min(cappedDiscount, subtotal);
+      } else if (input.couponDiscount || input.discount) {
+        couponDiscount = Math.min(input.couponDiscount || input.discount || 0, subtotal);
       }
-    } else if (input.discount) {
-      discount = Math.min(input.discount, subtotal);
+    } else if (input.couponDiscount || input.discount) {
+      couponDiscount = Math.min(input.couponDiscount || input.discount || 0, subtotal);
     }
 
-    discount = Math.round(discount * 100) / 100;
+    couponDiscount = Math.round(couponDiscount * 100) / 100;
+    const discount = Math.round(Math.min(subtotal, camphorDiscount + otherDiscount + couponDiscount) * 100) / 100;
     const totalGst = Math.round(unroundedGst * 100) / 100;
     const finalTotal = Math.round((subtotal - discount + totalGst) * 100) / 100;
 
@@ -124,6 +128,9 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
       type: discountType,
       value: discountValue,
       amount: discount,
+      camphorDiscount,
+      otherDiscount,
+      couponDiscount,
       subtotalBeforeDiscount: Math.round(subtotal * 100) / 100,
       netSubtotal: Math.round((subtotal - discount) * 100) / 100,
       appliedAt: new Date().toISOString(),
@@ -170,6 +177,9 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
           lines: verifiedLines,
           subtotal: Math.round(subtotal * 100) / 100,
           discount,
+          camphorDiscount,
+          otherDiscount,
+          couponDiscount,
           gst: totalGst,
           total: finalTotal,
           couponCode,
@@ -385,7 +395,8 @@ export async function getOrderExcel(req: Request, res: Response): Promise<void> 
       return;
     }
 
-    const excelBuffer = await generateOrderExcelBuffer(order);
+    const store = order.storeId ? await Store.findById(order.storeId).lean() : null;
+    const excelBuffer = await generateOrderExcelBuffer(order, store);
     const fileName = `Order_${order.orderNumber}.xlsx`;
 
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");

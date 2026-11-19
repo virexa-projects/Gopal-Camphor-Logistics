@@ -29,6 +29,9 @@ export type Store = {
   gst?: string | undefined;
   type?: ("agency" | "store") | undefined;
   status?: ("active" | "inactive") | undefined;
+  camphorDiscount?: number | undefined;
+  otherDiscount?: number | undefined;
+  otherProductDiscount?: number | undefined;
 };
 
 export type RegionalPrice = {

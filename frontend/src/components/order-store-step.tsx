@@ -83,7 +83,7 @@ export function OrderStoreStep({
         <h1 className="app-page-title">
           Select your outlet
         </h1>
-        <p className="app-subtitle mt-1">
+        <p className="app-subtitle mt-1 hidden md:block">
           Choose state, district, city, store, and capture live visit GPS coordinates.
         </p>
       </div>

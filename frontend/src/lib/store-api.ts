@@ -13,6 +13,9 @@ export interface StoreItem {
   gst?: string | undefined;
   type?: StoreType | undefined;
   status: "active" | "inactive";
+  camphorDiscount?: number | undefined;
+  otherDiscount?: number | undefined;
+  otherProductDiscount?: number | undefined;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -53,6 +56,9 @@ export interface CreateStorePayload {
   gst?: string | undefined;
   type?: StoreType | undefined;
   status?: ("active" | "inactive") | undefined;
+  camphorDiscount?: number | undefined;
+  otherDiscount?: number | undefined;
+  otherProductDiscount?: number | undefined;
 }
 
 export interface UpdateStorePayload {
@@ -66,6 +72,9 @@ export interface UpdateStorePayload {
   gst?: string | undefined;
   type?: StoreType | undefined;
   status?: ("active" | "inactive") | undefined;
+  camphorDiscount?: number | undefined;
+  otherDiscount?: number | undefined;
+  otherProductDiscount?: number | undefined;
 }
 
 const API_BASE = (import.meta.env["VITE_API_URL"] as string | undefined) || "";

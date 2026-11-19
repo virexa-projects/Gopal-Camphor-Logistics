@@ -35,7 +35,7 @@ import { toast } from "sonner";
 import type { StoreItem, CreateStorePayload, UpdateStorePayload } from "@/lib/store-api";
 import { useWorkspaceData, type Store as WorkspaceStore } from "@/lib/workspace-data";
 
-const STORE_COLS = "minmax(0,1.5fr) 1fr 1fr minmax(0,1.4fr) 80px 100px";
+const STORE_COLS = "minmax(0,1.4fr) 1fr 1fr minmax(0,1.2fr) 130px 80px 90px";
 const PAGE_SIZE = 12;
 
 interface AdminStoresProps {
@@ -127,6 +127,8 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       contactPhone: "",
       type: s.type || "store",
       status: "active",
+      camphorDiscount: s.camphorDiscount ?? 0,
+      otherDiscount: s.otherDiscount ?? 0,
     }));
   }, [storesQuery.data, ws.stores, search, typeFilter, cityFilter, stateFilter, districtFilter]);
 
@@ -175,6 +177,8 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       address: payload.address || "",
       type: payload.type || "store",
       ...(payload.district ? { district: payload.district } : {}),
+      camphorDiscount: payload.camphorDiscount ?? 0,
+      otherDiscount: payload.otherDiscount ?? 0,
     };
     ws.addStore(newStore);
     toast.success(`Store outlet ${payload.name} created successfully`);
@@ -195,6 +199,8 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       type: payload.type || editingStore?.type || "store",
       ...(payload.gst ? { gst: payload.gst } : editingStore?.gst ? { gst: editingStore.gst } : {}),
       ...(updatedDistrict ? { district: updatedDistrict } : {}),
+      camphorDiscount: payload.camphorDiscount ?? editingStore?.camphorDiscount ?? 0,
+      otherDiscount: payload.otherDiscount ?? editingStore?.otherDiscount ?? 0,
     };
     ws.updateStore(updatedStore);
     toast.success(`Store outlet updated successfully`);
@@ -340,11 +346,12 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
         <TableSummary shown={stores.length} total={totalCount} noun="outlets" />
 
         <TableScroll>
-          <TableHead cols={STORE_COLS} minWidth="880px">
+          <TableHead cols={STORE_COLS} minWidth="980px">
             <span>Outlet / Code</span>
             <span>State & District</span>
             <span>City & Area</span>
             <span>Address / Phone</span>
+            <span>Discounts</span>
             <span>Status</span>
             <span className="text-right">Actions</span>
           </TableHead>
@@ -359,7 +366,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
               <div
                 key={store.id}
                 className={ROW_CLASS}
-                style={{ gridTemplateColumns: STORE_COLS, minWidth: "880px" }}
+                style={{ gridTemplateColumns: STORE_COLS, minWidth: "980px" }}
               >
                 {/* Store Name & Code */}
                 <div className="flex min-w-0 items-center gap-3">
@@ -412,6 +419,22 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
                       {store.contactPhone}
                     </span>
                   )}
+                </div>
+
+                {/* Discounts (Camphor & Other Products) */}
+                <div className="min-w-0 flex flex-col gap-0.5 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-muted-foreground">Camphor:</span>
+                    <span className="font-semibold text-foreground">
+                      {store.camphorDiscount ? `${store.camphorDiscount}%` : "0%"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-muted-foreground">Other:</span>
+                    <span className="font-semibold text-foreground">
+                      {store.otherDiscount ? `${store.otherDiscount}%` : "0%"}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Status Badge */}

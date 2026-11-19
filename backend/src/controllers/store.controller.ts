@@ -94,7 +94,7 @@ export async function getStores(req: Request, res: Response) {
     // Execute query with projection and limit (Rule 10)
     const [stores, total] = await Promise.all([
       Store.find(query)
-        .select("name code city state area district address contactPhone gst type status createdAt updatedAt")
+        .select("name code city state area district address contactPhone gst type status camphorDiscount otherDiscount createdAt updatedAt")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -115,6 +115,9 @@ export async function getStores(req: Request, res: Response) {
       gst: s.gst || "",
       type: s.type || "store",
       status: s.status || "active",
+      camphorDiscount: s.camphorDiscount ?? 0,
+      otherDiscount: s.otherDiscount ?? 0,
+      otherProductDiscount: s.otherDiscount ?? 0,
       createdAt: s.createdAt,
       updatedAt: s.updatedAt,
     }));
@@ -218,6 +221,9 @@ export async function getStoreById(req: Request, res: Response) {
         gst: store.gst || "",
         type: store.type || "store",
         status: store.status,
+        camphorDiscount: store.camphorDiscount ?? 0,
+        otherDiscount: store.otherDiscount ?? 0,
+        otherProductDiscount: store.otherDiscount ?? 0,
         createdAt: store.createdAt,
         updatedAt: store.updatedAt,
       },
@@ -238,6 +244,8 @@ export async function getStoreById(req: Request, res: Response) {
 export async function createStore(req: Request, res: Response) {
   try {
     const body = req.body as CreateStoreInput;
+    const camphorDiscount = body.camphorDiscount !== undefined ? body.camphorDiscount : 0;
+    const otherDiscount = body.otherDiscount !== undefined ? body.otherDiscount : (body.otherProductDiscount !== undefined ? body.otherProductDiscount : 0);
 
     let store;
     try {
@@ -254,6 +262,8 @@ export async function createStore(req: Request, res: Response) {
         gst: body.gst?.trim().toUpperCase() || "",
         type: body.type || "store",
         status: body.status || "active",
+        camphorDiscount,
+        otherDiscount,
       });
     } catch (err: any) {
       if (err.code === 11000) {
@@ -270,6 +280,8 @@ export async function createStore(req: Request, res: Response) {
           gst: body.gst?.trim().toUpperCase() || "",
           type: body.type || "store",
           status: body.status || "active",
+          camphorDiscount,
+          otherDiscount,
         });
       } else {
         throw err;
@@ -292,6 +304,9 @@ export async function createStore(req: Request, res: Response) {
         gst: store.gst,
         type: store.type,
         status: store.status,
+        camphorDiscount: store.camphorDiscount ?? 0,
+        otherDiscount: store.otherDiscount ?? 0,
+        otherProductDiscount: store.otherDiscount ?? 0,
         createdAt: store.createdAt,
         updatedAt: store.updatedAt,
       },
@@ -341,6 +356,8 @@ export async function updateStore(req: Request, res: Response) {
         gst: body.gst?.trim().toUpperCase() || "",
         type: body.type || "store",
         status: body.status || "active",
+        camphorDiscount: body.camphorDiscount ?? 0,
+        otherDiscount: body.otherDiscount ?? body.otherProductDiscount ?? 0,
       });
 
       return res.json({
@@ -359,6 +376,9 @@ export async function updateStore(req: Request, res: Response) {
           gst: created.gst,
           type: created.type,
           status: created.status,
+          camphorDiscount: created.camphorDiscount ?? 0,
+          otherDiscount: created.otherDiscount ?? 0,
+          otherProductDiscount: created.otherDiscount ?? 0,
           createdAt: created.createdAt,
           updatedAt: created.updatedAt,
         },
@@ -375,6 +395,9 @@ export async function updateStore(req: Request, res: Response) {
     if (body.gst !== undefined) store.gst = body.gst.trim().toUpperCase();
     if (body.type !== undefined) store.type = body.type;
     if (body.status !== undefined) store.status = body.status;
+    if (body.camphorDiscount !== undefined) store.camphorDiscount = body.camphorDiscount;
+    if (body.otherDiscount !== undefined) store.otherDiscount = body.otherDiscount;
+    else if (body.otherProductDiscount !== undefined) store.otherDiscount = body.otherProductDiscount;
 
     await store.save();
 
@@ -394,6 +417,9 @@ export async function updateStore(req: Request, res: Response) {
         gst: store.gst,
         type: store.type,
         status: store.status,
+        camphorDiscount: store.camphorDiscount ?? 0,
+        otherDiscount: store.otherDiscount ?? 0,
+        otherProductDiscount: store.otherDiscount ?? 0,
         updatedAt: store.updatedAt,
       },
     });

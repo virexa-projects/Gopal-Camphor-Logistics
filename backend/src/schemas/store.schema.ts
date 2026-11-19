@@ -44,6 +44,9 @@ export const createStoreSchema = z.object({
     .optional(),
   type: z.enum(STORE_TYPES).optional().default("store"),
   status: z.enum(STORE_STATUSES).optional(),
+  camphorDiscount: z.coerce.number().min(0, "Camphor discount cannot be negative").max(100, "Camphor discount cannot exceed 100%").optional().default(0),
+  otherDiscount: z.coerce.number().min(0, "Other product discount cannot be negative").max(100, "Other product discount cannot exceed 100%").optional().default(0),
+  otherProductDiscount: z.coerce.number().min(0, "Other product discount cannot be negative").max(100, "Other product discount cannot exceed 100%").optional(),
 });
 
 /**

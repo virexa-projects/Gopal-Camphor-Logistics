@@ -22,7 +22,7 @@ import { useStoresQuery, useStoreFilterOptionsQuery } from "@/hooks/useStores";
 import { useProductsQuery, useProductCategoriesQuery } from "@/hooks/useProducts";
 import { usePricesQuery } from "@/hooks/usePrices";
 import { useCouponsQuery } from "@/hooks/useCoupons";
-import { buildWhatsappOrderUrl, buildOrderApiPayload } from "@/lib/order-whatsapp";
+import { buildWhatsappOrderUrl, buildOrderApiPayload, calculateStoreOrderDiscounts } from "@/lib/order-whatsapp";
 import { useOrderDeskSync, invalidateOrderDeskQueries } from "@/hooks/useOrderDeskSync";
 import { OrderCouponsPage } from "@/components/order-coupons-page";
 
@@ -135,6 +135,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       id: item.id || (item as any)._id,
       name: item.name, state: item.state, district: item.district, city: item.city,
       area: item.area || "", address: item.address || `${item.area}, ${item.city}`, type: item.type,
+      camphorDiscount: (item as any).camphorDiscount ?? 0,
+      otherDiscount: (item as any).otherDiscount ?? (item as any).otherProductDiscount ?? 0,
     }));
   }, [storesQuery.data?.data, storesQuery.isSuccess, assignedState, assignedDistrict, searchParams.storeId]);
 
@@ -268,8 +270,13 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const [offerNote, setOfferNote] = useState("");
   const appliedCoupon = liveCoupons.find((c) => c.code.toUpperCase() === appliedCode.trim().toUpperCase()) || null;
   const isCouponValid = appliedCoupon ? isCouponEligible(appliedCoupon, subtotal, agency) : false;
-  const discount = appliedCoupon && isCouponValid ? couponDiscount(appliedCoupon, subtotal) : 0;
-  const total = subtotal - discount + gst;
+
+  const discounts = useMemo(
+    () => calculateStoreOrderDiscounts({ cartDetails, store: activeStore, subtotal, gst, appliedCoupon, isCouponValid }),
+    [cartDetails, activeStore, subtotal, gst, appliedCoupon, isCouponValid]
+  );
+  const discount = discounts.totalDiscount;
+  const total = discounts.finalTotal;
 
   useEffect(() => {
     setSavedOrderNumber("");
@@ -305,17 +312,11 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       let resolvedPayload: ReturnType<typeof buildOrderApiPayload> | null = null;
       try {
         const payload = buildOrderApiPayload({
-          selectedStore,
-          state,
-          district,
-          city,
-          agency,
-          cartDetails,
-          discount,
-          appliedCoupon,
-          remark,
-          accurateLocation,
-          visitLocation,
+          selectedStore, state, district, city, agency, cartDetails, discount,
+          camphorDiscount: discounts.camphorDiscountAmount,
+          otherDiscount: discounts.otherDiscountAmount,
+          couponDiscount: discounts.couponDiscountAmount,
+          appliedCoupon, remark, accurateLocation, visitLocation,
         });
         resolvedPayload = payload;
 
@@ -342,7 +343,11 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
           unitPrice: l.price?.amount ?? 0, gstRate: l.price?.gstRate ?? 0,
         })),
         ...(appliedCoupon ? { couponCode: appliedCoupon.code, couponTitle: appliedCoupon.title } : {}),
-        discount, ...(remark.trim() ? { remark: remark.trim() } : {}),
+        discount,
+        camphorDiscount: discounts.camphorDiscountAmount,
+        otherDiscount: discounts.otherDiscountAmount,
+        couponDiscount: discounts.couponDiscountAmount,
+        ...(remark.trim() ? { remark: remark.trim() } : {}),
       });
 
       setSavedOrderNumber(orderNum || saved.number);
@@ -351,17 +356,14 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     const effectiveOrderNum = orderNum || savedOrderNumber || "GK-0001";
     const whatsappUrl = buildWhatsappOrderUrl({
       orderNumber: effectiveOrderNum,
-      selectedStore,
-      city,
-      agency,
-      staffName,
-      accurateLocation,
-      visitLocation,
-      cartDetails,
-      subtotal,
-      discount,
-      gstAfterDiscount: gst,
-      total,
+      selectedStore, city, agency, staffName, accurateLocation, visitLocation,
+      cartDetails, subtotal, discount,
+      camphorDiscount: discounts.camphorDiscountAmount,
+      camphorDiscountRate: discounts.camphorDiscountRate,
+      otherDiscount: discounts.otherDiscountAmount,
+      otherDiscountRate: discounts.otherDiscountRate,
+      couponDiscount: discounts.couponDiscountAmount,
+      gstAfterDiscount: gst, total,
       appliedCoupon: appliedCoupon ? { code: appliedCoupon.code, title: appliedCoupon.title } : undefined,
       remark,
     });
@@ -483,7 +485,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
             {/* Step 3: Review & Send Step (Extracted Component, Rule 1) */}
             {step === "send" && (
               <OrderSendStep
-                selectedStore={selectedStore}
+                selectedStore={activeStore}
                 city={city}
                 agency={agency}
                 location={accurateLocation}
@@ -496,6 +498,11 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 offerNote={offerNote}
                 subtotal={subtotal}
                 discount={discount}
+                camphorDiscount={discounts.camphorDiscountAmount}
+                camphorDiscountRate={discounts.camphorDiscountRate}
+                otherDiscount={discounts.otherDiscountAmount}
+                otherDiscountRate={discounts.otherDiscountRate}
+                couponDiscount={discounts.couponDiscountAmount}
                 gstAfterDiscount={gst}
                 total={total}
                 remark={remark}
@@ -527,7 +534,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
             {/* Desktop Sticky Cart / Outlet Summary Sidebar (Extracted Component, Rule 1) */}
             <OrderDesktopCartSidebar
               step={step}
-              selectedStore={selectedStore}
+              selectedStore={activeStore}
               city={city}
               accurateLocation={accurateLocation}
               cartDetails={cartDetails}
@@ -536,6 +543,11 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
               gstAfterDiscount={gst}
               total={total}
               discount={discount}
+              camphorDiscount={discounts.camphorDiscountAmount}
+              camphorDiscountRate={discounts.camphorDiscountRate}
+              otherDiscount={discounts.otherDiscountAmount}
+              otherDiscountRate={discounts.otherDiscountRate}
+              couponDiscount={discounts.couponDiscountAmount}
               couponCode={appliedCoupon?.code}
               onUpdateQuantity={updateQuantity}
               onClearCart={clearCart}

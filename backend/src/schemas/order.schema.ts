@@ -32,6 +32,9 @@ export const createOrderSchema = z.object({
     .array(orderLineSchema, { required_error: "Order must contain items" })
     .min(1, "At least one product item is required"),
   discount: z.number().nonnegative().optional().default(0),
+  camphorDiscount: z.number().nonnegative().optional().default(0),
+  otherDiscount: z.number().nonnegative().optional().default(0),
+  couponDiscount: z.number().nonnegative().optional().default(0),
   couponCode: z.string().trim().optional(),
   couponTitle: z.string().trim().optional(),
   discountType: z.enum(["percent", "flat"]).optional(),

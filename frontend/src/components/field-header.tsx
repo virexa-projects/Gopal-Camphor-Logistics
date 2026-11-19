@@ -41,6 +41,10 @@ export function FieldProfileDropdown() {
     );
   }
 
+  const isMarketing =
+    user?.role === "marketing" ||
+    (user?.role !== "admin" && Boolean(staff.role?.toLowerCase().includes("marketing")));
+
   const initials = (staff.name ?? "GK")
     .split(" ")
     .filter(Boolean)
@@ -134,15 +138,17 @@ export function FieldProfileDropdown() {
             </Link>
           </DropdownMenuItem>
 
-          <DropdownMenuItem asChild>
-            <Link
-              to="/orders"
-              className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium cursor-pointer"
-            >
-              <History className="size-4 text-muted-foreground" />
-              <span>Order History</span>
-            </Link>
-          </DropdownMenuItem>
+          {!isMarketing && (
+            <DropdownMenuItem asChild>
+              <Link
+                to="/orders"
+                className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium cursor-pointer"
+              >
+                <History className="size-4 text-muted-foreground" />
+                <span>Order History</span>
+              </Link>
+            </DropdownMenuItem>
+          )}
 
           <DropdownMenuSeparator />
 

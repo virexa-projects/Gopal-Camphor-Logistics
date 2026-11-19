@@ -322,31 +322,32 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
             </div>
           </div>
 
-          {/* Assigned Territory (Multiple States & Districts) for field marketing */}
-          <div className="space-y-3 rounded-lg border border-border/80 bg-muted/20 p-3">
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-foreground">
-                  Assigned State(s)
-                </label>
-                {selectedStates.length > 0 && (
-                  <span className="text-[10px] text-muted-foreground font-medium">
-                    {selectedStates.length} selected
-                  </span>
-                )}
-              </div>
-              <MultiDropdownSelect
-                values={selectedStates}
-                onChange={handleStatesChange}
-                options={stateOptions}
-                placeholder="Select state(s)..."
-                searchPlaceholder="Search states..."
-              />
+          {/* Assigned State(s) */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-semibold text-muted-foreground">
+                Assigned State(s)
+              </label>
+              {selectedStates.length > 0 && (
+                <span className="text-[10px] text-muted-foreground font-medium">
+                  {selectedStates.length} selected
+                </span>
+              )}
             </div>
+            <MultiDropdownSelect
+              values={selectedStates}
+              onChange={handleStatesChange}
+              options={stateOptions}
+              placeholder="Select state(s)..."
+              searchPlaceholder="Search states..."
+            />
+          </div>
 
+          {/* Assigned District(s) - Only displayed once at least one state has been selected */}
+          {selectedStates.length > 0 && (
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-foreground">
+                <label className="text-xs font-semibold text-muted-foreground">
                   Assigned District(s)
                 </label>
                 {selectedDistricts.length > 0 && (
@@ -360,15 +361,15 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
                 onChange={setSelectedDistricts}
                 options={districtOptions}
                 placeholder={
-                  selectedStates.length > 0
+                  districtOptions.length > 0
                     ? "Select district(s)..."
-                    : "Select state(s) first"
+                    : "No districts found for selected state(s)"
                 }
                 searchPlaceholder="Search districts..."
-                disabled={selectedStates.length === 0 || districtOptions.length === 0}
+                disabled={districtOptions.length === 0}
               />
             </div>
-          </div>
+          )}
 
           {/* Phone (Only for Create) */}
           {!isEditing && (

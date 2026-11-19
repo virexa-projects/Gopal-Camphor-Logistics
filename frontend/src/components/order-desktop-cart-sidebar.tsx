@@ -25,6 +25,11 @@ interface OrderDesktopCartSidebarProps {
   gstAfterDiscount?: number;
   total: number;
   discount: number;
+  camphorDiscount?: number | undefined;
+  camphorDiscountRate?: number | undefined;
+  otherDiscount?: number | undefined;
+  otherDiscountRate?: number | undefined;
+  couponDiscount?: number | undefined;
   couponCode?: string | undefined;
   onUpdateQuantity: (productId: string, qty: number) => void;
   onClearCart?: () => void;
@@ -47,6 +52,11 @@ export function OrderDesktopCartSidebar({
   gstAfterDiscount,
   total,
   discount,
+  camphorDiscount = 0,
+  camphorDiscountRate = 0,
+  otherDiscount = 0,
+  otherDiscountRate = 0,
+  couponDiscount = 0,
   couponCode,
   onUpdateQuantity,
   onClearCart,
@@ -99,6 +109,20 @@ export function OrderDesktopCartSidebar({
                     .join(" · ")
                 : "Choose state, district, city & store"}
             </p>
+            {selectedStore && (selectedStore.camphorDiscount || selectedStore.otherDiscount) ? (
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {selectedStore.camphorDiscount ? (
+                  <span className="inline-flex items-center rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    Camphor: {selectedStore.camphorDiscount}%
+                  </span>
+                ) : null}
+                {selectedStore.otherDiscount ? (
+                  <span className="inline-flex items-center rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                    Other: {selectedStore.otherDiscount}%
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </div>
 
@@ -165,6 +189,11 @@ export function OrderDesktopCartSidebar({
                 total={total}
                 discount={discount}
                 code={couponCode}
+                camphorDiscount={camphorDiscount}
+                camphorDiscountRate={camphorDiscountRate}
+                otherDiscount={otherDiscount}
+                otherDiscountRate={otherDiscountRate}
+                couponDiscount={couponDiscount}
               />
             </div>
 

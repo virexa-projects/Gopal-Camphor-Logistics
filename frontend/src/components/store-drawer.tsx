@@ -59,6 +59,8 @@ const storeClientSchema = z.object({
     .optional(),
   type: z.enum(["agency", "store"]),
   status: z.enum(["active", "inactive"]),
+  camphorDiscount: z.coerce.number().min(0, "Camphor discount cannot be negative").max(100, "Discount cannot exceed 100%").optional().default(0),
+  otherDiscount: z.coerce.number().min(0, "Other product discount cannot be negative").max(100, "Discount cannot exceed 100%").optional().default(0),
 });
 
 type StoreFormValues = z.infer<typeof storeClientSchema>;
@@ -123,6 +125,8 @@ export function StoreDrawer({
       gst: store?.gst || "",
       type: store?.type || "store",
       status: store?.status || "active",
+      camphorDiscount: store?.camphorDiscount ?? 0,
+      otherDiscount: store?.otherDiscount ?? store?.otherProductDiscount ?? 0,
     },
     validate: validateWithZod(storeClientSchema),
     onSubmit: async (values) => {
@@ -146,6 +150,9 @@ export function StoreDrawer({
             gst: values.gst?.trim().toUpperCase() || undefined,
             type: values.type,
             status: values.status,
+            camphorDiscount: Number(values.camphorDiscount) || 0,
+            otherDiscount: Number(values.otherDiscount) || 0,
+            otherProductDiscount: Number(values.otherDiscount) || 0,
           });
         } else {
           await onSaveCreate({
@@ -159,6 +166,9 @@ export function StoreDrawer({
             gst: values.gst?.trim().toUpperCase() || undefined,
             type: values.type,
             status: values.status,
+            camphorDiscount: Number(values.camphorDiscount) || 0,
+            otherDiscount: Number(values.otherDiscount) || 0,
+            otherProductDiscount: Number(values.otherDiscount) || 0,
           });
         }
         onClose();
@@ -379,6 +389,47 @@ export function StoreDrawer({
                 searchable={true}
                 creatable={false}
                 triggerClassName="h-10 text-sm bg-background border-input"
+              />
+            </div>
+          </div>
+
+          {/* Custom Category Discounts: Camphor & Other Products */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="store-camphor-discount" className="block text-xs font-semibold text-muted-foreground mb-1">
+                Camphor Discount (%)
+              </label>
+              <Input
+                id="store-camphor-discount"
+                name="camphorDiscount"
+                type="number"
+                min={0}
+                max={100}
+                step="any"
+                value={formik.values.camphorDiscount ?? 0}
+                onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                placeholder="e.g. 10"
+                error={formik.touched.camphorDiscount && formik.errors.camphorDiscount ? formik.errors.camphorDiscount : undefined}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="store-other-discount" className="block text-xs font-semibold text-muted-foreground mb-1">
+                Other Product Discount (%)
+              </label>
+              <Input
+                id="store-other-discount"
+                name="otherDiscount"
+                type="number"
+                min={0}
+                max={100}
+                step="any"
+                value={formik.values.otherDiscount ?? 0}
+                onChange={formik.handleChange}
+                onBlur={formik.handleBlur}
+                placeholder="e.g. 5"
+                error={formik.touched.otherDiscount && formik.errors.otherDiscount ? formik.errors.otherDiscount : undefined}
               />
             </div>
           </div>

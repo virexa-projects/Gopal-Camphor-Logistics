@@ -40,6 +40,11 @@ interface OrderSendStepProps {
   offerNote: string;
   subtotal: number;
   discount: number;
+  camphorDiscount?: number | undefined;
+  camphorDiscountRate?: number | undefined;
+  otherDiscount?: number | undefined;
+  otherDiscountRate?: number | undefined;
+  couponDiscount?: number | undefined;
   gst?: number;
   gstAfterDiscount?: number;
   total: number;
@@ -77,6 +82,11 @@ export function OrderSendStep({
   offerNote,
   subtotal,
   discount,
+  camphorDiscount = 0,
+  camphorDiscountRate = 0,
+  otherDiscount = 0,
+  otherDiscountRate = 0,
+  couponDiscount = 0,
   gst,
   gstAfterDiscount,
   total,
@@ -154,6 +164,20 @@ export function OrderSendStep({
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {[selectedStore?.state, selectedStore?.district, city].filter(Boolean).join(", ")} · {agency}
               </p>
+              {selectedStore && (selectedStore.camphorDiscount || selectedStore.otherDiscount) ? (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  {selectedStore.camphorDiscount ? (
+                    <span className="inline-flex items-center rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      Camphor: {selectedStore.camphorDiscount}%
+                    </span>
+                  ) : null}
+                  {selectedStore.otherDiscount ? (
+                    <span className="inline-flex items-center rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                      Other: {selectedStore.otherDiscount}%
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
 
               {/* High-accuracy GPS coords display */}
               {hasCoordinates && location ? (
@@ -318,6 +342,11 @@ export function OrderSendStep({
               gst={gst ?? gstAfterDiscount ?? 0}
               total={total}
               discount={discount}
+              camphorDiscount={camphorDiscount}
+              camphorDiscountRate={camphorDiscountRate}
+              otherDiscount={otherDiscount}
+              otherDiscountRate={otherDiscountRate}
+              couponDiscount={couponDiscount}
               code={appliedCoupon?.code}
             />
           </div>
@@ -356,6 +385,11 @@ export function OrderSendStep({
             gst={gst ?? gstAfterDiscount ?? 0}
             total={total}
             discount={discount}
+            camphorDiscount={camphorDiscount}
+            camphorDiscountRate={camphorDiscountRate}
+            otherDiscount={otherDiscount}
+            otherDiscountRate={otherDiscountRate}
+            couponDiscount={couponDiscount}
             code={appliedCoupon?.code}
           />
 

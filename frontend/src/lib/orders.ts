@@ -31,6 +31,9 @@ export type Order = {
   couponCode?: string | undefined;
   couponTitle?: string | undefined;
   discount: number;
+  camphorDiscount?: number | undefined;
+  otherDiscount?: number | undefined;
+  couponDiscount?: number | undefined;
   remark?: string | undefined;
   status?: "pending" | "approved" | "rejected" | "submitted" | "processing" | "completed" | "cancelled" | undefined;
   approvedBy?: string | undefined;
@@ -154,9 +157,9 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
     ...o.lines.map((l) => `• ${l.name} × ${l.quantity} — ${r(l.unitPrice * l.quantity)}`),
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Subtotal: ${r(t.subtotal)}`,
-    ...(o.couponCode
-      ? [`Coupon ${o.couponCode}${o.couponTitle ? ` (${o.couponTitle})` : ""}: -${r(t.discount)}`]
-      : []),
+    `Camphor Discount${(storeDetails as any)?.camphorDiscount ? ` (${(storeDetails as any).camphorDiscount}%)` : ""}: ${o.camphorDiscount && o.camphorDiscount > 0 ? `-${r(o.camphorDiscount)}` : "₹0.00"}`,
+    `Other Product Discount${(storeDetails as any)?.otherDiscount ? ` (${(storeDetails as any).otherDiscount}%)` : ""}: ${o.otherDiscount && o.otherDiscount > 0 ? `-${r(o.otherDiscount)}` : "₹0.00"}`,
+    `Coupon Discount${o.couponCode ? ` (${o.couponCode})` : ""}: ${o.couponDiscount && o.couponDiscount > 0 ? `-${r(o.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `-${r(t.discount)}` : "₹0.00")}`,
     `GST Tax: ${r(t.gst)}`,
     `*TOTAL AMOUNT: ${r(t.total)}*`,
     ...(o.remark?.trim() ? ["", `*Remark:* ${o.remark.trim()}`] : []),
