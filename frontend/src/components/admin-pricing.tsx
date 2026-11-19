@@ -12,6 +12,7 @@ import {
   TableShell,
   TableSummary,
   TableToolbar,
+  ProductThumbnail,
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
@@ -35,7 +36,7 @@ import {
 } from "@/lib/workspace-data";
 import type { Product } from "@/lib/workspace-data";
 
-const PRICE_COLS = "minmax(0,1.5fr) 0.9fr 0.9fr 1fr 0.8fr 40px";
+const PRICE_COLS = "100px minmax(0,1.5fr) 0.9fr 0.9fr 1fr 0.8fr 40px";
 const PRICE_PAGE_SIZE = 12;
 
 /**
@@ -324,7 +325,8 @@ export function AdminPricing() {
         <TableSummary shown={pagedPrices.length} total={totalCount} noun="prices" />
 
         <TableScroll>
-          <TableHead cols={PRICE_COLS} minWidth="760px">
+          <TableHead cols={PRICE_COLS} minWidth="860px">
+            <span>Item Code</span>
             <span>Product</span>
             <span>State</span>
             <span>District</span>
@@ -352,17 +354,15 @@ export function AdminPricing() {
                     setPriceEditorOpen(true);
                   }}
                   className={`${ROW_CLASS} ${ROW_INTERACTIVE}`}
-                  style={{ gridTemplateColumns: PRICE_COLS, minWidth: "760px" }}
+                  style={{ gridTemplateColumns: PRICE_COLS, minWidth: "860px" }}
                 >
+                  <div className="flex items-center">
+                    <span className="inline-block text-xs font-bold text-primary">
+                      {product?.code || "—"}
+                    </span>
+                  </div>
                   <span className="flex min-w-0 items-center gap-3">
-                    {product?.image && (
-                      <img
-                        src={product.image}
-                        alt=""
-                        loading="lazy"
-                        className="size-9 shrink-0 rounded-md border border-border object-contain p-0.5 bg-muted/20"
-                      />
-                    )}
+                    <ProductThumbnail src={product?.image} alt={product?.name} className="size-9 rounded-md" />
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-semibold text-foreground">
                         {product?.name || "Product"}

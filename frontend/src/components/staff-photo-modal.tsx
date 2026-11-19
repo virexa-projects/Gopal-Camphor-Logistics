@@ -6,6 +6,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ExternalLink, MapPin, Smartphone } from "lucide-react";
+import { SafeImage } from "@/components/ui/safe-image";
 import type { StaffItem } from "@/lib/staff-api";
 
 interface StaffPhotoModalProps {
@@ -72,27 +73,24 @@ export function StaffPhotoModal({ open, staff, onClose }: StaffPhotoModalProps) 
 
         {/* Image Preview Body */}
         <div className="flex flex-col items-center justify-center p-4 sm:p-6 bg-muted/20">
-          {staff.photo ? (
-            <div className="relative group max-h-[60vh] w-full flex items-center justify-center overflow-hidden rounded-2xl border border-border bg-background shadow-inner">
-              <img
-                src={staff.photo}
-                alt={staff.name || "Staff photo"}
-                className="max-h-[50vh] w-auto max-w-full object-contain rounded-xl transition-transform duration-200"
-              />
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-12 px-6 text-center">
-              <div className="grid size-24 place-items-center rounded-full bg-primary/10 text-2xl font-bold text-primary mb-3">
-                {(staff.name || staff.phone).slice(0, 2).toUpperCase()}
+          <SafeImage
+            src={staff.photo}
+            alt={staff.name || "Staff photo"}
+            className="max-h-[50vh] w-auto max-w-full object-contain rounded-xl transition-transform duration-200"
+            fallback={
+              <div className="flex flex-col items-center justify-center py-12 px-6 text-center">
+                <div className="grid size-24 place-items-center rounded-full bg-primary/10 text-2xl font-bold text-primary mb-3">
+                  {(staff.name || staff.phone).slice(0, 2).toUpperCase()}
+                </div>
+                <p className="text-sm font-medium text-foreground">
+                  No profile photo uploaded
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  You can upload a photo by editing this staff member.
+                </p>
               </div>
-              <p className="text-sm font-medium text-foreground">
-                No profile photo uploaded
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">
-                You can upload a photo by editing this staff member.
-              </p>
-            </div>
-          )}
+            }
+          />
         </div>
 
         {/* Footer with Staff Contact Details & Action */}

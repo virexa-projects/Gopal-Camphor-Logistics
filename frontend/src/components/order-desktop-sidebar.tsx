@@ -6,6 +6,7 @@ import { useWorkspaceData } from "@/lib/workspace-data";
 import { useSignOut } from "@/components/field-session";
 import { useCompanyInfo } from "@/hooks/useAuth";
 import { useAuthStore } from "@/store/useAuthStore";
+import { SafeImage } from "@/components/ui/safe-image";
 
 export function OrderDesktopSidebar() {
   const [collapsed, setCollapsed] = useState(false);
@@ -25,17 +26,16 @@ export function OrderDesktopSidebar() {
   return (
     <aside aria-label="Desktop navigation" className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-3 py-5 lg:flex ${collapsed ? "w-[76px]" : "w-[224px]"}`}>
       <Link to="/" className={`flex min-w-0 items-center gap-3 ${collapsed ? "justify-center" : "px-2"}`} title={companyName}>
-        {companyLogo ? (
-          <img
-            src={companyLogo}
-            alt={companyName}
-            className="size-10 shrink-0 rounded-md object-cover border border-border shadow-xs"
-          />
-        ) : (
-          <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
-            {companyName.slice(0, 2).toUpperCase()}
-          </span>
-        )}
+        <SafeImage
+          src={companyLogo}
+          alt={companyName}
+          className="size-10 shrink-0 rounded-md object-cover border border-border shadow-xs"
+          fallback={
+            <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
+              {companyName.slice(0, 2).toUpperCase()}
+            </span>
+          }
+        />
         {!collapsed && (
           <span className="min-w-0">
             <span className="block truncate font-display text-xs font-semibold">{companyName}</span>

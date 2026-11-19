@@ -370,7 +370,9 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
         }).lean();
       }
       if (!store && order.storeName) {
-        store = await Store.findOne({ name: order.storeName }).lean();
+        store = await Store.findOne({
+          name: new RegExp(`^${order.storeName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+        }).lean();
       }
 
       const excelBuffer = await generateOrderExcelBuffer(order, store);
@@ -418,7 +420,9 @@ export async function getOrderExcel(req: Request, res: Response): Promise<void> 
       }).lean();
     }
     if (!store && order.storeName) {
-      store = await Store.findOne({ name: order.storeName }).lean();
+      store = await Store.findOne({
+        name: new RegExp(`^${order.storeName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+      }).lean();
     }
     const excelBuffer = await generateOrderExcelBuffer(order, store);
     const fileName = `Order_${order.orderNumber}.xlsx`;

@@ -205,7 +205,7 @@ function AdminLayout() {
               onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
             />
 
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
               <div className="mx-auto max-w-[1250px] px-4 pb-12 pt-7 md:px-8 md:pt-9">
                 <Outlet />
               </div>

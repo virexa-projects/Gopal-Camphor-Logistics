@@ -9,8 +9,10 @@ import {
   Trash2,
   PlusCircle,
   CheckCircle2,
+  Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SafeImage } from "@/components/ui/safe-image";
 import { Textarea } from "@/components/ui/textarea";
 import { formatRupees, type Store } from "@/lib/workspace-data";
 import { QuantityStepper } from "@/components/quantity-stepper";
@@ -138,15 +140,27 @@ export function OrderSendStep({
                   </p>
                 </div>
               </div>
-              {onStartNextOrder && (
-                <Button
-                  size="sm"
-                  className="shrink-0 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer font-semibold shadow-xs"
-                  onClick={onStartNextOrder}
-                >
-                  <PlusCircle className="size-4" /> Start Next Order
-                </Button>
-              )}
+              <div className="flex items-center gap-2">
+                {savedOrderNumber && (
+                  <a
+                    href={`/api/orders/${savedOrderNumber}/excel`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-600/40 bg-white dark:bg-card px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors shadow-xs"
+                  >
+                    <Download className="size-3.5" /> Download Excel (.xlsx)
+                  </a>
+                )}
+                {onStartNextOrder && (
+                  <Button
+                    size="sm"
+                    className="shrink-0 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer font-semibold shadow-xs"
+                    onClick={onStartNextOrder}
+                  >
+                    <PlusCircle className="size-4" /> Start Next Order
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -240,7 +254,7 @@ export function OrderSendStep({
               {cartDetails.map((line) => (
                 <div key={line.product.id} className="py-3 sm:py-3.5">
                   <div className="flex items-start gap-3">
-                    <img
+                    <SafeImage
                       src={line.product.image}
                       alt={line.product.name}
                       width={1024}
@@ -401,6 +415,16 @@ export function OrderSendStep({
               >
                 <PlusCircle className="size-4" /> Start Next Order
               </Button>
+            )}
+            {isOrderSaved && savedOrderNumber && (
+              <a
+                href={`/api/orders/${savedOrderNumber}/excel`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-emerald-700 transition-colors shadow-xs"
+              >
+                <Download className="size-4" /> Download Order Excel (.xlsx)
+              </a>
             )}
             <Button
               variant={isOrderSaved ? "outline" : "default"}

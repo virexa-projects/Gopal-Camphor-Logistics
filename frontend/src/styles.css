@@ -151,6 +151,14 @@
   }
 }
 
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /*
  * Standardized Unified Typography Design System Tokens (Rule 4 & Rule 6)
  * Guarantees uniform 24px headings, 14px subtitles, and 12px kickers across sm, md, lg, xl.

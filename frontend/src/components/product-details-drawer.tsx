@@ -20,6 +20,7 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { SafeImage } from "@/components/ui/safe-image";
 import { StatusBadge } from "@/components/admin-table";
 import type { ProductItem } from "@/lib/product-api";
 import { toast } from "sonner";
@@ -138,18 +139,17 @@ export function ProductDetailsDrawer({
 
             {/* Main Preview */}
             <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-border bg-muted/40 shadow-inner flex items-center justify-center">
-              {currentPreview ? (
-                <img
-                  src={currentPreview}
-                  alt={product.name}
-                  className="size-full object-contain p-2 transition-transform duration-300 hover:scale-105"
-                />
-              ) : (
-                <div className="flex flex-col items-center justify-center text-muted-foreground">
-                  <Package className="size-12 stroke-[1.5] opacity-40 mb-1" />
-                  <span className="text-xs">No image available</span>
-                </div>
-              )}
+              <SafeImage
+                src={currentPreview}
+                alt={product.name}
+                className="size-full object-contain p-2 transition-transform duration-300 hover:scale-105"
+                fallback={
+                  <div className="flex flex-col items-center justify-center text-muted-foreground">
+                    <Package className="size-12 stroke-[1.5] opacity-40 mb-1" />
+                    <span className="text-xs">No image available</span>
+                  </div>
+                }
+              />
 
               {/* Cover badge */}
               {selectedImageIndex === 0 && currentPreview && (
@@ -173,7 +173,7 @@ export function ProductDetailsDrawer({
                         : "border-border/60 opacity-70 hover:opacity-100 hover:border-border"
                     }`}
                   >
-                    <img
+                    <SafeImage
                       src={img}
                       alt={`Thumbnail ${idx + 1}`}
                       className="size-full object-cover"

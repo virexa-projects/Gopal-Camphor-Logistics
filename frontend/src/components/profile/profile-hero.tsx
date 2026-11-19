@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { SafeImage } from "@/components/ui/safe-image";
 import type { AuthUser } from "@/lib/api-client";
 
 interface ProfileHeroProps {
@@ -57,19 +58,18 @@ export function ProfileHero({
           {/* Company Logo & Enterprise Info */}
           <div className="flex flex-col sm:flex-row items-center sm:items-end gap-4 text-center sm:text-left">
             <div className="relative group size-28 sm:size-32 shrink-0 rounded-2xl border-4 border-card bg-background shadow-md overflow-hidden">
-              {photoUrl ? (
-                <img
-                  src={photoUrl}
-                  alt={companyTitle}
-                  className="size-full object-cover"
-                />
-              ) : (
-                <div className="grid size-full place-items-center bg-primary/10 text-primary">
-                  <span className="text-3xl font-extrabold font-display">
-                    {companyTitle.slice(0, 2).toUpperCase()}
-                  </span>
-                </div>
-              )}
+              <SafeImage
+                src={photoUrl}
+                alt={companyTitle}
+                className="size-full object-cover"
+                fallback={
+                  <div className="grid size-full place-items-center bg-primary/10 text-primary">
+                    <span className="text-3xl font-extrabold font-display">
+                      {companyTitle.slice(0, 2).toUpperCase()}
+                    </span>
+                  </div>
+                }
+              />
 
               {/* Uploading indicator */}
               {isUploading && (

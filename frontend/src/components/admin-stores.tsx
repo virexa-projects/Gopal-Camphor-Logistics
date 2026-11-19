@@ -37,7 +37,7 @@ import { toast } from "sonner";
 import type { StoreItem, CreateStorePayload, UpdateStorePayload } from "@/lib/store-api";
 import { useWorkspaceData, type Store as WorkspaceStore } from "@/lib/workspace-data";
 
-const STORE_COLS = "minmax(0,1.3fr) 1fr 1fr minmax(0,1.2fr) 130px 125px 80px 90px";
+const STORE_COLS = "minmax(180px,1.4fr) 95px 85px 150px 135px 130px minmax(160px,1.2fr) 120px 110px 85px 75px";
 const PAGE_SIZE = 12;
 
 interface AdminStoresProps {
@@ -364,8 +364,11 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
         <TableSummary shown={stores.length} total={totalCount} noun="outlets" />
 
         <TableScroll>
-          <TableHead cols={STORE_COLS} minWidth="1100px">
-            <span>Outlet / Code</span>
+          <TableHead cols={STORE_COLS} minWidth="1420px">
+            <span>Outlet / Store</span>
+            <span>Code</span>
+            <span>Type</span>
+            <span>GST Number</span>
             <span>State & District</span>
             <span>City & Area</span>
             <span>Address</span>
@@ -394,26 +397,38 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
                   }
                 }}
                 className={`${ROW_CLASS} ${ROW_INTERACTIVE} cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary/40`}
-                style={{ gridTemplateColumns: STORE_COLS, minWidth: "1100px" }}
+                style={{ gridTemplateColumns: STORE_COLS, minWidth: "1420px" }}
               >
-                {/* Store Name & Code (Store icon removed from table row) */}
-                <div className="min-w-0">
-                  <span className="block truncate text-sm font-semibold text-foreground">
+                {/* 1. Store Name */}
+                <div className="min-w-0 pr-2">
+                  <span className="block truncate text-sm font-semibold text-foreground" title={store.name}>
                     {store.name}
                   </span>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                    <span className="block truncate text-[11px] font-mono text-muted-foreground">
-                      {store.code || "STR-OUTLET"}
+                </div>
+
+                {/* 2. Store Code */}
+                <div className="min-w-0">
+                  <span className="inline-block truncate font-mono text-xs font-medium text-muted-foreground">
+                    {store.code || "—"}
+                  </span>
+                </div>
+
+                {/* 3. Type (Store / Agency) */}
+                <div className="min-w-0">
+                  <span className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-medium capitalize bg-secondary text-secondary-foreground border border-border">
+                    {store.type || "store"}
+                  </span>
+                </div>
+
+                {/* 4. GST Number */}
+                <div className="min-w-0">
+                  {store.gst ? (
+                    <span className="inline-block truncate font-mono text-xs text-foreground/90 font-medium" title={store.gst}>
+                      {store.gst}
                     </span>
-                    <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium capitalize bg-secondary text-secondary-foreground border border-border">
-                      {store.type || "store"}
-                    </span>
-                    {store.gst && (
-                      <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-mono font-medium bg-muted text-muted-foreground border border-border">
-                        GST: {store.gst}
-                      </span>
-                    )}
-                  </div>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
                 </div>
 
                 {/* State & District */}

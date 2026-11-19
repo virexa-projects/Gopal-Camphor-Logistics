@@ -21,6 +21,7 @@ import {
   TablePager,
   TableEmpty,
   StatusBadge,
+  ProductThumbnail,
   ROW_CLASS,
   CELL,
 } from "@/components/admin-table";
@@ -163,12 +164,26 @@ export function AdminProducts(props: AdminProductsProps = {}) {
     },
   });
 
-  // Catalog CSV Export
-  const downloadCatalog = React.useCallback(() => {
+  // Catalog CSV Export (Rule 1 & Rule 9)
+  const downloadCatalog = React.useCallback(async () => {
     if (props.downloadCatalog) {
       props.downloadCatalog();
       return;
     }
+    try {
+      const res = await fetch("/api/products/export", { credentials: "include" });
+      if (res.ok) {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "Gopal_Camphor_Pricing.csv";
+        a.click();
+        URL.revokeObjectURL(url);
+        toast.success("All products exported to CSV");
+        return;
+      }
+    } catch {}
     exportCatalogCsv(products, prices);
     toast.success("Product catalog exported to CSV");
   }, [props.downloadCatalog, products, prices]);
@@ -391,19 +406,14 @@ export function AdminProducts(props: AdminProductsProps = {}) {
               >
                 {/* Item Code */}
                 <div className="flex items-center">
-                  <span className="inline-block font-mono text-xs font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
+                  <span className="inline-block text-xs font-bold text-primary ">
                     {product.code || "—"}
                   </span>
                 </div>
 
                 {/* Product Name, Image & Description */}
                 <div className="flex min-w-0 items-center gap-3">
-                  <img
-                    src={product.image}
-                    alt={product.name}
-                    loading="lazy"
-                    className="size-11 shrink-0 rounded-lg border border-border object-contain p-0.5 bg-muted/20"
-                  />
+                  <ProductThumbnail src={product.image} alt={product.name} />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-foreground">
                       {product.name}

@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { ImagePlus, Star, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SafeImage } from "@/components/ui/safe-image";
 
 export type ProductPhotos = { image: string; images: string[] };
 
@@ -45,7 +46,7 @@ export function PhotoManager({ value, onChange }: { value: ProductPhotos; onChan
         {photos.map((src, index) => (
           <div key={`${index}-${src.slice(0, 32)}`} className="w-24">
             <div className={`relative size-24 overflow-hidden rounded-lg border-2 bg-secondary ${index === 0 ? "border-primary" : "border-border"}`}>
-              <img src={src} alt="" className="size-full object-cover" />
+              <SafeImage src={src} alt="" className="size-full object-cover" />
               {index === 0 && <span className="absolute inset-x-0 bottom-0 bg-primary/90 py-0.5 text-center text-[9px] font-bold uppercase tracking-wide text-primary-foreground">Main photo</span>}
               <button
                 type="button"

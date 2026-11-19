@@ -1,5 +1,6 @@
 import { Search, ShoppingBasket, ShoppingCart, Store as StoreIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SafeImage } from "@/components/ui/safe-image";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { formatRupees, type Product, type RegionalPrice, type Store } from "@/lib/workspace-data";
 
@@ -138,12 +139,13 @@ export function OrderCatalogStep({
                   onClick={() => onOpenProductSheet(product.id)}
                   aria-label={`View ${product.name} details`}
                 >
-                  <img
+                  <SafeImage
                     src={product.image}
                     alt={product.name}
                     loading="lazy"
                     width={1024}
                     height={1024}
+                    fallbackText="No image"
                     className="size-full object-contain transition-transform duration-300 group-hover:scale-105"
                   />
                 </button>

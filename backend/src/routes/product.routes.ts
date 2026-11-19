@@ -19,13 +19,14 @@ import {
   uploadProductImage,
   uploadProductImages,
 } from "../controllers/product.controller.js";
-import { importProducts } from "../controllers/product-import.controller.js";
+import { importProducts, exportProductsCsv } from "../controllers/product-import.controller.js";
 
 const router = Router();
 
-// Read operations: catalog listing and categories for field sales desk (Rule 8 & Rule 10)
+// Read operations: catalog listing, export and categories for field sales desk (Rule 8 & Rule 10)
 router.get("/", getProducts);
 router.get("/categories", getProductCategories);
+router.get("/export", exportProductsCsv);
 router.get("/:id", getProductById);
 
 // Strictly enforce authentication & Admin role for catalog mutations & uploads (Rule 8)

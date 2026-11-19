@@ -16,6 +16,7 @@ import type { StaffItem, CreateStaffPayload, UpdateStaffPayload } from "@/lib/st
 import { useUploadStaffPhotoMutation } from "@/hooks/useStaff";
 import { useStoreLocations } from "@/hooks/useStoreLocations";
 import { toast } from "sonner";
+import { SafeImage } from "@/components/ui/safe-image";
 
 // Re-export modular action dialogs to preserve backward compatibility (Rule 1, Rule 2)
 export { ResetPasswordModal, ResetPhoneModal, DeleteStaffModal } from "./staff-action-dialogs";
@@ -222,11 +223,12 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
           {/* Profile Photo Upload via Multer API */}
           <div className="flex items-center gap-4 rounded-lg border border-border/80 bg-muted/20 p-3">
             <div className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-border bg-muted/50">
-              {previewUrl ? (
-                <img src={previewUrl} alt="Preview" className="size-full object-cover" />
-              ) : (
-                <Camera className="size-6 text-muted-foreground" />
-              )}
+              <SafeImage
+                src={previewUrl}
+                alt="Preview"
+                className="size-full object-cover"
+                fallback={<Camera className="size-6 text-muted-foreground" />}
+              />
               {uploadPhotoMutation.isPending && (
                 <div className="absolute inset-0 flex items-center justify-center bg-black/40">
                   <Loader2 className="size-5 animate-spin text-white" />

@@ -1,20 +1,4 @@
 import ExcelJS from "exceljs";
-import path from "node:path";
-import fs from "node:fs";
-import { fileURLToPath } from "node:url";
-import { numberToIndianWords } from "./number-to-words.js";
-import { User } from "../models/user.model.js";
-
-export interface CompanyProfileMeta {
-  companyName?: string | undefined;
-  address?: string | undefined;
-  city?: string | undefined;
-  state?: string | undefined;
-  stateCode?: string | undefined;
-  gstin?: string | undefined;
-  email?: string | undefined;
-  pan?: string | undefined;
-}
 
 export interface OrderItemMeta {
   productId?: string | undefined;
@@ -59,382 +43,449 @@ export interface OrderExcelData {
   discount?: number | undefined;
   camphorDiscount?: number | undefined;
   otherDiscount?: number | undefined;
+  couponDiscount?: number | undefined;
+  camphorDiscountRate?: number | undefined;
+  otherDiscountRate?: number | undefined;
   gst?: number | undefined;
   total: number;
+  couponCode?: string | undefined;
   remark?: string | undefined;
+  status?: string | undefined;
   visitLocation?: string | undefined;
+  latitude?: number | undefined;
+  longitude?: number | undefined;
 }
 
 /**
- * Resolves absolute path to template invoice workbook.
+ * Formats a Date or date string to "YYYY-MM-DD hh:mm a" (e.g. "2026-10-28 04:33 pm").
  */
-function resolveTemplatePath(): string | null {
-  const candidates = [
-    path.resolve(process.cwd(), "templates/invoice-template.xlsx"),
-    path.resolve(process.cwd(), "backend/templates/invoice-template.xlsx"),
-    fileURLToPath(new URL("../../templates/invoice-template.xlsx", import.meta.url)),
-    fileURLToPath(new URL("../../../templates/invoice-template.xlsx", import.meta.url)),
-    "d:/downloads/INVOICE FORMAT.xlsx",
-  ];
-
-  for (const c of candidates) {
-    if (fs.existsSync(c)) {
-      return c;
-    }
-  }
-  return null;
-}
-
-/**
- * Formats a Date object or YYYY-MM-DD string to "D-MMM-YY" (e.g. "18-Nov-26").
- */
-function formatShortDate(d: string | Date | undefined): string {
+function formatOrderDateTime(d: string | Date | undefined): string {
   if (!d) return "";
   const dateObj = typeof d === "string" ? new Date(d) : d;
-  if (isNaN(dateObj.getTime())) return "";
-
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const day = dateObj.getDate();
-  const month = months[dateObj.getMonth()];
-  const year = String(dateObj.getFullYear()).slice(-2);
-  return `${day}-${month}-${year}`;
-}
-
-/**
- * Resolves Item Code (replacing HSN code as requested by user).
- * Falls back to mapped catalog code or standard HSN if not present.
- */
-function resolveItemCode(name: string, code?: string): string {
-  if (code && code.trim()) {
-    return code.trim();
+  if (isNaN(dateObj.getTime())) {
+    return String(d);
   }
-  const lower = name.toLowerCase();
-  if (lower.includes("6g") || lower.includes("mini pouch")) return "GK-P01";
-  if (lower.includes("15g")) return "GK-P02";
-  if (lower.includes("30g")) return "GK-P03";
-  if (lower.includes("50g") && lower.includes("pouch")) return "GK-P04";
-  if (lower.includes("100g") && lower.includes("pouch")) return "GK-P05";
-  if (lower.includes("no.1 ") || lower.includes("no.1 gopal")) return "GK-N01";
-  if (lower.includes("no.2 ")) return "GK-N02";
-  if (lower.includes("no.3 ")) return "GK-N03";
-  if (lower.includes("no.4 ")) return "GK-N04";
-  if (lower.includes("no.5 ")) return "GK-N05";
-  if (lower.includes("no.6 ")) return "GK-N06";
-  if (lower.includes("no.7 ")) return "GK-N07";
-  if (lower.includes("no.8 ")) return "GK-N08";
-  if (lower.includes("no.9 ")) return "GK-N09";
-  if (lower.includes("no.10 ")) return "GK-N10";
-  if (lower.includes("powder") || lower.includes("dhoop")) return "12119050";
-  if (lower.includes("kumkum")) return "33049940";
-  return "29142922";
+
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const year = dateObj.getFullYear();
+  const month = pad(dateObj.getMonth() + 1);
+  const day = pad(dateObj.getDate());
+
+  let hours = dateObj.getHours();
+  const minutes = pad(dateObj.getMinutes());
+  const ampm = hours >= 12 ? "pm" : "am";
+  hours = hours % 12 || 12;
+
+  return `${year}-${month}-${day} ${pad(hours)}:${minutes} ${ampm}`;
 }
 
 /**
- * Builds the official GST Sales Invoice Excel workbook (.xlsx) matching the exact
- * layout, typography, borders, and calculations of INVOICE FORMAT.xlsx (Rule 1, Rule 9).
+ * Builds the clean, official "GOPAL KARPOORAM — SALES ORDER MANIFEST" spreadsheet (.xlsx)
+ * matching the exact structure, typography, palette, and borders of Order_GK-0004.xlsx (Rule 1 & Rule 9).
  */
 export async function generateOrderExcelBuffer(
   order: OrderExcelData,
-  store?: StoreMeta | null,
-  company?: CompanyProfileMeta | null
+  store?: StoreMeta | null
 ): Promise<Buffer> {
-  const templatePath = resolveTemplatePath();
-
-  if (!templatePath) {
-    throw new Error("Invoice template file (invoice-template.xlsx) not found on server");
-  }
-
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile(templatePath);
+  workbook.creator = "Gopal Karpooram Logistics";
+  workbook.created = new Date();
 
-  const sheet = workbook.getWorksheet(1) || workbook.worksheets[0];
-  if (!sheet) {
-    throw new Error("Invalid invoice template: Sheet 1 not found");
+  const sheetName = `Order ${order.orderNumber || "Manifest"}`;
+  const ws = workbook.addWorksheet(sheetName, {
+    views: [{ showGridLines: true, state: "normal" }],
+  });
+
+  // 1. Column Widths (matching Order_GK-0004.xlsx)
+  ws.columns = [
+    { key: "sno", width: 7 },       // Col 1 (A)
+    { key: "code", width: 15 },     // Col 2 (B)
+    { key: "desc", width: 36 },     // Col 3 (C)
+    { key: "unit", width: 12 },     // Col 4 (D)
+    { key: "qty", width: 10 },      // Col 5 (E)
+    { key: "price", width: 16 },    // Col 6 (F)
+    { key: "gst", width: 12 },      // Col 7 (G)
+    { key: "total", width: 18 },    // Col 8 (H)
+  ];
+
+  // 2. Main Title Banner (Row 1 & 2)
+  ws.mergeCells("A1:H1");
+  const row1 = ws.getRow(1);
+  row1.height = 32;
+  for (let c = 1; c <= 8; c++) {
+    const cell = row1.getCell(c);
+    cell.value = "GOPAL KARPOORAM — SALES ORDER MANIFEST";
+    cell.font = { name: "Arial", size: 14, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A8A" } };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
   }
 
-  // 0. Company Details (Rows 3 to 8 - Seller Header Info from Admin Profile, Rule 8 & Rule 9)
-  let companyData = company;
-  if (!companyData) {
-    try {
-      const adminUser = await User.findOne({ role: "admin" }).lean();
-      if (adminUser) {
-        companyData = {
-          companyName: (adminUser as any).companyName,
-          address: adminUser.address,
-          city: (adminUser as any).city,
-          state: adminUser.state,
-          stateCode: (adminUser as any).stateCode,
-          gstin: (adminUser as any).gstin,
-          email: (adminUser as any).email,
-          pan: (adminUser as any).pan,
-        };
-      }
-    } catch {
-      // Fallback in standalone test execution
+  ws.mergeCells("A2:H2");
+  const row2 = ws.getRow(2);
+  row2.height = 20;
+  for (let c = 1; c <= 8; c++) {
+    const cell = row2.getCell(c);
+    cell.value = "Factory Direct Pooja & Pure Camphor Logistics | Official Order Details";
+    cell.font = { name: "Arial", size: 9, italic: true, color: { argb: "FFE2E8F0" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A8A" } };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+  }
+
+  // Row 3: Blank separator
+  ws.getRow(3).height = 8;
+
+  // 3. Metadata Block (Rows 4 to 7)
+  const metaRowsConfig = [
+    {
+      rowNum: 4,
+      l1: "Order Number:",
+      v1: order.orderNumber || "GK-0001",
+      v1Bold: true,
+      l2: "Date & Time:",
+      v2: formatOrderDateTime(order.createdAt || order.date) || "2026-10-28 04:33 pm",
+      v2Bold: false,
+    },
+    {
+      rowNum: 5,
+      l1: "Store Name:",
+      v1: order.storeName || store?.name || "Retail Store",
+      v1Bold: true,
+      l2: "Order Status:",
+      v2: (order.status || "PENDING").toUpperCase(),
+      v2Bold: true,
+    },
+    {
+      rowNum: 6,
+      l1: "Store Location:",
+      v1:
+        [order.state || store?.state, order.district || store?.district, order.city || store?.city, order.area || store?.area]
+          .filter(Boolean)
+          .join(", ") || "Tamil Nadu",
+      v1Bold: false,
+      l2: "Price Category:",
+      v2: order.agency || "Agency",
+      v2Bold: false,
+    },
+    {
+      rowNum: 7,
+      l1: "Sales Staff:",
+      v1: order.staffName || "Field Agent",
+      v1Bold: false,
+      l2: "GPS Proof:",
+      v2:
+        order.latitude && order.longitude
+          ? `https://www.google.com/maps?q=${order.latitude},${order.longitude}`
+          : order.visitLocation || "https://www.google.com/maps?q=11.063167,77.050072",
+      v2Bold: false,
+    },
+  ];
+
+  for (const m of metaRowsConfig) {
+    const row = ws.getRow(m.rowNum);
+    row.height = 20;
+
+    // Label 1 (Col A:B)
+    ws.mergeCells(`A${m.rowNum}:B${m.rowNum}`);
+    for (let c = 1; c <= 2; c++) {
+      const cell = row.getCell(c);
+      cell.value = m.l1;
+      cell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FF475569" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+      cell.alignment = { horizontal: "left", vertical: "middle" };
     }
+
+    // Value 1 (Col C:E)
+    ws.mergeCells(`C${m.rowNum}:E${m.rowNum}`);
+    for (let c = 3; c <= 5; c++) {
+      const cell = row.getCell(c);
+      cell.value = m.v1;
+      cell.font = { name: "Arial", size: 9, bold: m.v1Bold, color: { argb: "FF0F172A" } };
+      cell.alignment = { horizontal: "left", vertical: "middle" };
+    }
+
+    // Label 2 (Col F:G)
+    ws.mergeCells(`F${m.rowNum}:G${m.rowNum}`);
+    for (let c = 6; c <= 7; c++) {
+      const cell = row.getCell(c);
+      cell.value = m.l2;
+      cell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FF475569" } };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+      cell.alignment = { horizontal: "left", vertical: "middle" };
+    }
+
+    // Value 2 (Col H)
+    const cellH = row.getCell(8);
+    const isUrl = String(m.v2).startsWith("http");
+    if (isUrl) {
+      cellH.value = { text: m.v2, hyperlink: m.v2 };
+      cellH.font = { name: "Arial", size: 9, underline: true, color: { argb: "FF2563EB" } };
+    } else {
+      cellH.value = m.v2;
+      cellH.font = { name: "Arial", size: 9, bold: m.v2Bold, color: { argb: "FF0F172A" } };
+    }
+    cellH.alignment = { horizontal: "left", vertical: "middle" };
   }
 
-  const compName = companyData?.companyName || "GOKUL ENTERPRISES";
-  const compAddress = companyData?.address || "286-B,TELUGUBRAMIN STREET";
-  const compCity = companyData?.city || "COIMBATORE-1";
-  const compGstin = companyData?.gstin || "33ACHPG4958J1ZF";
-  const compState = companyData?.state || "Tamil Nadu";
-  const compStateCode = companyData?.stateCode || "33";
-  const compEmail = companyData?.email || "camphorgopal@gmail.com";
-  const compPan = companyData?.pan || (compGstin.length >= 12 ? compGstin.substring(2, 12) : "ACHPG4958J");
+  // Row 8: Blank separator
+  ws.getRow(8).height = 8;
 
-  sheet.getCell("A3").value = compName;
-  sheet.getCell("A4").value = compAddress;
-  sheet.getCell("A5").value = compCity;
-  sheet.getCell("A6").value = `GSTIN/UIN: ${compGstin}`;
-  sheet.getCell("A7").value = `State Name :  ${compState}, Code : ${compStateCode}`;
-  sheet.getCell("A8").value = `E-Mail : ${compEmail}`;
+  // 4. Products Table Headers (Row 9)
+  const headerLabels = [
+    "S.No",
+    "Item Code",
+    "Product Description",
+    "Unit",
+    "Quantity",
+    "Unit Price (₹)",
+    "GST Rate",
+    "Line Total (₹)",
+  ];
 
-  const dateStr = formatShortDate(order.date || order.createdAt);
+  const row9 = ws.getRow(9);
+  row9.height = 24;
+  headerLabels.forEach((label, idx) => {
+    const colNum = idx + 1;
+    const cell = row9.getCell(colNum);
+    cell.value = label;
+    cell.font = { name: "Arial", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF334155" } };
+    cell.alignment = {
+      vertical: "middle",
+      horizontal: colNum === 3 ? "left" : colNum === 6 || colNum === 8 ? "right" : "center",
+    };
+    cell.border = {
+      top: { style: "thin", color: { argb: "FF1E293B" } },
+      bottom: { style: "thin", color: { argb: "FF1E293B" } },
+      left: { style: "thin", color: { argb: "FF1E293B" } },
+      right: { style: "thin", color: { argb: "FF1E293B" } },
+    };
+  });
 
-  // 1. Header Order Info (Right-hand dispatch & invoice details)
-  sheet.getCell("G4").value = order.orderNumber || "";
-  sheet.getCell("J4").value = dateStr;
-  sheet.getCell("G6").value = "";
-  sheet.getCell("J6").value = "21 Days"; // Mode / Terms of Payment
-  sheet.getCell("G8").value = order.orderNumber ? `${order.orderNumber}  dt. ${dateStr}` : "";
-  sheet.getCell("J8").value = order.agency || "";
-  sheet.getCell("G10").value = order.orderNumber || "";
-  sheet.getCell("J10").value = dateStr;
-  sheet.getCell("G12").value = "";
-  sheet.getCell("J12").value = "";
-  sheet.getCell("G14").value = "Road Transport";
-  sheet.getCell("J14").value = order.city || store?.city || "";
-  sheet.getCell("G16").value = "Door Delivery";
-
-  // 2. Consignee (Ship to) - Rows 10 to 18
-  const storeAddress = store?.address || order.area || "";
-  const storeCityDistrict = [order.district || store?.district, order.city || store?.city]
-    .filter(Boolean)
-    .join(", ");
-  const rawPhone = order.storePhone || store?.contactPhone || "";
-  const storePhone = rawPhone ? `PH.NO: ${rawPhone}` : "";
-  const storeStateStr = `State Name :  ${order.state || store?.state || "Tamil Nadu"}, Code : 33`;
-  const storeGst = store?.gst?.trim() ? store.gst.trim() : "URP";
-
-  sheet.getCell("A10").value = order.storeName || store?.name || "";
-  sheet.getCell("A11").value = storeAddress;
-  sheet.getCell("A12").value = order.area && order.area !== storeAddress ? order.area : (store?.area || "");
-  sheet.getCell("A13").value = storeCityDistrict;
-  sheet.getCell("A14").value = storePhone;
-  sheet.getCell("A15").value = order.staffName ? `Sales Rep: ${order.staffName}` : "";
-  sheet.getCell("A16").value =
-    order.visitLocation && order.visitLocation !== "Not captured"
-      ? `Visit: ${order.visitLocation}`
-      : (rawPhone ? `Order Contact: ${rawPhone}` : "");
-  sheet.getCell("D17").value = storeGst;
-  sheet.getCell("D18").value = storeStateStr;
-
-  // 3. Buyer (Bill to) - Rows 20 to 28
-  sheet.getCell("A20").value = order.storeName || store?.name || "";
-  sheet.getCell("A21").value = storeAddress;
-  sheet.getCell("A22").value = order.area && order.area !== storeAddress ? order.area : (store?.area || "");
-  sheet.getCell("A23").value = storeCityDistrict;
-  sheet.getCell("A24").value = storePhone;
-  sheet.getCell("A25").value = order.staffName ? `Sales Rep: ${order.staffName}` : "";
-  sheet.getCell("A26").value = rawPhone ? `Order Contact: ${rawPhone}` : "";
-  sheet.getCell("D27").value = storeGst;
-  sheet.getCell("D28").value = storeStateStr;
-
-  // 4. Line Items Table: Set Header to "Item Code" in I29 (Rule 1 & Rule 9)
-  sheet.getCell("I29").value = "Item Code";
-
+  // 5. Product Line Items (Row 10 onwards)
   const items = order.lines || [];
-
-  // Calculate camphor and other products gross subtotals to resolve discount rates cleanly
-  const camphorLinesSubtotal = items
-    .filter((it) => it.name.toLowerCase().includes("camphor") || it.name.toLowerCase().includes("karpooram"))
-    .reduce((sum, it) => sum + it.unitPrice * it.quantity, 0);
-
-  const otherLinesSubtotal = items
-    .filter((it) => !(it.name.toLowerCase().includes("camphor") || it.name.toLowerCase().includes("karpooram")))
-    .reduce((sum, it) => sum + it.unitPrice * it.quantity, 0);
-
-  // Rate in %: e.g. 2 for 2%, 10 for 10%
-  let camphorRate = store?.camphorDiscount ?? 0;
-  if (!camphorRate && order.camphorDiscount && camphorLinesSubtotal > 0) {
-    camphorRate = Math.round((order.camphorDiscount / camphorLinesSubtotal) * 100 * 10) / 10;
-  }
-
-  let otherRate = store?.otherDiscount ?? 0;
-  if (!otherRate && order.otherDiscount && otherLinesSubtotal > 0) {
-    otherRate = Math.round((order.otherDiscount / otherLinesSubtotal) * 100 * 10) / 10;
-  }
-
   let calculatedSubtotal = 0;
-  const taxBuckets: Record<number, { taxable: number; codeSet: Set<string> }> = {};
-  const codeBuckets: Record<string, { code: string; taxable: number; gstRate: number }> = {};
 
-  for (let i = 0; i < 32; i++) {
-    const rowNum = 31 + i;
-    const item = items[i];
+  items.forEach((item, index) => {
+    const rowNum = 10 + index;
+    const row = ws.getRow(rowNum);
+    row.height = 20;
 
-    if (item) {
-      const isCamphor =
-        item.name.toLowerCase().includes("camphor") ||
-        item.name.toLowerCase().includes("karpooram");
-      const discPercent = isCamphor ? camphorRate : otherRate;
-      const itemCode = resolveItemCode(item.name, item.code);
-      const rawLineTotal = item.unitPrice * item.quantity;
-      const lineDiscount = Math.round(rawLineTotal * (discPercent / 100) * 100) / 100;
-      const lineNet = Math.round((rawLineTotal - lineDiscount) * 100) / 100;
+    const lineTotal = item.lineTotal != null ? item.lineTotal : item.unitPrice * item.quantity;
+    calculatedSubtotal += lineTotal;
 
-      calculatedSubtotal += lineNet;
+    const isZebra = index % 2 === 1;
+    const bgFill = isZebra
+      ? { type: "pattern" as const, pattern: "solid" as const, fgColor: { argb: "FFF8FAFC" } }
+      : undefined;
 
-      const gstRate = item.gstRate || 0;
-      if (!taxBuckets[gstRate]) {
-        taxBuckets[gstRate] = { taxable: 0, codeSet: new Set() };
-      }
-      taxBuckets[gstRate]!.taxable += lineNet;
-      taxBuckets[gstRate]!.codeSet.add(itemCode);
+    const borders = {
+      top: { style: "thin" as const, color: { argb: "FFE2E8F0" } },
+      bottom: { style: "thin" as const, color: { argb: "FFE2E8F0" } },
+      left: { style: "thin" as const, color: { argb: "FFE2E8F0" } },
+      right: { style: "thin" as const, color: { argb: "FFE2E8F0" } },
+    };
 
-      if (!codeBuckets[itemCode]) {
-        codeBuckets[itemCode] = { code: itemCode, taxable: 0, gstRate };
-      }
-      codeBuckets[itemCode]!.taxable += lineNet;
+    // Col 1: S.No
+    const c1 = row.getCell(1);
+    c1.value = index + 1;
+    c1.alignment = { horizontal: "center", vertical: "middle" };
 
-      sheet.getCell(`A${rowNum}`).value = i + 1;
-      sheet.getCell(`B${rowNum}`).value = item.name;
-      sheet.getCell(`I${rowNum}`).value = itemCode; // Item Code replaces HSN
-      sheet.getCell(`J${rowNum}`).value = item.quantity;
-      sheet.getCell(`K${rowNum}`).value = item.unitPrice;
-      sheet.getCell(`L${rowNum}`).value = (item.unit || "UNIT").toUpperCase();
-      sheet.getCell(`M${rowNum}`).value = discPercent > 0 ? discPercent : "";
-      sheet.getCell(`N${rowNum}`).value = lineNet;
+    // Col 2: Item Code
+    const c2 = row.getCell(2);
+    c2.value = item.code || "—";
+    c2.alignment = { horizontal: "center", vertical: "middle" };
+
+    // Col 3: Product Description
+    const c3 = row.getCell(3);
+    c3.value = item.name;
+    c3.alignment = { horizontal: "left", vertical: "middle" };
+
+    // Col 4: Unit
+    const c4 = row.getCell(4);
+    c4.value = item.unit || "Box";
+    c4.alignment = { horizontal: "center", vertical: "middle" };
+
+    // Col 5: Quantity
+    const c5 = row.getCell(5);
+    c5.value = item.quantity;
+    c5.alignment = { horizontal: "center", vertical: "middle" };
+
+    // Col 6: Unit Price
+    const c6 = row.getCell(6);
+    c6.value = item.unitPrice;
+    c6.numFmt = "₹#,##0.00";
+    c6.alignment = { horizontal: "right", vertical: "middle" };
+
+    // Col 7: GST Rate
+    const c7 = row.getCell(7);
+    c7.value = `${item.gstRate || 0}%`;
+    c7.alignment = { horizontal: "center", vertical: "middle" };
+
+    // Col 8: Line Total
+    const c8 = row.getCell(8);
+    c8.value = lineTotal;
+    c8.numFmt = "₹#,##0.00";
+    c8.alignment = { horizontal: "right", vertical: "middle" };
+
+    for (let c = 1; c <= 8; c++) {
+      const cell = row.getCell(c);
+      cell.font = { name: "Arial", size: 9, color: { argb: "FF0F172A" } };
+      cell.border = borders;
+      if (bgFill) cell.fill = bgFill;
+    }
+  });
+
+  // 6. Summary Block: Subtotal, Camphor discount, Other product discount, Coupon discount, GST tax, Order total
+  let currRow = 10 + items.length;
+
+  // Separate line totals between camphor items and other items
+  let camphorSubtotal = 0;
+  let otherSubtotal = 0;
+
+  for (const item of items) {
+    const isCamphor =
+      (item.name && /camphor|karpooram/i.test(item.name)) ||
+      (item as any).category === "camphor";
+    const lineTotal = item.lineTotal != null ? item.lineTotal : item.unitPrice * item.quantity;
+    if (isCamphor) {
+      camphorSubtotal += lineTotal;
     } else {
-      sheet.getCell(`A${rowNum}`).value = "";
-      sheet.getCell(`B${rowNum}`).value = "";
-      sheet.getCell(`I${rowNum}`).value = "";
-      sheet.getCell(`J${rowNum}`).value = "";
-      sheet.getCell(`K${rowNum}`).value = "";
-      sheet.getCell(`L${rowNum}`).value = "";
-      sheet.getCell(`M${rowNum}`).value = "";
-      sheet.getCell(`N${rowNum}`).value = "";
+      otherSubtotal += lineTotal;
     }
   }
 
-  calculatedSubtotal = Math.round(calculatedSubtotal * 100) / 100;
-  sheet.getCell("N63").value = calculatedSubtotal;
-
-  // 5. Output Taxes (Rows 64 to 67)
-  let totalTax = 0;
-  const ratesPresent = Object.keys(taxBuckets)
-    .map(Number)
-    .filter((r) => r > 0)
-    .sort((a, b) => b - a);
-
-  const rate1 = ratesPresent[0];
-  if (rate1) {
-    const halfRate = rate1 / 2;
-    const taxable1 = taxBuckets[rate1]!.taxable;
-    const taxAmt = Math.round(taxable1 * (halfRate / 100) * 100) / 100;
-    sheet.getCell("C64").value = `OUTPUT CGST @ ${halfRate % 1 === 0 ? halfRate : halfRate.toFixed(2)} %`;
-    sheet.getCell("N64").value = taxAmt;
-    sheet.getCell("C65").value = `OUTPUT SGST @ ${halfRate % 1 === 0 ? halfRate : halfRate.toFixed(2)} %`;
-    sheet.getCell("N65").value = taxAmt;
-    totalTax += taxAmt * 2;
-  } else {
-    sheet.getCell("C64").value = "";
-    sheet.getCell("N64").value = "";
-    sheet.getCell("C65").value = "";
-    sheet.getCell("N65").value = "";
+  // Determine percentage rates (prefer store configuration, then order metadata, then computed ratio)
+  let camphorRate = store?.camphorDiscount ?? (order as any).camphorDiscountRate ?? 0;
+  if (!camphorRate && camphorSubtotal > 0 && order.camphorDiscount && order.camphorDiscount > 0) {
+    camphorRate = Math.round((order.camphorDiscount / camphorSubtotal) * 100);
   }
 
-  const rate2 = ratesPresent[1];
-  if (rate2) {
-    const halfRate = rate2 / 2;
-    const taxable2 = taxBuckets[rate2]!.taxable;
-    const taxAmt = Math.round(taxable2 * (halfRate / 100) * 100) / 100;
-    sheet.getCell("C66").value = `OUTPUT CGST @ ${halfRate % 1 === 0 ? halfRate : halfRate.toFixed(2)} %`;
-    sheet.getCell("N66").value = taxAmt;
-    sheet.getCell("C67").value = `OUTPUT SGST @ ${halfRate % 1 === 0 ? halfRate : halfRate.toFixed(2)} %`;
-    sheet.getCell("N67").value = taxAmt;
-    totalTax += taxAmt * 2;
-  } else {
-    sheet.getCell("C66").value = "";
-    sheet.getCell("N66").value = "";
-    sheet.getCell("C67").value = "";
-    sheet.getCell("N67").value = "";
+  let otherRate = store?.otherDiscount ?? (order as any).otherDiscountRate ?? 0;
+  if (!otherRate && otherSubtotal > 0 && order.otherDiscount && order.otherDiscount > 0) {
+    otherRate = Math.round((order.otherDiscount / otherSubtotal) * 100);
   }
 
-  // Row 68: Round Off & Grand Total
-  totalTax = Math.round(totalTax * 100) / 100;
-  const rawGrandTotal = calculatedSubtotal + totalTax;
-  const finalGrandTotal = Math.round(rawGrandTotal);
-  const roundOff = Math.round((finalGrandTotal - rawGrandTotal) * 100) / 100;
+  // Determine discount amounts
+  let camphorDiscountAmount = 0;
+  if (order.camphorDiscount != null && order.camphorDiscount > 0) {
+    camphorDiscountAmount = order.camphorDiscount;
+  } else if (camphorRate > 0 && camphorSubtotal > 0) {
+    camphorDiscountAmount = Math.round((camphorSubtotal * (camphorRate / 100)) * 100) / 100;
+  }
 
-  sheet.getCell("C68").value = "ROUND OFF.";
-  sheet.getCell("N68").value = roundOff !== 0 ? roundOff : 0;
-  sheet.getCell("B69").value = "Total";
-  sheet.getCell("N69").value = finalGrandTotal;
-  sheet.getCell("A71").value = numberToIndianWords(finalGrandTotal);
+  let otherDiscountAmount = 0;
+  if (order.otherDiscount != null && order.otherDiscount > 0) {
+    otherDiscountAmount = order.otherDiscount;
+  } else if (otherRate > 0 && otherSubtotal > 0) {
+    otherDiscountAmount = Math.round((otherSubtotal * (otherRate / 100)) * 100) / 100;
+  }
 
-  // 6. Tax Summary Table (Rows 72 to 78): Header in A72 is "Item Code"
-  sheet.getCell("A72").value = "Item Code";
+  let couponDiscountAmount = (order as any).couponDiscount ?? 0;
+  if (!couponDiscountAmount && order.couponCode && (order.discount || 0) > 0 && !order.camphorDiscount && !order.otherDiscount) {
+    couponDiscountAmount = order.discount || 0;
+  }
 
-  const codeList = Object.values(codeBuckets);
-  let totalTaxableVal = 0;
-  let totalCgst = 0;
-  let totalSgst = 0;
+  // Reusable helper to render each summary metric row
+  const renderSummaryMetric = (
+    label: string,
+    val: number,
+    isDiscount = false
+  ) => {
+    ws.mergeCells(`F${currRow}:G${currRow}`);
+    const row = ws.getRow(currRow);
+    row.height = 20;
 
-  for (let idx = 0; idx < 3; idx++) {
-    const rowNum = 74 + idx;
-    const itemData = codeList[idx];
-
-    if (itemData) {
-      const halfRate = itemData.gstRate / 2;
-      const cgstAmt = Math.round(itemData.taxable * (halfRate / 100) * 100) / 100;
-      const sgstAmt = Math.round(itemData.taxable * (halfRate / 100) * 100) / 100;
-      const lineTax = Math.round((cgstAmt + sgstAmt) * 100) / 100;
-
-      totalTaxableVal += itemData.taxable;
-      totalCgst += cgstAmt;
-      totalSgst += sgstAmt;
-
-      sheet.getCell(`A${rowNum}`).value = itemData.code;
-      sheet.getCell(`I${rowNum}`).value = itemData.taxable;
-      sheet.getCell(`J${rowNum}`).value = `${halfRate % 1 === 0 ? halfRate : halfRate.toFixed(2)}%`;
-      sheet.getCell(`K${rowNum}`).value = cgstAmt;
-      sheet.getCell(`L${rowNum}`).value = `${halfRate % 1 === 0 ? halfRate : halfRate.toFixed(2)}%`;
-      sheet.getCell(`M${rowNum}`).value = sgstAmt;
-      sheet.getCell(`N${rowNum}`).value = lineTax;
-    } else {
-      sheet.getCell(`A${rowNum}`).value = "";
-      sheet.getCell(`I${rowNum}`).value = "";
-      sheet.getCell(`J${rowNum}`).value = "";
-      sheet.getCell(`K${rowNum}`).value = "";
-      sheet.getCell(`L${rowNum}`).value = "";
-      sheet.getCell(`M${rowNum}`).value = "";
-      sheet.getCell(`N${rowNum}`).value = "";
+    for (let c = 6; c <= 7; c++) {
+      const cell = row.getCell(c);
+      cell.value = label;
+      cell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FF475569" } };
+      cell.alignment = { horizontal: "right", vertical: "middle" };
     }
+
+    const valueCell = row.getCell(8);
+    valueCell.value = isDiscount && val > 0 ? -Math.abs(val) : val;
+    valueCell.font = {
+      name: "Arial",
+      size: 9,
+      bold: true,
+      color: { argb: isDiscount && val > 0 ? "FF047857" : "FF0F172A" },
+    };
+    valueCell.alignment = { horizontal: "right", vertical: "middle" };
+    valueCell.numFmt = isDiscount ? "₹#,##0.00;−₹#,##0.00;₹0.00" : "₹#,##0.00";
+    currRow++;
+  };
+
+  // 1. Subtotal
+  const effectiveSubtotal = order.subtotal != null ? order.subtotal : calculatedSubtotal;
+  renderSummaryMetric("Subtotal:", effectiveSubtotal);
+
+  // 2. Camphor discount (X%)
+  const camphorLabel = camphorRate > 0 ? `Camphor discount (${camphorRate}%):` : "Camphor discount:";
+  renderSummaryMetric(camphorLabel, camphorDiscountAmount, true);
+
+  // 3. Other product discount (X%)
+  const otherLabel = otherRate > 0 ? `Other product discount (${otherRate}%):` : "Other product discount:";
+  renderSummaryMetric(otherLabel, otherDiscountAmount, true);
+
+  // 4. Coupon discount
+  const couponLabel = order.couponCode ? `Coupon discount (${order.couponCode}):` : "Coupon discount:";
+  renderSummaryMetric(couponLabel, couponDiscountAmount, true);
+
+  // 5. GST tax
+  renderSummaryMetric("GST tax:", order.gst != null ? order.gst : 0);
+
+  // 6. Order total
+  ws.mergeCells(`F${currRow}:G${currRow}`);
+  const grandRow = ws.getRow(currRow);
+  grandRow.height = 28;
+  const grandBorders = {
+    top: { style: "thin" as const, color: { argb: "FF93C5FD" } },
+    bottom: { style: "double" as const, color: { argb: "FF1E3A8A" } },
+  };
+
+  for (let c = 6; c <= 7; c++) {
+    const cell = grandRow.getCell(c);
+    cell.value = "Order total:";
+    cell.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF1E3A8A" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEFF6FF" } };
+    cell.alignment = { horizontal: "right", vertical: "middle" };
+    cell.border = grandBorders;
   }
 
-  // Row 77: Summary Total Row
-  const totalTaxAmount = Math.round((totalCgst + totalSgst) * 100) / 100;
-  sheet.getCell("A77").value = "Total";
-  sheet.getCell("I77").value = totalTaxableVal > 0 ? totalTaxableVal : "";
-  sheet.getCell("K77").value = totalCgst > 0 ? totalCgst : "";
-  sheet.getCell("M77").value = totalSgst > 0 ? totalSgst : "";
-  sheet.getCell("N77").value = totalTaxAmount > 0 ? totalTaxAmount : "";
+  const grandCell = grandRow.getCell(8);
+  grandCell.value =
+    order.total != null
+      ? order.total
+      : Math.max(0, Math.round((effectiveSubtotal - (camphorDiscountAmount + otherDiscountAmount + couponDiscountAmount) + (order.gst || 0)) * 100) / 100);
+  grandCell.font = { name: "Arial", size: 12, bold: true, color: { argb: "FF1E3A8A" } };
+  grandCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEFF6FF" } };
+  grandCell.alignment = { horizontal: "right", vertical: "middle" };
+  grandCell.border = {
+    ...grandBorders,
+    right: { style: "thin", color: { argb: "FF93C5FD" } },
+  };
+  grandCell.numFmt = "₹#,##0.00";
+  currRow++;
 
-  // Row 78: Tax Amount in Words
-  sheet.getCell("A78").value = "Tax Amount (in words)  :";
-  sheet.getCell("G78").value = numberToIndianWords(totalTaxAmount);
+  // Blank separator before Remark
+  currRow++;
 
-  // Row 79 & 80: Remarks and Staff Name (like "sangavi" in original template)
-  sheet.getCell("A79").value = "Remarks:";
-  sheet.getCell("A80").value = order.staffName
-    ? `${order.staffName}${order.remark ? ` - ${order.remark}` : ""}`
-    : (order.remark || "sangavi");
-  sheet.getCell("G79").value = `for ${compName}`;
-  sheet.getCell("A81").value = "Company's PAN:";
-  sheet.getCell("D81").value = compPan;
-  sheet.getCell("G81").value = "Authorised Signatory";
+  // 7. Remark Row
+  const remarkRow = ws.getRow(currRow);
+  remarkRow.height = 22;
+
+  const remLabelCell = remarkRow.getCell(1);
+  remLabelCell.value = "Remark:";
+  remLabelCell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FF64748B" } };
+  remLabelCell.alignment = { horizontal: "left", vertical: "top" };
+
+  ws.mergeCells(`C${currRow}:H${currRow}`);
+  for (let c = 3; c <= 8; c++) {
+    const cell = remarkRow.getCell(c);
+    cell.value = order.remark || "—";
+    cell.font = { name: "Arial", size: 9, italic: true, color: { argb: "FF334155" } };
+    cell.alignment = { horizontal: "left", vertical: "top" };
+  }
 
   const buffer = await workbook.xlsx.writeBuffer();
   return Buffer.from(buffer);

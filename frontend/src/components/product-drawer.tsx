@@ -22,6 +22,7 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { SafeImage } from "@/components/ui/safe-image";
 import { Input } from "@/components/ui/input";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { useUploadProductImagesMutation } from "@/hooks/useProducts";
@@ -280,7 +281,7 @@ export function ProductDrawer({
                   key={`${index}-${src}`}
                   className="group relative aspect-square overflow-hidden rounded-lg border-2 border-border bg-muted/30 shadow-sm transition-all hover:border-primary/50"
                 >
-                  <img src={src} alt={`Product ${index + 1}`} className="size-full object-cover" />
+                  <SafeImage src={src} alt={`Product ${index + 1}`} className="size-full object-cover" />
 
                   {/* Main / Cover Photo Badge */}
                   {index === 0 ? (

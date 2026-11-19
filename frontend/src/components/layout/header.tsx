@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { useCompanyInfo } from "@/hooks/useAuth";
+import { SafeImage } from "@/components/ui/safe-image";
 
 interface HeaderProps {
   section?: string;
@@ -99,17 +100,16 @@ export function Header({
             <Menu className="size-4" />
           </button>
         )}
-        {brandLogo ? (
-          <img
-            src={brandLogo}
-            alt={companyTitle}
-            className="size-7 shrink-0 rounded-md object-cover border border-border lg:hidden"
-          />
-        ) : (
-          <span className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-[10px] font-bold text-primary-foreground lg:hidden">
-            {companyTitle.slice(0, 2).toUpperCase()}
-          </span>
-        )}
+        <SafeImage
+          src={brandLogo}
+          alt={companyTitle}
+          className="size-7 shrink-0 rounded-md object-cover border border-border lg:hidden"
+          fallback={
+            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-[10px] font-bold text-primary-foreground lg:hidden">
+              {companyTitle.slice(0, 2).toUpperCase()}
+            </span>
+          }
+        />
         <span className="hidden text-muted-foreground sm:inline">Admin setup</span>
         <span className="hidden text-muted-foreground/50 sm:inline">/</span>
         <span className="truncate font-semibold text-foreground">{activeSection}</span>
@@ -130,17 +130,16 @@ export function Header({
               className="flex items-center gap-2 rounded-full py-1 px-1.5 md:px-2.5 outline-none transition-colors hover:bg-muted/80 focus-visible:ring-2 focus-visible:ring-primary cursor-pointer border border-transparent hover:border-border"
               title={`Logged in as ${displayName} (${userRole})`}
             >
-              {userPhoto ? (
-                <img
-                  src={userPhoto}
-                  alt={displayName}
-                  className="size-8 rounded-full object-cover border border-primary/20 shadow-2xs"
-                />
-              ) : (
-                <span className="grid size-8 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary shadow-2xs">
-                  {userInitials}
-                </span>
-              )}
+              <SafeImage
+                src={userPhoto}
+                alt={displayName}
+                className="size-8 rounded-full object-cover border border-primary/20 shadow-2xs"
+                fallback={
+                  <span className="grid size-8 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary shadow-2xs">
+                    {userInitials}
+                  </span>
+                }
+              />
               <div className="hidden flex-col items-start text-left md:flex min-w-0 max-w-[150px]">
                 <span className="text-xs font-semibold text-foreground truncate w-full leading-tight capitalize">
                   {displayName}

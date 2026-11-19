@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useCompanyInfo } from "@/hooks/useAuth";
+import { SafeImage } from "@/components/ui/safe-image";
 
 interface AuthLayoutProps {
   title?: string;
@@ -43,18 +44,16 @@ export function AuthLayout({
       <div className="w-full max-w-sm sm:max-w-md">
         {/* Brand Header with Live Business Logo & Name */}
         <div className="mb-5 sm:mb-6 flex flex-col items-center text-center">
-          {displayLogo && !imgError ? (
-            <img
-              src={displayLogo}
-              alt={displayTitle}
-              onError={() => setImgError(true)}
-              className="size-14 sm:size-16 rounded-2xl object-cover border border-border shadow-xs"
-            />
-          ) : (
-            <div className="grid size-14 sm:size-16 place-items-center rounded-2xl bg-primary text-lg sm:text-xl font-bold text-primary-foreground shadow-xs">
-              {initials}
-            </div>
-          )}
+          <SafeImage
+            src={displayLogo}
+            alt={displayTitle}
+            className="size-14 sm:size-16 rounded-2xl object-cover border border-border shadow-xs"
+            fallback={
+              <div className="grid size-14 sm:size-16 place-items-center rounded-2xl bg-primary text-lg sm:text-xl font-bold text-primary-foreground shadow-xs">
+                {initials}
+              </div>
+            }
+          />
           <h1 className="mt-3 font-display text-lg sm:text-xl md:text-2xl font-bold tracking-tight text-foreground">
             {displayTitle}
           </h1>

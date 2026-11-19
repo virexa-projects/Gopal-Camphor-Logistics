@@ -24,6 +24,7 @@ import {
   ROW_CLASS,
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
+import { SafeImage } from "@/components/ui/safe-image";
 import {
   useStaffListQuery,
   useCreateStaffMutation,
@@ -266,18 +267,17 @@ export function AdminStaff() {
                       className="group relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border transition-all hover:scale-105 hover:border-primary hover:shadow-md focus:outline-none focus:ring-2 focus:ring-primary"
                       title={`Click to view ${person.name || "staff"}'s photo`}
                     >
-                      {person.photo ? (
-                        <img
-                          src={person.photo}
-                          alt=""
-                          loading="lazy"
-                          className="size-full rounded-full object-cover"
-                        />
-                      ) : (
-                        <span className="grid size-full place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary group-hover:bg-primary/20">
-                          {(person.name || person.phone).slice(0, 2).toUpperCase()}
-                        </span>
-                      )}
+                      <SafeImage
+                        src={person.photo}
+                        alt=""
+                        loading="lazy"
+                        className="size-full rounded-full object-cover"
+                        fallback={
+                          <span className="grid size-full place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary group-hover:bg-primary/20">
+                            {(person.name || person.phone).slice(0, 2).toUpperCase()}
+                          </span>
+                        }
+                      />
                       <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
                         <Eye className="size-4 text-white" />
                       </span>

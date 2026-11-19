@@ -8,6 +8,7 @@
     "dev": "nodemon",
     "build": "tsc",
     "start": "node dist/server.js",
+    "seed:products": "tsx src/seed/seed-products.ts",
     "seed:locations": "tsx src/seed/seed-locations.ts"
   },
   "dependencies": {

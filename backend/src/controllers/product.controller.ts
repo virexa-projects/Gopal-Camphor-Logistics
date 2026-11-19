@@ -75,7 +75,7 @@ export async function getProducts(req: Request, res: Response) {
     // Execute query with projection and limit (Rule 10)
     let [products, total] = await Promise.all([
       Product.find(query)
-        .select("name code description category unit image images active createdAt updatedAt")
+        .select("name code description category unit pack image images active createdAt updatedAt")
         .sort({ createdAt: 1 })
         .skip(skip)
         .limit(limit)
@@ -91,6 +91,7 @@ export async function getProducts(req: Request, res: Response) {
       description: p.description || "",
       category: p.category,
       unit: p.unit,
+      pack: p.pack || p.unit || "",
       image: p.image,
       images: p.images || [],
       active: p.active,

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 
 import { useCompanyInfo } from "@/hooks/useAuth";
+import { SafeImage } from "@/components/ui/safe-image";
 
 export type AdminSection =
   | "Products"
@@ -142,17 +143,16 @@ export function Sidebar({
             onClick={onCloseMobile}
             className="flex items-center gap-2.5 rounded-lg transition-colors hover:bg-muted/60"
           >
-            {companyLogo ? (
-              <img
-                src={companyLogo}
-                alt={companyTitle}
-                className="size-9 shrink-0 rounded-md object-cover border border-border shadow-xs"
-              />
-            ) : (
-              <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
-                <span className="font-display text-xs font-bold">{companyTitle.slice(0, 2).toUpperCase()}</span>
-              </span>
-            )}
+            <SafeImage
+              src={companyLogo}
+              alt={companyTitle}
+              className="size-9 shrink-0 rounded-md object-cover border border-border shadow-xs"
+              fallback={
+                <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
+                  <span className="font-display text-xs font-bold">{companyTitle.slice(0, 2).toUpperCase()}</span>
+                </span>
+              }
+            />
             <span className="min-w-0">
               <span className="block truncate font-display text-[13px] font-bold">{companyTitle}</span>
               <span className="block text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -172,17 +172,16 @@ export function Sidebar({
         </div>
       ) : (
         <Link to="/" className="flex items-center gap-3 rounded-lg px-2 py-1 transition-colors hover:bg-muted/60">
-          {companyLogo ? (
-            <img
-              src={companyLogo}
-              alt={companyTitle}
-              className="size-10 shrink-0 rounded-md object-cover border border-border shadow-xs"
-            />
-          ) : (
-            <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
-              <span className="font-display text-sm font-bold">{companyTitle.slice(0, 2).toUpperCase()}</span>
-            </span>
-          )}
+          <SafeImage
+            src={companyLogo}
+            alt={companyTitle}
+            className="size-10 shrink-0 rounded-md object-cover border border-border shadow-xs"
+            fallback={
+              <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
+                <span className="font-display text-sm font-bold">{companyTitle.slice(0, 2).toUpperCase()}</span>
+              </span>
+            }
+          />
           <span className="min-w-0">
             <span className="block truncate font-display text-[14px] font-bold">{companyTitle}</span>
             <span className="mt-0.5 block text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -261,17 +260,16 @@ export function Sidebar({
             className="flex items-center gap-2.5 min-w-0 flex-1 hover:opacity-80 transition-opacity"
             title={`View Company Profile (${displayName})`}
           >
-            {userPhoto ? (
-              <img
-                src={userPhoto}
-                alt={displayName}
-                className="size-7 shrink-0 rounded-full object-cover border border-primary/20"
-              />
-            ) : (
-              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
-                {userInitials}
-              </span>
-            )}
+            <SafeImage
+              src={userPhoto}
+              alt={displayName}
+              className="size-7 shrink-0 rounded-full object-cover border border-primary/20"
+              fallback={
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
+                  {userInitials}
+                </span>
+              }
+            />
             <span className="min-w-0">
               <span className="block truncate text-[11px] font-semibold capitalize">{displayName}</span>
               <span className="block truncate text-[10px] text-muted-foreground">

@@ -5,7 +5,6 @@ import {
   Download,
   X,
   FileCheck,
-  AlertCircle,
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,6 +27,7 @@ interface ProductImportDialogProps {
 
 /**
  * Generates and downloads a pre-formatted sample CSV template (Rule 1 & Rule 9).
+ * Strictly allows and outputs the 5 standard headers: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE.
  */
 function downloadSampleTemplate() {
   const headers = [
@@ -36,56 +36,14 @@ function downloadSampleTemplate() {
     "PRODUCT",
     "PACK",
     "BASIC RATE",
-    "SALES RATE",
-    "M.R.P",
   ];
 
   const sampleRows = [
-    [
-      "G0",
-      "Camphor",
-      "NO.0. GOPAL CAMPHOR",
-      "Box",
-      "35.00",
-      "41.30",
-      "5.00",
-    ],
-    [
-      "G39/100",
-      "Camphor",
-      "No.39/100 GOPAL CAMPHOR",
-      "100 Pcs Slab",
-      "66.10",
-      "78.00",
-      "100.00",
-    ],
-    [
-      "NO.25 PL",
-      "Camphor",
-      "NO. 25 GOPAL CAMPHOR PL",
-      "25g Jar (PL)",
-      "240.00",
-      "283.20",
-      "55.00",
-    ],
-    [
-      "KBSM",
-      "Borneal",
-      "GOPAL BORNEAL SAMPLE PACK",
-      "Sample Pack",
-      "570.00",
-      "672.60",
-      "1000.00",
-    ],
-    [
-      "KS 5 Gr POU",
-      "Kumkum",
-      "GOPAL POOJA KUMKUM 5 Gr POUCH",
-      "5g Pouch",
-      "39.00",
-      "39.00",
-      "8.00",
-    ],
+    ["G0", "Camphor", "NO.0. GOPAL CAMPHOR", "Box", "35.00"],
+    ["G39/100", "Camphor", "No.39/100 GOPAL CAMPHOR", "100 Pcs Slab", "66.10"],
+    ["NO.25 PL", "Camphor", "NO. 25 GOPAL CAMPHOR PL", "25g Jar (PL)", "240.00"],
+    ["KBSM", "Borneal", "GOPAL BORNEAL SAMPLE PACK", "Sample Pack", "570.00"],
+    ["KS 5 Gr POU", "Kumkum", "GOPAL POOJA KUMKUM 5 Gr POUCH", "5g Pouch", "39.00"],
   ];
 
   const csvContent = [
@@ -97,7 +55,7 @@ function downloadSampleTemplate() {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = "products-import-template.csv";
+  anchor.download = "Gopal_Camphor_Pricing_Template.csv";
   anchor.click();
   URL.revokeObjectURL(url);
 }
@@ -222,7 +180,7 @@ export function ProductImportDialog({
               <Download className="size-4 text-primary shrink-0" />
               <div>
                 <p className="font-semibold text-foreground">Need standard column headers?</p>
-                <p className="text-muted-foreground text-[11px]">Download our sample format with columns for name, category, price & GST.</p>
+                <p className="text-muted-foreground text-[11px]">Download template formatted with CODE, CATEGORY, PRODUCT, PACK &amp; BASIC RATE.</p>
               </div>
             </div>
             <Button
@@ -339,17 +297,6 @@ export function ProductImportDialog({
               </div>
             </div>
           )}
-
-          {/* Quick instructions */}
-          <div className="flex items-start gap-2 rounded-lg bg-amber-500/10 p-2.5 text-[11px] text-amber-700 dark:text-amber-300">
-            <AlertCircle className="size-4 shrink-0 mt-0.5" />
-            <div>
-              <p className="font-semibold">Automatic Matching & Pricing:</p>
-              <p className="text-amber-700/80 dark:text-amber-300/80 mt-0.5">
-                If a product name already exists, its category, unit, and prices will be safely updated. If product codes are left blank, unique codes (e.g. PRD-1011) will be auto-generated.
-              </p>
-            </div>
-          </div>
         </div>
 
         <DialogFooter className="mt-2 gap-2">

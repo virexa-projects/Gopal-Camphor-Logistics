@@ -5,6 +5,7 @@ export interface ProductItem {
   description: string;
   category: string;
   unit: string;
+  pack?: string | undefined;
   image: string;
   images?: string[] | undefined;
   active: boolean;
