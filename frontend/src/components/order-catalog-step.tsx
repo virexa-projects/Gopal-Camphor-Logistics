@@ -95,23 +95,31 @@ export function OrderCatalogStep({
           className="mt-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           aria-label="Filter by category"
         >
-          {["All items", ...categories].map((item) => (
-            <Button
-              key={item}
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-pressed={category === item}
-              className={`h-9 shrink-0 rounded-full border-0 px-3.5 text-xs shadow-none cursor-pointer ${
-                category === item
-                  ? "bg-accent font-semibold text-primary hover:bg-accent hover:text-primary"
-                  : "bg-muted text-muted-foreground hover:bg-secondary hover:text-foreground"
-              }`}
-              onClick={() => onSetCategory(item)}
-            >
-              {item}
-            </Button>
-          ))}
+          {["All items", ...categories.filter((c) => c && !["all", "all items", "all categories"].includes(c.trim().toLowerCase()))].map((item) => {
+            const selectedCat = (category || "").trim().toLowerCase();
+            const isAll = item === "All items";
+            const isActive = isAll
+              ? !selectedCat || ["all", "all items", "all categories"].includes(selectedCat)
+              : selectedCat === item.trim().toLowerCase();
+
+            return (
+              <Button
+                key={item}
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-pressed={isActive}
+                className={`h-9 shrink-0 rounded-full border-0 px-3.5 text-xs shadow-none cursor-pointer ${
+                  isActive
+                    ? "bg-accent font-semibold text-primary hover:bg-accent hover:text-primary"
+                    : "bg-muted text-muted-foreground hover:bg-secondary hover:text-foreground"
+                }`}
+                onClick={() => onSetCategory(item)}
+              >
+                {item}
+              </Button>
+            );
+          })}
         </div>
       </div>
 

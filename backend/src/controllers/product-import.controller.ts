@@ -3,12 +3,11 @@ import ExcelJS from "exceljs";
 import { Readable } from "stream";
 import path from "path";
 import { Product } from "../models/product.model.js";
-import { Price } from "../models/price.model.js";
 import { broadcastCatalogUpdate } from "../websocket.js";
 
 /**
- * Standardize column names to the 5 allowed product properties:
- * CODE, CATEGORY, PRODUCT, PACK, BASIC RATE (Rule 1 & Rule 9).
+ * Standardize column names to standard product properties:
+ * CODE, CATEGORY, PRODUCT, PACK, BASIC RATE, GST (Rule 1 & Rule 9).
  */
 function normalizeHeaderKey(header: string): string {
   const clean = header.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -16,7 +15,13 @@ function normalizeHeaderKey(header: string): string {
   if (clean.includes("cat")) return "category";
   if (clean === "product" || clean.includes("product") || clean.includes("name") || clean === "item") return "name";
   if (clean === "pack" || clean.includes("pack") || clean.includes("unit") || clean.includes("uom")) return "pack";
-  if (clean.includes("basic") || clean.includes("rate") || clean.includes("price") || clean.includes("amount")) return "basicRate";
+  if (clean.includes("gst") || clean.includes("tax")) return "gstRate";
+  if (clean.includes("basic")) return "basicRate";
+  if (clean.includes("rate") || clean.includes("price") || clean.includes("amount")) {
+    if (clean.includes("sale") || clean.includes("selling")) return "salesRate";
+    if (clean.includes("mrp")) return "mrp";
+    return "basicRate";
+  }
   return clean;
 }
 
@@ -26,6 +31,7 @@ interface ParsedProductRow {
   name: string;
   pack: string;
   basicRate: number;
+  gstRate: number;
 }
 
 /**
@@ -103,6 +109,9 @@ export async function importProducts(req: Request, res: Response) {
       const pack = (rowData["pack"] || "Box").trim();
       const rawBasic = parseFloat(rowData["basicRate"] || "0");
       const basicRate = !isNaN(rawBasic) && rawBasic >= 0 ? rawBasic : 0;
+      const rawGstStr = rowData["gstRate"] !== undefined && rowData["gstRate"] !== "" ? String(rowData["gstRate"]).replace("%", "").trim() : "0";
+      const rawGst = parseFloat(rawGstStr);
+      const gstRate = !isNaN(rawGst) && rawGst >= 0 && rawGst <= 100 ? rawGst : 0;
 
       parsedRows.push({
         code,
@@ -110,6 +119,7 @@ export async function importProducts(req: Request, res: Response) {
         name,
         pack,
         basicRate,
+        gstRate,
       });
     });
 
@@ -136,6 +146,8 @@ export async function importProducts(req: Request, res: Response) {
         existing.category = item.category || existing.category;
         existing.unit = item.pack || existing.unit;
         existing.pack = item.pack || existing.pack || item.pack;
+        existing.basicRate = item.basicRate;
+        existing.gstRate = item.gstRate;
         existing.active = true;
         await existing.save();
         productDoc = existing;
@@ -153,6 +165,8 @@ export async function importProducts(req: Request, res: Response) {
           category: item.category,
           unit: item.pack,
           pack: item.pack,
+          basicRate: item.basicRate,
+          gstRate: item.gstRate,
           description: `${item.category} - ${item.pack}`,
           image: DEFAULT_IMAGE,
           images: [DEFAULT_IMAGE],
@@ -165,29 +179,6 @@ export async function importProducts(req: Request, res: Response) {
           code: productDoc.code,
           isNew: true,
         });
-      }
-
-      // Configure baseline regional price if basic rate > 0
-      if (item.basicRate > 0) {
-        await Price.findOneAndUpdate(
-          {
-            productId: productDoc._id.toString(),
-            state: "All states",
-            district: "All districts",
-            agency: "All agencies",
-          },
-          {
-            $set: {
-              productId: productDoc._id.toString(),
-              state: "All states",
-              district: "All districts",
-              agency: "All agencies",
-              amount: item.basicRate,
-              gstRate: 12,
-            },
-          },
-          { upsert: true, new: true, setDefaultsOnInsert: true }
-        );
       }
     }
 
@@ -218,26 +209,22 @@ export async function importProducts(req: Request, res: Response) {
 
 /**
  * GET /api/products/export
- * Exports all products with strictly 5 columns: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE.
+ * Exports all products with standard catalog columns: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE, GST.
  */
 export async function exportProductsCsv(_req: Request, res: Response) {
   try {
     const products = await Product.find({}).sort({ code: 1, name: 1 }).lean();
-    const prices = await Price.find({ state: "All states" }).lean();
-    const priceMap = new Map<string, number>();
-    for (const p of prices) {
-      priceMap.set(p.productId, p.amount);
-    }
 
-    const lines: string[] = ["CODE,CATEGORY,PRODUCT,PACK,BASIC RATE"];
+    const lines: string[] = ["CODE,CATEGORY,PRODUCT,PACK,BASIC RATE,GST"];
     for (const prod of products) {
       const code = prod.code || "";
       const cat = prod.category || "Camphor";
       const name = prod.name || "";
       const pack = prod.pack || prod.unit || "Box";
-      const rate = priceMap.get(prod._id.toString()) ?? 0;
+      const rate = typeof prod.basicRate === "number" ? prod.basicRate : 0;
+      const gst = typeof prod.gstRate === "number" ? prod.gstRate : 0;
       const escape = (s: string) => `"${s.replace(/"/g, '""')}"`;
-      lines.push(`${escape(code)},${escape(cat)},${escape(name)},${escape(pack)},${rate.toFixed(2)}`);
+      lines.push(`${escape(code)},${escape(cat)},${escape(name)},${escape(pack)},${rate.toFixed(2)},${gst}`);
     }
 
     res.setHeader("Content-Type", "text/csv; charset=utf-8");

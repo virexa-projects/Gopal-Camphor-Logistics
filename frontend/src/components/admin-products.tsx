@@ -26,9 +26,8 @@ import {
   CELL,
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
-import { ProductDrawer } from "@/components/product-drawer";
+import { ProductDrawer, getDefaultGstRateForCategory } from "@/components/product-drawer";
 import { ProductDetailsDrawer } from "@/components/product-details-drawer";
-import { ProductPricesPanel } from "@/components/product-prices-panel";
 import { ProductDeleteDialog } from "@/components/product-delete-dialog";
 import { ProductImportDialog } from "@/components/product-import-dialog";
 import {
@@ -42,27 +41,19 @@ import {
 import {
   useWorkspaceData,
   type Product as WorkspaceProduct,
-  type RegionalPrice,
 } from "@/lib/workspace-data";
-import { useProductPricingTerritories } from "@/hooks/useProductPricingTerritories";
-import type { diffPriceRows } from "@/lib/price-rows";
 import type { ProductItem, CreateProductPayload, UpdateProductPayload } from "@/lib/product-api";
 import { exportCatalogCsv } from "@/lib/catalog-export";
 import { toast } from "sonner";
 
-const PRODUCT_COLS = "100px minmax(0,1.8fr) 1fr 0.9fr 0.8fr 140px";
+const PRODUCT_COLS = "90px minmax(0,1.8fr) 1fr 0.8fr 110px 85px 85px 110px";
 const PAGE_SIZE = 12;
 
 interface AdminProductsProps {
   products?: WorkspaceProduct[] | undefined;
-  prices?: RegionalPrice[] | undefined;
-  priceStates?: string[] | undefined;
-  priceDistricts?: string[] | undefined;
-  priceAgencies?: string[] | undefined;
   addProduct?: ((product: Omit<WorkspaceProduct, "id">) => void) | undefined;
   updateProduct?: ((product: WorkspaceProduct) => void) | undefined;
   deleteProduct?: ((id: string) => void) | undefined;
-  applyPriceChanges?: ((changes: ReturnType<typeof diffPriceRows>, productName: string) => void) | undefined;
   downloadCatalog?: (() => void) | undefined;
   setNotice?: ((msg: string) => void) | undefined;
   sampleProductImages?: readonly { label?: string; src: string; alt?: string }[] | undefined;
@@ -86,9 +77,6 @@ export function AdminProducts(props: AdminProductsProps = {}) {
   const [editingProduct, setEditingProduct] = React.useState<ProductItem | null>(null);
   const [viewingProduct, setViewingProduct] = React.useState<ProductItem | null>(null);
 
-  // Pricing panel state
-  const [pricingProductId, setPricingProductId] = React.useState<string | null>(null);
-
   // Delete confirmation dialog
   const [deleteTarget, setDeleteTarget] = React.useState<ProductItem | null>(null);
 
@@ -110,7 +98,6 @@ export function AdminProducts(props: AdminProductsProps = {}) {
   const toggleMutation = useToggleProductActiveMutation();
   const deleteMutation = useDeleteProductMutation();
 
-
   // Resolved products list with server-first data and fallback
   const products: ProductItem[] = React.useMemo(() => {
     if (productsQuery.data?.data) {
@@ -121,10 +108,13 @@ export function AdminProducts(props: AdminProductsProps = {}) {
     return source.map((p) => ({
       id: p.id,
       name: p.name,
-      code: "PRD-MOCK",
+      code: p.code || "PRD-MOCK",
       description: p.description,
       category: p.category,
       unit: p.unit,
+      pack: p.pack || p.unit,
+      basicRate: typeof p.basicRate === "number" ? p.basicRate : 0,
+      gstRate: typeof p.gstRate === "number" ? p.gstRate : getDefaultGstRateForCategory(p.category),
       image: p.image,
       images: p.images || [],
       active: p.active,
@@ -143,26 +133,6 @@ export function AdminProducts(props: AdminProductsProps = {}) {
     const source = props.products ?? ws.products;
     return Array.from(new Set(source.map((p) => p.category))).sort();
   }, [categoriesQuery.data, props.products, ws.products]);
-
-  // Live Pricing API, Store DB locations & Batch saving (Rule 7 & Rule 10)
-  const {
-    prices,
-    priceStates,
-    priceDistricts,
-    priceAgencies,
-    handleApplyPriceChanges,
-  } = useProductPricingTerritories({
-    overridePrices: props.prices,
-    overrideStates: props.priceStates,
-    overrideDistricts: props.priceDistricts,
-    overrideAgencies: props.priceAgencies,
-    onApplyOverride: props.applyPriceChanges,
-    onSyncLocal: {
-      addPrice: ws.addPrice,
-      updatePrice: ws.updatePrice,
-      deletePrice: ws.deletePrice,
-    },
-  });
 
   // Catalog CSV Export (Rule 1 & Rule 9)
   const downloadCatalog = React.useCallback(async () => {
@@ -184,9 +154,9 @@ export function AdminProducts(props: AdminProductsProps = {}) {
         return;
       }
     } catch {}
-    exportCatalogCsv(products, prices);
+    exportCatalogCsv(products);
     toast.success("Product catalog exported to CSV");
-  }, [props.downloadCatalog, products, prices]);
+  }, [props.downloadCatalog, products]);
 
   // Drawer Save Handlers
   const handleSaveCreate = async (payload: CreateProductPayload) => {
@@ -196,6 +166,9 @@ export function AdminProducts(props: AdminProductsProps = {}) {
       name: payload.name,
       category: payload.category,
       unit: payload.unit,
+      pack: payload.unit,
+      basicRate: payload.basicRate || 0,
+      gstRate: payload.gstRate || 0,
       description: payload.description || "Catalog item",
       image: payload.image,
       images: payload.images || [],
@@ -213,6 +186,9 @@ export function AdminProducts(props: AdminProductsProps = {}) {
       name: payload.name || editingProduct?.name || "",
       category: payload.category || editingProduct?.category || "",
       unit: payload.unit || editingProduct?.unit || "",
+      pack: payload.unit || editingProduct?.pack || editingProduct?.unit || "",
+      basicRate: payload.basicRate !== undefined ? payload.basicRate : editingProduct?.basicRate,
+      gstRate: payload.gstRate !== undefined ? payload.gstRate : editingProduct?.gstRate,
       description: payload.description ?? editingProduct?.description ?? "",
       image: payload.image || editingProduct?.image || "",
       images: payload.images || editingProduct?.images || [],
@@ -276,23 +252,6 @@ export function AdminProducts(props: AdminProductsProps = {}) {
       toast.error(err.message || "Failed to delete product");
     }
   };
-
-  // Selected product for prices panel
-  const pricingProduct = React.useMemo(() => {
-    if (!pricingProductId) return null;
-    const found = products.find((p) => p.id === pricingProductId);
-    if (!found) return null;
-    return {
-      id: found.id,
-      name: found.name,
-      category: found.category,
-      unit: found.unit,
-      description: found.description,
-      image: found.image,
-      images: found.images || [],
-      active: found.active,
-    };
-  }, [pricingProductId, products]);
 
   return (
     <section aria-label="Product catalog">
@@ -388,11 +347,13 @@ export function AdminProducts(props: AdminProductsProps = {}) {
         <TableSummary shown={products.length} total={totalCount} noun="products" />
 
         <TableScroll>
-          <TableHead cols={PRODUCT_COLS} minWidth="800px">
+          <TableHead cols={PRODUCT_COLS} minWidth="920px">
             <span>Item Code</span>
             <span>Product</span>
             <span>Category</span>
             <span>Pack</span>
+            <span>Basic Rate</span>
+            <span>GST %</span>
             <span>Status</span>
             <span className="text-right">Actions</span>
           </TableHead>
@@ -402,7 +363,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
               <div
                 key={product.id}
                 className={ROW_CLASS}
-                style={{ gridTemplateColumns: PRODUCT_COLS, minWidth: "800px" }}
+                style={{ gridTemplateColumns: PRODUCT_COLS, minWidth: "920px" }}
               >
                 {/* Item Code */}
                 <div className="flex items-center">
@@ -430,6 +391,16 @@ export function AdminProducts(props: AdminProductsProps = {}) {
                 {/* Pack / Unit */}
                 <span className={CELL}>{product.unit}</span>
 
+                {/* Basic Rate (₹) */}
+                <span className={`${CELL} font-semibold font-mono text-foreground`}>
+                  ₹{typeof product.basicRate === "number" ? product.basicRate.toFixed(2) : "0.00"}
+                </span>
+
+                {/* GST Rate (%) */}
+                <span className={`${CELL} text-xs font-mono text-muted-foreground`}>
+                  {typeof product.gstRate === "number" ? product.gstRate : 0}%
+                </span>
+
                 {/* Visibility Badge (click to toggle) */}
                 <button
                   type="button"
@@ -442,18 +413,6 @@ export function AdminProducts(props: AdminProductsProps = {}) {
 
                 {/* Actions */}
                 <span className="flex items-center justify-end gap-1">
-                  {/* Pricing Rules Panel */}
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-8 text-primary"
-                    title={`Manage price rules for ${product.name}`}
-                    aria-label={`Manage prices for ${product.name}`}
-                    onClick={() => setPricingProductId(product.id)}
-                  >
-                    <IndianRupee className="size-4" />
-                  </Button>
-
                   {/* View Details via Slide-over Drawer */}
                   <Button
                     variant="ghost"
@@ -540,36 +499,9 @@ export function AdminProducts(props: AdminProductsProps = {}) {
           setEditingProduct(prod);
           setDrawerOpen(true);
         }}
-        onManagePricing={(prod) => {
-          setViewingProduct(null);
-          setPricingProductId(prod.id);
-        }}
         onToggleActive={(prod) => handleToggleActive(prod)}
         isToggling={toggleMutation.isPending}
       />
-
-      {/* Regional Pricing Rules Dialog */}
-      {pricingProduct && (
-        <ProductPricesPanel
-          open={Boolean(pricingProductId)}
-          productId={pricingProduct.id}
-          products={products.map((p) => ({
-            id: p.id,
-            name: p.name,
-            category: p.category,
-            unit: p.unit,
-            description: p.description,
-            image: p.image,
-            active: p.active,
-          }))}
-          prices={prices}
-          states={priceStates}
-          districts={priceDistricts}
-          agencies={priceAgencies}
-          onClose={() => setPricingProductId(null)}
-          onSave={handleApplyPriceChanges}
-        />
-      )}
 
       {/* Delete Confirmation Dialog */}
       <ProductDeleteDialog

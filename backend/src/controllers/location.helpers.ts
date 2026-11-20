@@ -1,6 +1,5 @@
 import { Location } from "../models/location.model.js";
 import { Store } from "../models/store.model.js";
-import { Price } from "../models/price.model.js";
 
 /**
  * Escapes regex special characters for safe case-insensitive lookup (Rule 1, Rule 9).
@@ -59,10 +58,7 @@ export async function autoSeedLocationsIfEmpty(): Promise<void> {
   if (count > 0) return;
 
   try {
-    const [stores, prices] = await Promise.all([
-      Store.find().select("state district city").lean(),
-      Price.find().select("state district").lean(),
-    ]);
+    const stores = await Store.find().select("state district city").lean();
 
     const locationSet = new Map<string, { state: string; district: string | null; city: string | null }>();
 
@@ -74,17 +70,6 @@ export async function autoSeedLocationsIfEmpty(): Promise<void> {
         const key = `${state.toLowerCase()}|${(district || "").toLowerCase()}|${(city || "").toLowerCase()}`;
         if (!locationSet.has(key)) {
           locationSet.set(key, { state, district, city });
-        }
-      }
-    }
-
-    for (const p of prices) {
-      if (p.state && p.state.trim() && p.state !== "All states") {
-        const state = p.state.trim();
-        const district = p.district && p.district.trim() && p.district !== "All districts" ? p.district.trim() : null;
-        const key = `${state.toLowerCase()}|${(district || "").toLowerCase()}|`;
-        if (!locationSet.has(key)) {
-          locationSet.set(key, { state, district, city: null });
         }
       }
     }

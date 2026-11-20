@@ -109,20 +109,7 @@ export function OrderDesktopCartSidebar({
                     .join(" · ")
                 : "Choose state, district, city & store"}
             </p>
-            {selectedStore && (selectedStore.camphorDiscount || selectedStore.otherDiscount) ? (
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                {selectedStore.camphorDiscount ? (
-                  <span className="inline-flex items-center rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                    Camphor: {selectedStore.camphorDiscount}%
-                  </span>
-                ) : null}
-                {selectedStore.otherDiscount ? (
-                  <span className="inline-flex items-center rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
-                    Other: {selectedStore.otherDiscount}%
-                  </span>
-                ) : null}
-              </div>
-            ) : null}
+           
           </div>
         </div>
 
@@ -158,7 +145,7 @@ export function OrderDesktopCartSidebar({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         {line.product.code && (
-                          <span className="rounded bg-secondary px-1 py-0.5 font-mono text-[9px] font-bold text-foreground shrink-0">
+                          <span className="rounded bg-secondary px-1 py-0.5 text-[9px] font-bold text-foreground shrink-0">
                             {line.product.code}
                           </span>
                         )}

@@ -1,22 +1,18 @@
 import { useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { ChevronLeft, ClipboardList, LogOut, PanelLeftClose, PanelLeftOpen, Settings2 } from "lucide-react";
+import { ChevronLeft, ClipboardList, LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceData } from "@/lib/workspace-data";
 import { useSignOut } from "@/components/field-session";
 import { useCompanyInfo } from "@/hooks/useAuth";
-import { useAuthStore } from "@/store/useAuthStore";
 import { SafeImage } from "@/components/ui/safe-image";
 
 export function OrderDesktopSidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = useLocation({ select: (l) => l.pathname });
   const { currentStaff } = useWorkspaceData();
-  const { user } = useAuthStore();
   const handleSignOut = useSignOut();
   const { companyName, companyLogo, companyTagline } = useCompanyInfo();
-
-  const isAdmin = user?.role === "admin" || currentStaff?.role === "Admin";
 
   const items = [
     { to: "/" as const, label: "New order", icon: ClipboardList },
@@ -66,11 +62,6 @@ export function OrderDesktopSidebar() {
       </nav>
 
       <div className="mt-auto border-t border-sidebar-border pt-4">
-        {isAdmin && (
-          <Button asChild variant="ghost" className={`h-11 w-full gap-3 text-muted-foreground hover:bg-secondary/70 hover:text-foreground ${collapsed ? "px-0" : "justify-start px-3"}`}>
-            <Link to="/admin" title="Admin setup"><Settings2 className="size-4 shrink-0" />{!collapsed && <span className="text-xs">Admin setup</span>}</Link>
-          </Button>
-        )}
         {currentStaff && (
           <div className={`mt-3 flex items-center gap-2.5 rounded-md border border-sidebar-border bg-card p-2 shadow-xs ${collapsed ? "flex-col" : ""}`}>
             <Link to="/account" title="Account details" className={`flex min-w-0 items-center gap-2.5 ${collapsed ? "" : "flex-1"}`}>

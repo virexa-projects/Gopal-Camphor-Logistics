@@ -30,7 +30,6 @@ interface ProductDetailsDrawerProps {
   open: boolean;
   onClose: () => void;
   onEdit?: (product: ProductItem) => void;
-  onManagePricing?: (product: ProductItem) => void;
   onToggleActive?: (product: ProductItem) => void;
   isToggling?: boolean;
 }
@@ -43,7 +42,6 @@ export function ProductDetailsDrawer({
   open,
   onClose,
   onEdit,
-  onManagePricing,
   onToggleActive,
   isToggling = false,
 }: ProductDetailsDrawerProps) {
@@ -235,6 +233,29 @@ export function ProductDetailsDrawer({
                 </span>
               </div>
 
+              {/* Basic Rate (₹) */}
+              <div className="space-y-1">
+                <span className="text-muted-foreground flex items-center gap-1 font-medium">
+                  <IndianRupee className="size-3.5 text-primary" /> Basic Rate
+                </span>
+                <span className="font-bold text-foreground block font-mono">
+                  ₹{typeof product.basicRate === "number" ? product.basicRate.toFixed(2) : "0.00"}
+                </span>
+              </div>
+
+              {/* GST Rate (%) */}
+              <div className="space-y-1">
+                <span className="text-muted-foreground flex items-center gap-1 font-medium">
+                  Tax / GST
+                </span>
+                <span className="font-semibold text-foreground block font-mono">
+                  {typeof product.gstRate === "number" ? product.gstRate : 0}% GST
+                  <span className="text-[10px] text-muted-foreground ml-1">
+                    (₹{((product.basicRate || 0) * (1 + (product.gstRate || 0) / 100)).toFixed(2)} incl.)
+                  </span>
+                </span>
+              </div>
+
               <div className="space-y-1">
                 <span className="text-muted-foreground flex items-center gap-1 font-medium">
                   {product.active ? <Eye className="size-3.5 text-success" /> : <EyeOff className="size-3.5" />}
@@ -295,22 +316,6 @@ export function ProductDetailsDrawer({
           )}
 
           <div className="flex items-center gap-2 ml-auto">
-            {onManagePricing && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  onClose();
-                  onManagePricing(product);
-                }}
-                className="text-xs text-primary hover:text-primary"
-              >
-                <IndianRupee className="size-3.5 mr-1" />
-                Price Rules
-              </Button>
-            )}
-
             {onEdit && (
               <Button
                 type="button"

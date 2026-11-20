@@ -19,6 +19,7 @@ export interface CsvProductRow {
   product: string;
   pack: string;
   basicRate: number;
+  gstRate: number;
 }
 
 /**
@@ -72,12 +73,13 @@ export function readPricingCsv(filePath: string): CsvProductRow[] {
   const headerLine = lines[0];
   const headers = parseCsvLine(headerLine).map((h) => h.toUpperCase().replace(/[^A-Z0-9 ]/g, "").trim());
 
-  // Map expected header positions: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE
+  // Map expected header positions: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE, GST
   const codeIdx = headers.findIndex((h) => h === "CODE" || h.includes("CODE"));
   const catIdx = headers.findIndex((h) => h.includes("CAT"));
   const prodIdx = headers.findIndex((h) => h === "PRODUCT" || h.includes("PRODUCT") || h.includes("NAME"));
   const packIdx = headers.findIndex((h) => h === "PACK" || h.includes("PACK") || h.includes("UNIT"));
-  const rateIdx = headers.findIndex((h) => h.includes("BASIC") || h.includes("RATE") || h.includes("PRICE"));
+  const rateIdx = headers.findIndex((h) => h.includes("BASIC") || h === "RATE" || h === "PRICE");
+  const gstIdx = headers.findIndex((h) => h === "GST" || h.includes("GST") || h.includes("TAX"));
 
   if (codeIdx === -1 || prodIdx === -1) {
     throw new Error(`CSV is missing required headers: CODE, PRODUCT. Found: ${headers.join(", ")}`);
@@ -97,6 +99,8 @@ export function readPricingCsv(filePath: string): CsvProductRow[] {
     const pack = (packIdx !== -1 && cols[packIdx] ? cols[packIdx].replace(/^"|"$/g, "").trim() : "") || "Box";
     const rawRate = rateIdx !== -1 && cols[rateIdx] ? parseFloat(cols[rateIdx].replace(/[^0-9.]/g, "")) : 0;
     const basicRate = !isNaN(rawRate) ? rawRate : 0;
+    const rawGst = gstIdx !== -1 && cols[gstIdx] ? parseFloat(cols[gstIdx].replace(/[^0-9.]/g, "")) : 0;
+    const gstRate = !isNaN(rawGst) ? rawGst : 0;
 
     rows.push({
       code,
@@ -104,6 +108,7 @@ export function readPricingCsv(filePath: string): CsvProductRow[] {
       product,
       pack,
       basicRate,
+      gstRate,
     });
   }
 
@@ -151,6 +156,8 @@ export async function seedProductsFromCsv(csvPath?: string) {
       existing.category = item.category;
       existing.unit = item.pack;
       existing.pack = item.pack;
+      existing.basicRate = item.basicRate;
+      existing.gstRate = item.gstRate;
       existing.active = true;
       if (!existing.image) {
         existing.image = DEFAULT_IMAGE;
@@ -164,6 +171,8 @@ export async function seedProductsFromCsv(csvPath?: string) {
         category: item.category,
         unit: item.pack,
         pack: item.pack,
+        basicRate: item.basicRate,
+        gstRate: item.gstRate,
         description: `${item.category} - ${item.pack}`,
         image: DEFAULT_IMAGE,
         images: [DEFAULT_IMAGE],

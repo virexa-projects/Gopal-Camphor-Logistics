@@ -10,11 +10,13 @@ interface OrderCartState {
   cart: CartLine[];
   remark: string;
   appliedCode: string;
+  couponDismissed: boolean;
   activeStoreId: string | null;
   updateQuantity: (productId: string, quantity: number) => void;
   setCart: (cart: CartLine[]) => void;
   setRemark: (remark: string) => void;
   setAppliedCode: (code: string) => void;
+  setCouponDismissed: (dismissed: boolean) => void;
   setActiveStoreId: (storeId: string | null) => void;
   clearCart: () => void;
 }
@@ -29,6 +31,7 @@ export const useOrderCartStore = create<OrderCartState>()(
       cart: [],
       remark: "",
       appliedCode: "",
+      couponDismissed: false,
       activeStoreId: null,
 
       updateQuantity: (productId, quantity) =>
@@ -48,15 +51,20 @@ export const useOrderCartStore = create<OrderCartState>()(
 
       setCart: (cart) => set({ cart }),
       setRemark: (remark) => set({ remark }),
-      setAppliedCode: (appliedCode) => set({ appliedCode }),
+      setAppliedCode: (appliedCode) =>
+        set({
+          appliedCode,
+          couponDismissed: !appliedCode,
+        }),
+      setCouponDismissed: (couponDismissed) => set({ couponDismissed }),
       setActiveStoreId: (activeStoreId) =>
         set((state) => {
           if (state.activeStoreId && activeStoreId && state.activeStoreId !== activeStoreId) {
-            return { activeStoreId, cart: [], remark: "", appliedCode: "" };
+            return { activeStoreId, cart: [], remark: "", appliedCode: "", couponDismissed: false };
           }
           return { activeStoreId };
         }),
-      clearCart: () => set({ cart: [], remark: "", appliedCode: "" }),
+      clearCart: () => set({ cart: [], remark: "", appliedCode: "", couponDismissed: false }),
     }),
     {
       name: "gopal_camphor_order_cart_v1",

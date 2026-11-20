@@ -6,6 +6,8 @@ export interface ProductItem {
   category: string;
   unit: string;
   pack?: string | undefined;
+  basicRate: number;
+  gstRate: number;
   image: string;
   images?: string[] | undefined;
   active: boolean;
@@ -34,6 +36,8 @@ export interface CreateProductPayload {
   category: string;
   unit: string;
   description?: string | undefined;
+  basicRate?: number | undefined;
+  gstRate?: number | undefined;
   image: string;
   images?: string[] | undefined;
   active?: boolean | undefined;
@@ -44,6 +48,8 @@ export interface UpdateProductPayload {
   category?: string | undefined;
   unit?: string | undefined;
   description?: string | undefined;
+  basicRate?: number | undefined;
+  gstRate?: number | undefined;
   image?: string | undefined;
   images?: string[] | undefined;
   active?: boolean | undefined;

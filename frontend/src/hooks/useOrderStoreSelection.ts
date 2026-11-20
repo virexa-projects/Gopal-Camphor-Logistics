@@ -11,7 +11,7 @@ import { matchLocationName } from "@/lib/price-resolver";
 
 interface UseOrderStoreSelectionOptions {
   stores: Store[];
-  prices: RegionalPrice[];
+  prices?: RegionalPrice[];
   filterStates?: string[] | undefined;
   urlStoreId?: string | undefined;
   onSyncStoreId: (storeId?: string) => void;
@@ -25,7 +25,7 @@ interface UseOrderStoreSelectionOptions {
  */
 export function useOrderStoreSelection({
   stores,
-  prices,
+  prices = [],
   filterStates,
   urlStoreId,
   onSyncStoreId,

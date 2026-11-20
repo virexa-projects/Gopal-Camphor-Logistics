@@ -1,22 +1,27 @@
 import * as React from "react";
 import { useStoreLocations, dedupeCaseInsensitive } from "./useStoreLocations";
-import type { StoreItem } from "@/lib/store-api";
+import type { StoreItem, StoreFilterOptionsResponse } from "@/lib/store-api";
 
 interface UseStoreFilterHierarchyProps {
   stateFilter: string;
   districtFilter: string;
   stores: StoreItem[];
-  filterOptionsData?: {
-    states?: string[];
-    districts?: string[];
-    cities?: string[];
-    stores?: Array<{
-      name: string;
-      state: string;
-      district: string;
-      city: string;
-    }>;
-  };
+  filterOptionsData?:
+    | StoreFilterOptionsResponse
+    | {
+        states?: string[] | undefined;
+        districts?: string[] | undefined;
+        cities?: string[] | undefined;
+        stores?:
+          | Array<{
+              name: string;
+              state: string;
+              district: string;
+              city: string;
+            }>
+          | undefined;
+      }
+    | undefined;
 }
 
 /**

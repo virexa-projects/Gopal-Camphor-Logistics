@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useRef } from "react";
+import { useMemo } from "react";
 import { ChevronRight, Percent } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -62,17 +62,6 @@ export function OffersCard({
       .sort((a, b) => b.savings - a.savings);
   }, [validCoupons, subtotal]);
 
-  // Auto-apply best available coupon on initial mount if none applied
-  const hasAutoAppliedRef = useRef(false);
-  useEffect(() => {
-    if (!appliedCode && eligibleCoupons.length > 0 && !hasAutoAppliedRef.current) {
-      hasAutoAppliedRef.current = true;
-      const firstEligible = eligibleCoupons[0];
-      if (firstEligible) {
-        onApply(firstEligible.coupon.code);
-      }
-    }
-  }, [appliedCode, eligibleCoupons, onApply]);
 
   const appliedCouponItem = couponsPool.find(
     (c) => c.code.toUpperCase() === appliedCode.trim().toUpperCase()

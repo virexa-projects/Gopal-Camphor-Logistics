@@ -1,18 +1,15 @@
-import type { RegionalPrice } from "@/lib/workspace-data";
 import type { ProductItem } from "@/lib/product-api";
 
 /**
  * Generates and triggers download of Excel-compatible CSV for the product catalog.
- * Strictly outputs the 5 standard headers: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE.
+ * Outputs standard headers: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE, GST.
  */
-export function exportCatalogCsv(products: ProductItem[], prices: RegionalPrice[]): void {
+export function exportCatalogCsv(products: ProductItem[]): void {
   const rows = [
-    ["CODE", "CATEGORY", "PRODUCT", "PACK", "BASIC RATE"],
+    ["CODE", "CATEGORY", "PRODUCT", "PACK", "BASIC RATE", "GST"],
     ...products.map((product) => {
-      const priceRule =
-        prices.find((p) => p.productId === product.id && p.state === "All states") ||
-        prices.find((p) => p.productId === product.id);
-      const basicRate = priceRule && priceRule.amount != null ? Number(priceRule.amount).toFixed(2) : "";
+      const basicRate = typeof product.basicRate === "number" ? product.basicRate.toFixed(2) : "0.00";
+      const gstRate = typeof product.gstRate === "number" ? product.gstRate.toString() : "0";
 
       return [
         product.code || "",
@@ -20,6 +17,7 @@ export function exportCatalogCsv(products: ProductItem[], prices: RegionalPrice[
         product.name || "",
         product.pack || product.unit || "",
         basicRate,
+        gstRate,
       ];
     }),
   ];

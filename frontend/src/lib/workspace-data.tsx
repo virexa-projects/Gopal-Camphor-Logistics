@@ -10,6 +10,9 @@ export type Product = {
   description: string;
   category: string;
   unit: string;
+  pack?: string | undefined;
+  basicRate?: number | undefined;
+  gstRate?: number | undefined;
   image: string;
   images?: string[] | undefined;
   active: boolean;

@@ -23,17 +23,11 @@ interface HeaderProps {
 }
 
 /**
- * Derives 2-letter uppercase initials from person name, falling back to role or 'AD'.
+ * Derives single uppercase initial character from person name or fallback.
  */
-function getUserInitials(name?: string, fallback = "AD"): string {
-  if (!name || !name.trim()) return fallback;
-  const parts = name.trim().split(/\s+/);
-  const first = parts[0] || "";
-  const second = parts[1] || "";
-  if (parts.length >= 2 && first && second) {
-    return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
-  }
-  return first.slice(0, 2).toUpperCase() || fallback;
+function getUserSingleInitial(name?: string, fallback = "A"): string {
+  if (!name || !name.trim()) return fallback.charAt(0).toUpperCase();
+  return name.trim().charAt(0).toUpperCase();
 }
 
 /**
@@ -69,14 +63,22 @@ export function Header({
     : "Admin";
   const userPhone = user?.phone ? formatPhoneNumber(user.phone) : "";
   const displayName = user?.name?.trim() || userPhone || "Admin";
-  const userInitials = getUserInitials(user?.name, userRole.slice(0, 2).toUpperCase());
+  const userInitial = getUserSingleInitial(user?.name, userRole.charAt(0).toUpperCase());
   const userPhoto = user?.photo || "";
   const displayRoleLabel = roleLabel || `Authenticated ${userRole}`;
+
+  const signedInAsLabel = React.useMemo(() => {
+    const rawName = displayName.trim();
+    const roleLower = userRole.toLowerCase();
+    if (rawName.toLowerCase().includes(roleLower)) {
+      return rawName;
+    }
+    return `${rawName} -${roleLower}`;
+  }, [displayName, userRole]);
 
   const activeSection = React.useMemo(() => {
     if (section) return section;
     if (pathname.includes("/profile")) return "Company Profile";
-    if (pathname.includes("/pricing")) return "Pricing";
     if (pathname.includes("/offers")) return "Offers";
     if (pathname.includes("/stores")) return "Stores";
     if (pathname.includes("/locations")) return "Locations";
@@ -118,37 +120,60 @@ export function Header({
       {/* Right User / Action Badges & Profile Dropdown */}
       <div className="flex items-center gap-2 sm:gap-3">
         {rightSlot}
-        <span className="hidden text-xs font-medium text-muted-foreground lg:inline">
-          {displayRoleLabel}
-        </span>
+        
 
         {/* User Profile Dropdown Menu */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex items-center gap-2 rounded-full py-1 px-1.5 md:px-2.5 outline-none transition-colors hover:bg-muted/80 focus-visible:ring-2 focus-visible:ring-primary cursor-pointer border border-transparent hover:border-border"
+              className="outline-none transition-all duration-200 cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
               title={`Logged in as ${displayName} (${userRole})`}
+              aria-label={`User menu for ${displayName}`}
             >
-              <SafeImage
-                src={userPhoto}
-                alt={displayName}
-                className="size-8 rounded-full object-cover border border-primary/20 shadow-2xs"
-                fallback={
-                  <span className="grid size-8 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary shadow-2xs">
-                    {userInitials}
-                  </span>
-                }
-              />
-              <div className="hidden flex-col items-start text-left md:flex min-w-0 max-w-[150px]">
-                <span className="text-xs font-semibold text-foreground truncate w-full leading-tight capitalize">
-                  {displayName}
-                </span>
-                <span className="text-[10px] text-muted-foreground truncate w-full leading-tight">
-                  {userRole} {userPhone ? `• ${userPhone}` : ""}
-                </span>
+              {/* Mobile (< lg): Single Circle with Active Border & Status Dot (Image 1) */}
+              <div className="relative flex size-9 items-center justify-center rounded-full p-0.5 border-2 border-primary hover:border-primary/80 lg:hidden shadow-xs">
+                <SafeImage
+                  src={userPhoto}
+                  alt={displayName}
+                  className="size-full rounded-full object-cover"
+                  fallback={
+                    <span className="grid size-full place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                      {userInitial}
+                    </span>
+                  }
+                />
+                <span
+                  className="absolute bottom-0 right-0 size-2.5 rounded-full bg-emerald-500 ring-2 ring-background"
+                  aria-label="Active status"
+                  title="Active"
+                />
               </div>
-              <ChevronDown className="size-3.5 text-muted-foreground hidden md:inline shrink-0" />
+
+              {/* Desktop (>= lg): Pill UI based on Image 2 */}
+              <div className="hidden lg:flex items-center gap-2.5 rounded-full border border-border/80 bg-card px-3 py-1.5 shadow-2xs hover:border-primary/50 transition-colors">
+                <div className="relative flex size-7 shrink-0 items-center justify-center rounded-full overflow-hidden bg-primary/15">
+                  <SafeImage
+                    src={userPhoto}
+                    alt={displayName}
+                    className="size-full rounded-full object-cover"
+                    fallback={
+                      <span className="grid size-full place-items-center rounded-full text-xs font-bold text-primary">
+                        {userInitial}
+                      </span>
+                    }
+                  />
+                </div>
+                <div className="flex flex-col text-left leading-none space-y-0.5 pr-0.5">
+                  <span className="text-[10px] text-muted-foreground font-medium">
+                    Signed in as
+                  </span>
+                  <span className="text-xs font-bold text-foreground truncate max-w-[170px]">
+                    {signedInAsLabel}
+                  </span>
+                </div>
+                <ChevronDown className="size-3.5 text-muted-foreground/80 shrink-0" />
+              </div>
             </button>
           </DropdownMenuTrigger>
 

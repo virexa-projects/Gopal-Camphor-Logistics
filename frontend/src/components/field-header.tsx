@@ -19,7 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ChevronDown, History, LogOut, RefreshCw, User } from "lucide-react";
+import { ChevronDown, LogOut, RefreshCw, User } from "lucide-react";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useCompanyInfo } from "@/hooks/useAuth";
 import { SafeImage } from "@/components/ui/safe-image";
@@ -42,9 +42,10 @@ export function FieldProfileDropdown() {
     );
   }
 
-  const isMarketing =
-    user?.role === "marketing" ||
-    (user?.role !== "admin" && Boolean(staff.role?.toLowerCase().includes("marketing")));
+  const singleInitial = (staff.name ?? "S")
+    .trim()
+    .charAt(0)
+    .toUpperCase() || "S";
 
   const initials = (staff.name ?? "GK")
     .split(" ")
@@ -73,25 +74,47 @@ export function FieldProfileDropdown() {
           <button
             type="button"
             aria-label="Staff account menu"
-            className="flex items-center gap-1.5 sm:gap-2 rounded-full border border-border/80 bg-background/80 py-1 pl-1 pr-1.5 sm:pr-3 shadow-2xs backdrop-blur-xs transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer shrink-0"
+            className="outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 shrink-0"
           >
-            <SafeImage
-              src={avatarPhoto}
-              alt={staff.name}
-              className="size-7 shrink-0 rounded-full object-cover border border-primary/20 sm:size-8"
-              fallback={
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[11px] font-bold text-primary sm:size-8 sm:text-xs">
-                  {initials}
-                </span>
-              }
-            />
-            <div className="flex flex-col text-left min-w-0">
-              <span className="text-[10px] text-muted-foreground leading-tight">Signed in as</span>
-              <span className="max-w-[75px] xs:max-w-[100px] sm:max-w-[140px] truncate text-xs font-semibold text-foreground leading-tight">
-                {staff.name}
-              </span>
+            {/* Mobile View (< lg): Single Initial Circle with Active Ring & Status Dot */}
+            <div className="relative flex size-9 items-center justify-center rounded-full p-0.5 border-2 border-primary hover:border-primary/80 lg:hidden shadow-xs">
+              <SafeImage
+                src={avatarPhoto}
+                alt={staff.name}
+                className="size-full rounded-full object-cover"
+                fallback={
+                  <span className="grid size-full place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                    {singleInitial}
+                  </span>
+                }
+              />
+              <span
+                className="absolute bottom-0 right-0 size-2.5 rounded-full bg-emerald-500 ring-2 ring-background"
+                aria-label="Active status"
+                title="Active"
+              />
             </div>
-            <ChevronDown className="size-3 sm:size-3.5 text-muted-foreground shrink-0" />
+
+            {/* Laptop / Desktop View (>= lg): Pill UI with Avatar, Signed in as & Name */}
+            <div className="hidden lg:flex items-center gap-2.5 rounded-full border border-border/80 bg-background/80 py-1 pl-1 pr-3 shadow-2xs backdrop-blur-xs transition-colors hover:border-primary/40 hover:bg-secondary/60">
+              <SafeImage
+                src={avatarPhoto}
+                alt={staff.name}
+                className="size-7 shrink-0 rounded-full object-cover border border-primary/20"
+                fallback={
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[11px] font-bold text-primary">
+                    {singleInitial}
+                  </span>
+                }
+              />
+              <div className="flex flex-col text-left min-w-0 pr-0.5">
+                <span className="text-[10px] text-muted-foreground leading-tight">Signed in as</span>
+                <span className="max-w-[160px] truncate text-xs font-semibold text-foreground leading-tight">
+                  {staff.name}
+                </span>
+              </div>
+              <ChevronDown className="size-3.5 text-muted-foreground shrink-0" />
+            </div>
           </button>
         </DropdownMenuTrigger>
 
@@ -136,18 +159,6 @@ export function FieldProfileDropdown() {
               <span>Account Details</span>
             </Link>
           </DropdownMenuItem>
-
-          {!isMarketing && (
-            <DropdownMenuItem asChild>
-              <Link
-                to="/orders"
-                className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium cursor-pointer"
-              >
-                <History className="size-4 text-muted-foreground" />
-                <span>Order History</span>
-              </Link>
-            </DropdownMenuItem>
-          )}
 
           <DropdownMenuSeparator />
 

@@ -5,7 +5,6 @@ import {
   Download,
   X,
   FileCheck,
-  AlertCircle,
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -161,6 +160,15 @@ export function StoreImportDialog({
     }
   };
 
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(true);
+  };
+
+  const handleDragLeave = () => {
+    setDragOver(false);
+  };
+
   const handleSubmit = async () => {
     if (!selectedFile) return;
 
@@ -175,52 +183,54 @@ export function StoreImportDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => (!o ? onClose() : undefined)}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+    <Dialog open={open} onOpenChange={(isOpen) => !isOpen && !importMutation.isPending && onClose()}>
+      <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <div className="flex items-center gap-2">
-            <span className="grid size-9 place-items-center rounded-lg bg-primary/10 text-primary">
-              <FileSpreadsheet className="size-5" />
-            </span>
-            <div>
-              <DialogTitle className="text-base font-bold text-foreground">
-                Import Stores Spreadsheet
-              </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Upload a CSV or Excel file (.xlsx, .xls) to bulk add or update store outlets.
-              </DialogDescription>
-            </div>
+          <div className="flex items-center gap-2 text-primary mb-1">
+            <FileSpreadsheet className="size-5" />
+            <span className="text-xs font-bold uppercase tracking-wider">Stores Bulk Upload</span>
           </div>
+          <DialogTitle className="text-lg font-semibold">Import Stores Spreadsheet</DialogTitle>
+          <DialogDescription className="text-xs text-muted-foreground mt-1">
+            Upload your CSV or Excel (.xlsx / .xls) spreadsheet. Stores will be automatically added or updated in your master inventory.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          {/* Header Requirements Notice */}
-
-
-          <div className="flex flex-col gap-1 shrink-0">
-            <a
-              href="/api/stores/template"
-              download="Store_Import_Template.xlsx"
-              className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline"
-            >
-              <Download className="size-3" />
-              Excel Template
-            </a>
-
+          {/* Download sample template banner */}
+          <div className="flex items-center justify-between rounded-lg border border-border/80 bg-muted/40 p-3 text-xs">
+            <div className="flex items-center gap-2">
+              <Download className="size-4 text-primary shrink-0" />
+              <div>
+                <p className="font-semibold text-foreground">Need standard column headers?</p>
+                <p className="text-muted-foreground text-[11px]">Download template formatted with S.No, STORE NAME, AREA, CITY, DISTRICT, STATE &amp; CONTACT.</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={downloadStoreSampleTemplate}
+                className="h-8 gap-1.5 text-xs shrink-0 cursor-pointer"
+              >
+                <Download className="size-3.5" /> Template (.csv)
+              </Button>
+            </div>
           </div>
-          {/* Upload Dropzone */}
+          {/* Drag & Drop Zone */}
           <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragOver(true);
-            }}
-            onDragLeave={() => setDragOver(false)}
             onDrop={handleDrop}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
             onClick={() => fileInputRef.current?.click()}
-            className={`cursor-pointer rounded-xl border-2 border-dashed p-6 text-center transition-all ${dragOver
-                ? "border-primary bg-primary/5 scale-[0.99]"
+            className={`relative flex flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-all cursor-pointer ${
+              dragOver
+                ? "border-primary bg-primary/5"
+                : selectedFile
+                ? "border-emerald-500/50 bg-emerald-500/5"
                 : "border-border hover:border-primary/50 hover:bg-muted/30"
-              }`}
+            }`}
           >
             <input
               ref={fileInputRef}
@@ -234,70 +244,75 @@ export function StoreImportDialog({
               }}
             />
 
-            <div className="mx-auto grid size-12 place-items-center rounded-full bg-secondary text-foreground">
-              <Upload className="size-5 text-primary" />
-            </div>
-
-            <p className="mt-3 text-xs font-semibold text-foreground">
-              Click to upload or drag & drop spreadsheet
-            </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Supports CSV, Excel (.xlsx, .xls) up to 15MB
-            </p>
-          </div>
-
-          {/* Selected File Card */}
-          {selectedFile && (
-            <div className="flex items-center justify-between rounded-xl border border-border bg-card p-3 shadow-xs">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="grid size-8 place-items-center rounded-md bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
-                  <FileCheck className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-foreground">
+            {selectedFile ? (
+              <div className="flex flex-col items-center gap-2">
+                <div className="flex size-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                  <FileCheck className="size-6" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-foreground max-w-sm truncate">
                     {selectedFile.name}
                   </p>
-                  <p className="text-[10px] text-muted-foreground">
-                    {formatFileSize(selectedFile.size)}
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {formatFileSize(selectedFile.size)} · Ready to import
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={(ev) => {
+                    ev.stopPropagation();
+                    setSelectedFile(null);
+                    setPreviewRows([]);
+                    if (fileInputRef.current) fileInputRef.current.value = "";
+                  }}
+                  className="mt-1 h-7 text-xs text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 cursor-pointer"
+                >
+                  <X className="size-3.5 mr-1" /> Remove file
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center gap-2">
+                <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <Upload className="size-6" />
+                </div>
+                <div>
+                  <p className="text-sm font-semibold text-foreground">
+                    Click to browse or drag & drop spreadsheet
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Supports Microsoft Excel (.xlsx, .xls) and Comma-Separated (.csv) up to 15MB
                   </p>
                 </div>
               </div>
+            )}
+          </div>
 
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSelectedFile(null);
-                  setPreviewRows([]);
-                  if (fileInputRef.current) fileInputRef.current.value = "";
-                }}
-                className="size-7 text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-4" />
-              </Button>
-            </div>
-          )}
-
-          {/* CSV Quick Preview */}
-          {previewRows.length > 0 && (
-            <div className="rounded-xl border border-border overflow-hidden text-xs">
-              <div className="bg-muted/60 px-3 py-2 border-b border-border font-semibold text-[11px] text-muted-foreground flex items-center justify-between">
-                <span>File Header Preview</span>
-                <span className="text-[10px]">{previewRows.length} sample rows shown</span>
+          {/* Live Preview Table for CSV */}
+          {selectedFile && previewRows.length > 0 && (
+            <div className="rounded-lg border border-border bg-card p-3">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-foreground">File Preview (First Rows)</span>
+                <span className="text-[11px] text-muted-foreground">Showing parsed sample</span>
               </div>
-              <div className="overflow-x-auto max-h-36">
-                <table className="w-full text-left border-collapse text-[11px]">
+              <div className="overflow-x-auto text-[11px]">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-border bg-muted/50 font-semibold text-muted-foreground">
+                      {previewRows[0]?.map((head, idx) => (
+                        <th key={idx} className="p-1.5 whitespace-nowrap">
+                          {head}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
                   <tbody>
-                    {previewRows.map((row, rIdx) => (
-                      <tr
-                        key={rIdx}
-                        className={rIdx === 0 ? "bg-muted/40 font-semibold" : "border-t border-border/50"}
-                      >
-                        {row.slice(0, 8).map((cell, cIdx) => (
-                          <td key={cIdx} className="px-2.5 py-1.5 whitespace-nowrap truncate max-w-[140px]">
-                            {cell || <span className="text-muted-foreground italic">—</span>}
+                    {previewRows.slice(1).map((row, rIdx) => (
+                      <tr key={rIdx} className="border-b border-border/50 last:border-b-0 hover:bg-muted/20">
+                        {row.map((cell, cIdx) => (
+                          <td key={cIdx} className="p-1.5 whitespace-nowrap text-foreground/80">
+                            {cell || "—"}
                           </td>
                         ))}
                       </tr>
@@ -309,7 +324,7 @@ export function StoreImportDialog({
           )}
         </div>
 
-        <DialogFooter className="mt-2 flex flex-row items-center justify-end gap-2 border-t border-border pt-3">
+        <DialogFooter className="mt-2 gap-2">
           <Button
             type="button"
             variant="outline"
@@ -323,16 +338,21 @@ export function StoreImportDialog({
           <Button
             type="button"
             size="sm"
-            onClick={handleSubmit}
             disabled={!selectedFile || importMutation.isPending}
-            className="gap-1.5 font-semibold cursor-pointer"
+            onClick={handleSubmit}
+            className="gap-2 cursor-pointer shadow-xs"
           >
             {importMutation.isPending ? (
-              <Loader2 className="size-3.5 animate-spin" />
+              <>
+                <Loader2 className="size-3.5 animate-spin" />
+                Importing...
+              </>
             ) : (
-              <Upload className="size-3.5" />
+              <>
+                <Upload className="size-3.5" />
+                Import Stores
+              </>
             )}
-            Import Stores
           </Button>
         </DialogFooter>
       </DialogContent>

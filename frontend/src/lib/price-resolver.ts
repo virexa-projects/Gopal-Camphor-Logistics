@@ -93,7 +93,7 @@ function matchProduct(priceProductId?: string, product?: Product): boolean {
 export function resolveStoreProductPrice({
   product,
   outlet,
-  livePrices,
+  livePrices = [],
   agency,
   state,
   district,
@@ -101,6 +101,19 @@ export function resolveStoreProductPrice({
   assignedState,
   assignedDistrict,
 }: ResolveStoreProductPriceOptions): RegionalPrice | undefined {
+  // If product has a direct basicRate configured, use it directly (Rule 1 & Rule 9)
+  if (product && typeof product.basicRate === "number" && product.basicRate > 0) {
+    return {
+      id: product.id,
+      productId: product.id,
+      state: "All states",
+      district: "All districts",
+      agency: "All agencies",
+      amount: product.basicRate,
+      gstRate: typeof product.gstRate === "number" ? product.gstRate : 0,
+    };
+  }
+
   if (!livePrices || !Array.isArray(livePrices) || livePrices.length === 0) return undefined;
 
   // Candidate product prices from database

@@ -39,6 +39,7 @@ interface OrderSendStepProps {
   offers: Coupon[];
   allCoupons?: Coupon[] | undefined;
   appliedCoupon: Coupon | null;
+  appliedCode?: string | undefined;
   offerNote: string;
   subtotal: number;
   discount: number;
@@ -81,6 +82,7 @@ export function OrderSendStep({
   offers,
   allCoupons,
   appliedCoupon,
+  appliedCode,
   offerNote,
   subtotal,
   discount,
@@ -333,7 +335,7 @@ export function OrderSendStep({
               offers={offers}
               allCoupons={allCoupons}
               subtotal={subtotal}
-              appliedCode={appliedCoupon?.code ?? ""}
+              appliedCode={appliedCode || appliedCoupon?.code || ""}
               note={offerNote}
               agency={agency}
               onApply={(code) => {
@@ -442,7 +444,7 @@ export function OrderSendStep({
           offers={offers}
           allCoupons={allCoupons}
           subtotal={subtotal}
-          appliedCode={appliedCoupon?.code ?? ""}
+          appliedCode={appliedCode || appliedCoupon?.code || ""}
           note={offerNote}
           agency={agency}
           onApply={(code) => {

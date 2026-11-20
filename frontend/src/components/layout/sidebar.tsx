@@ -1,10 +1,8 @@
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  ArrowLeft,
   Building2,
   Package,
-  Settings2,
   TicketPercent,
   Store,
   UsersRound,
@@ -20,7 +18,6 @@ import { SafeImage } from "@/components/ui/safe-image";
 
 export type AdminSection =
   | "Products"
-  | "Pricing"
   | "Offers"
   | "Stores"
   | "Locations"
@@ -44,7 +41,6 @@ export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
     label: "Catalog",
     items: [
       { label: "Products", href: "/admin/products", icon: Package },
-      { label: "Pricing", href: "/admin/pricing", icon: Settings2 },
       { label: "Offers", href: "/admin/offers", icon: TicketPercent },
     ],
   },
@@ -155,9 +151,6 @@ export function Sidebar({
             />
             <span className="min-w-0">
               <span className="block truncate font-display text-[13px] font-bold">{companyTitle}</span>
-              <span className="block text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                Admin setup
-              </span>
             </span>
           </Link>
           <button
@@ -184,9 +177,6 @@ export function Sidebar({
           />
           <span className="min-w-0">
             <span className="block truncate font-display text-[14px] font-bold">{companyTitle}</span>
-            <span className="mt-0.5 block text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Admin setup
-            </span>
           </span>
         </Link>
       )}
@@ -240,17 +230,7 @@ export function Sidebar({
 
       {/* Footer Navigation & Profile Pill */}
       <div className="mt-auto border-t border-sidebar-border pt-4">
-        <Link
-          to="/"
-          onClick={() => {
-            if (isMobile) onCloseMobile?.();
-          }}
-          className="flex h-10 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <ArrowLeft className="size-4 shrink-0" /> Back to order entry
-        </Link>
-
-        <div className="mt-3 flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2.5">
+        <div className="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2.5">
           <Link
             to="/admin/profile"
             onClick={() => {
