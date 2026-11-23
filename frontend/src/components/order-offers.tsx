@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useRef } from "react";
+import { useMemo } from "react";
 import { ChevronRight, Percent } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -62,17 +62,6 @@ export function OffersCard({
       .sort((a, b) => b.savings - a.savings);
   }, [validCoupons, subtotal]);
 
-  // Auto-apply best available coupon on initial mount if none applied
-  const hasAutoAppliedRef = useRef(false);
-  useEffect(() => {
-    if (!appliedCode && eligibleCoupons.length > 0 && !hasAutoAppliedRef.current) {
-      hasAutoAppliedRef.current = true;
-      const firstEligible = eligibleCoupons[0];
-      if (firstEligible) {
-        onApply(firstEligible.coupon.code);
-      }
-    }
-  }, [appliedCode, eligibleCoupons, onApply]);
 
   const appliedCouponItem = couponsPool.find(
     (c) => c.code.toUpperCase() === appliedCode.trim().toUpperCase()
@@ -193,10 +182,16 @@ export interface PriceBreakdownProps {
   total: number;
   discount?: number;
   code?: string | undefined;
+  camphorDiscount?: number | undefined;
+  camphorDiscountRate?: number | undefined;
+  otherDiscount?: number | undefined;
+  otherDiscountRate?: number | undefined;
+  couponDiscount?: number | undefined;
 }
 
 /**
  * Reusable Order Price Breakdown Component (Rule 3).
+ * Renders an itemized summary of subtotal, camphor discount, other product discount, coupon discount, GST, and grand total.
  */
 export function PriceBreakdown({
   subtotal,
@@ -204,29 +199,62 @@ export function PriceBreakdown({
   total,
   discount = 0,
   code,
+  camphorDiscount = 0,
+  camphorDiscountRate = 0,
+  otherDiscount = 0,
+  otherDiscountRate = 0,
+  couponDiscount = 0,
 }: PriceBreakdownProps) {
+  const hasStoreDiscounts =
+    camphorDiscountRate > 0 || otherDiscountRate > 0 || camphorDiscount > 0 || otherDiscount > 0;
+  const effectiveCouponDiscount =
+    couponDiscount > 0
+      ? couponDiscount
+      : !hasStoreDiscounts
+      ? discount
+      : 0;
+  const totalSavings =
+    discount > 0 ? discount : camphorDiscount + otherDiscount + effectiveCouponDiscount;
+
   return (
     <div className="space-y-2 text-xs">
       <div className="flex items-center justify-between text-muted-foreground">
         <span>Subtotal</span>
         <span className="tabular-nums font-medium">{formatRupees(subtotal)}</span>
       </div>
-      {discount > 0 && (
-        <div className="flex items-center justify-between font-semibold text-emerald-600 dark:text-emerald-400">
-          <span>Coupon discount {code ? `(${code})` : ""}</span>
-          <span className="tabular-nums">−{formatRupees(discount)}</span>
-        </div>
-      )}
+
+      <div className="flex items-center justify-between font-semibold text-emerald-600 dark:text-emerald-400">
+        <span>Camphor discount {camphorDiscountRate > 0 ? `(${camphorDiscountRate}%)` : ""}</span>
+        <span className="tabular-nums">
+          {camphorDiscount > 0 ? `−${formatRupees(camphorDiscount)}` : "₹0.00"}
+        </span>
+      </div>
+
+      <div className="flex items-center justify-between font-semibold text-emerald-600 dark:text-emerald-400">
+        <span>Other product discount {otherDiscountRate > 0 ? `(${otherDiscountRate}%)` : ""}</span>
+        <span className="tabular-nums">
+          {otherDiscount > 0 ? `−${formatRupees(otherDiscount)}` : "₹0.00"}
+        </span>
+      </div>
+
+      <div className="flex items-center justify-between font-semibold text-emerald-600 dark:text-emerald-400">
+        <span>Coupon discount {code ? `(${code})` : ""}</span>
+        <span className="tabular-nums">
+          {effectiveCouponDiscount > 0 ? `−${formatRupees(effectiveCouponDiscount)}` : "₹0.00"}
+        </span>
+      </div>
+
       <div className="flex items-center justify-between text-muted-foreground">
         <span>GST tax</span>
         <span className="tabular-nums font-medium">{formatRupees(gst)}</span>
       </div>
+
       <div className="mt-3 flex items-end justify-between border-t border-border pt-3">
         <div>
           <span className="text-sm font-semibold">Order total</span>
-          {discount > 0 && (
+          {totalSavings > 0 && (
             <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-              Saved {formatRupees(discount)} with {code}
+              Total savings: {formatRupees(totalSavings)}
             </p>
           )}
         </div>

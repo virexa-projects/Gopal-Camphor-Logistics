@@ -31,12 +31,28 @@ export type Order = {
   couponCode?: string | undefined;
   couponTitle?: string | undefined;
   discount: number;
+  camphorDiscount?: number | undefined;
+  otherDiscount?: number | undefined;
+  couponDiscount?: number | undefined;
   remark?: string | undefined;
   status?: "pending" | "approved" | "rejected" | "submitted" | "processing" | "completed" | "cancelled" | undefined;
   approvedBy?: string | undefined;
   approvedAt?: string | undefined;
   rejectionReason?: string | undefined;
 };
+
+/** Formats a YYYY-MM-DD date string to localized Indian date (e.g. Mon, 24 Oct, 2026). */
+export function formatOrderDate(date: string) {
+  if (!date) return "";
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return date;
+  return new Date(y, m - 1, d).toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
 
 /** Next order number after the highest existing one, e.g. GK-0001. */
 export function nextOrderNumber(orders: Pick<Order, "number">[]) {
@@ -141,9 +157,9 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
     ...o.lines.map((l) => `• ${l.name} × ${l.quantity} — ${r(l.unitPrice * l.quantity)}`),
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Subtotal: ${r(t.subtotal)}`,
-    ...(o.couponCode
-      ? [`Coupon ${o.couponCode}${o.couponTitle ? ` (${o.couponTitle})` : ""}: -${r(t.discount)}`]
-      : []),
+    `Camphor Discount${(storeDetails as any)?.camphorDiscount ? ` (${(storeDetails as any).camphorDiscount}%)` : ""}: ${o.camphorDiscount && o.camphorDiscount > 0 ? `-${r(o.camphorDiscount)}` : "₹0.00"}`,
+    `Other Product Discount${(storeDetails as any)?.otherDiscount ? ` (${(storeDetails as any).otherDiscount}%)` : ""}: ${o.otherDiscount && o.otherDiscount > 0 ? `-${r(o.otherDiscount)}` : "₹0.00"}`,
+    `Coupon Discount${o.couponCode ? ` (${o.couponCode})` : ""}: ${o.couponDiscount && o.couponDiscount > 0 ? `-${r(o.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `-${r(t.discount)}` : "₹0.00")}`,
     `GST Tax: ${r(t.gst)}`,
     `*TOTAL AMOUNT: ${r(t.total)}*`,
     ...(o.remark?.trim() ? ["", `*Remark:* ${o.remark.trim()}`] : []),

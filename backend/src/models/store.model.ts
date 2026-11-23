@@ -15,8 +15,11 @@ export interface IStore extends Document {
   district?: string;
   address?: string;
   contactPhone?: string;
+  gst?: string;
   type: StoreType;
   status: StoreStatus;
+  camphorDiscount?: number;
+  otherDiscount?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -69,6 +72,12 @@ const storeSchema = new Schema<IStore>(
       trim: true,
       default: "",
     },
+    gst: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: "",
+    },
     type: {
       type: String,
       enum: {
@@ -86,6 +95,16 @@ const storeSchema = new Schema<IStore>(
       },
       default: "active",
       index: true,
+    },
+    camphorDiscount: {
+      type: Number,
+      default: 0,
+      min: [0, "Camphor discount cannot be negative"],
+    },
+    otherDiscount: {
+      type: Number,
+      default: 0,
+      min: [0, "Other product discount cannot be negative"],
     },
   },
   {

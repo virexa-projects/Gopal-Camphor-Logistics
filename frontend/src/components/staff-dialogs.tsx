@@ -1,14 +1,27 @@
 import * as React from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetFooter,
+} from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
-import { Eye, EyeOff, KeyRound, Smartphone, Trash2, UserPlus, Save, ShieldAlert, Camera, Upload, Loader2 } from "lucide-react";
+import { MultiDropdownSelect } from "@/components/ui/multi-dropdown-select";
+import { Eye, EyeOff, UserPlus, Save, Camera, Upload, Loader2, MapPin } from "lucide-react";
 import type { StaffItem, CreateStaffPayload, UpdateStaffPayload } from "@/lib/staff-api";
 import { useUploadStaffPhotoMutation } from "@/hooks/useStaff";
+import { useStoreLocations } from "@/hooks/useStoreLocations";
 import { toast } from "sonner";
+import { SafeImage } from "@/components/ui/safe-image";
 
-interface StaffModalProps {
+// Re-export modular action dialogs to preserve backward compatibility (Rule 1, Rule 2)
+export { ResetPasswordModal, ResetPhoneModal, DeleteStaffModal } from "./staff-action-dialogs";
+
+interface StaffDrawerProps {
   open: boolean;
   staff: StaffItem | null;
   onClose: () => void;
@@ -18,9 +31,9 @@ interface StaffModalProps {
 }
 
 /**
- * Dialog for creating or editing staff members with Multer file upload and live preview.
+ * Side Drawer (Sheet) for creating or editing staff members with photo upload, territory assignment, and live preview.
  */
-export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, isPending }: StaffModalProps) {
+export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, isPending }: StaffDrawerProps) {
   const isEditing = !!staff;
 
   const [name, setName] = React.useState("");
@@ -30,12 +43,41 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
   const [address, setAddress] = React.useState("");
   const [photo, setPhoto] = React.useState("");
   const [previewUrl, setPreviewUrl] = React.useState("");
+  const [selectedStates, setSelectedStates] = React.useState<string[]>([]);
+  const [selectedDistricts, setSelectedDistricts] = React.useState<string[]>([]);
   const [status, setStatus] = React.useState<"active" | "inactive">("active");
   const [showPassword, setShowPassword] = React.useState(false);
   const [errors, setErrors] = React.useState<Record<string, string>>({});
 
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const uploadPhotoMutation = useUploadStaffPhotoMutation();
+  const { states: allStates, districtsByState } = useStoreLocations();
+
+  const stateOptions = React.useMemo(() => {
+    return allStates.map((s) => ({ value: s, label: s }));
+  }, [allStates]);
+
+  const districtOptions = React.useMemo(() => {
+    if (selectedStates.length === 0) return [];
+    const allDistricts: string[] = [];
+    selectedStates.forEach((st) => {
+      const list = districtsByState[st] || [];
+      list.forEach((d) => {
+        if (!allDistricts.includes(d)) allDistricts.push(d);
+      });
+    });
+    return allDistricts.sort().map((d) => ({ value: d, label: d }));
+  }, [selectedStates, districtsByState]);
+
+  const handleStatesChange = (newStates: string[]) => {
+    setSelectedStates(newStates);
+    const validDistricts = new Set<string>();
+    newStates.forEach((st) => {
+      const list = districtsByState[st] || [];
+      list.forEach((d) => validDistricts.add(d));
+    });
+    setSelectedDistricts((prev) => prev.filter((d) => validDistricts.has(d)));
+  };
 
   React.useEffect(() => {
     if (staff) {
@@ -46,6 +88,14 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
       setAddress(staff.address || "");
       setPhoto(staff.photo || "");
       setPreviewUrl(staff.photo || "");
+      const parsedStates = staff.state
+        ? staff.state.split(",").map((s) => s.trim()).filter(Boolean)
+        : [];
+      const parsedDistricts = staff.district
+        ? staff.district.split(",").map((d) => d.trim()).filter(Boolean)
+        : [];
+      setSelectedStates(parsedStates);
+      setSelectedDistricts(parsedDistricts);
       setStatus(staff.status || "active");
     } else {
       setName("");
@@ -55,6 +105,8 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
       setAddress("");
       setPhoto("");
       setPreviewUrl("");
+      setSelectedStates([]);
+      setSelectedDistricts([]);
       setStatus("active");
     }
     setErrors({});
@@ -115,6 +167,8 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
           role,
           address: address.trim(),
           photo: photo.trim(),
+          state: selectedStates.join(", "),
+          district: selectedDistricts.join(", "),
           status,
         });
       } else {
@@ -125,6 +179,8 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
           password,
           address: address.trim(),
           photo: photo.trim(),
+          state: selectedStates.join(", "),
+          district: selectedDistricts.join(", "),
           status,
         });
         setName("");
@@ -134,6 +190,8 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
         setAddress("");
         setPhoto("");
         setPreviewUrl("");
+        setSelectedStates([]);
+        setSelectedDistricts([]);
         setStatus("active");
         setErrors({});
         if (fileInputRef.current) {
@@ -142,90 +200,77 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
       }
       onClose();
     } catch {
-      // Errors handled by caller or TanStack mutation toast
+      // Error is handled by mutation toast
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base font-bold">
-            {isEditing ? <Save className="size-4 text-primary" /> : <UserPlus className="size-4 text-primary" />}
-            {isEditing ? `Edit Staff (${staff?.staffId || "Member"})` : "Add New Staff Member"}
-          </DialogTitle>
-        </DialogHeader>
+    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
+      <SheetContent side="right" className="flex flex-col sm:max-w-lg w-full overflow-y-auto p-6 gap-0">
+        <SheetHeader className="pb-4 border-b border-border">
+          <SheetTitle className="flex items-center gap-2 text-base font-bold text-foreground">
+            <UserPlus className="size-4 text-primary" />
+            {isEditing ? `Edit Staff · ${staff.name}` : "Add New Staff Member"}
+          </SheetTitle>
+          <SheetDescription className="text-xs text-muted-foreground">
+            {isEditing
+              ? "Update staff credentials, territory assignment, and profile details."
+              : "Create a new team member with automated Employee Code and territory access."}
+          </SheetDescription>
+        </SheetHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-          {/* Profile Photo Upload & Live Preview (No URL input) */}
-          <div>
-            <label className="block text-xs font-semibold text-muted-foreground mb-1.5">
-              Profile Photo
-            </label>
-            <div className="flex items-center gap-4 rounded-xl border border-border bg-muted/20 p-3">
-              <div className="relative group size-16 shrink-0 overflow-hidden rounded-full border-2 border-primary/20 bg-background shadow-xs">
-                {previewUrl ? (
-                  <img
-                    src={previewUrl}
-                    alt="Staff Profile Preview"
-                    className="size-full object-cover"
-                  />
-                ) : (
-                  <div className="grid size-full place-items-center bg-primary/10 text-primary">
-                    <Camera className="size-6 text-primary/70" />
-                  </div>
-                )}
+        <form onSubmit={handleSubmit} className="flex-1 space-y-4 py-4">
+          {/* Profile Photo Upload via Multer API */}
+          <div className="flex items-center gap-4 rounded-lg border border-border/80 bg-muted/20 p-3">
+            <div className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-dashed border-border bg-muted/50">
+              <SafeImage
+                src={previewUrl}
+                alt="Preview"
+                className="size-full object-cover"
+                fallback={<Camera className="size-6 text-muted-foreground" />}
+              />
+              {uploadPhotoMutation.isPending && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/40">
+                  <Loader2 className="size-5 animate-spin text-white" />
+                </div>
+              )}
+            </div>
 
-                {uploadPhotoMutation.isPending && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-xs">
-                    <Loader2 className="size-5 animate-spin text-primary" />
-                  </div>
-                )}
-              </div>
-
-              <div className="flex flex-col gap-1.5 min-w-0">
-                <div className="flex items-center gap-2">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    onChange={handleFileSelect}
-                    className="hidden"
-                    id="staff-photo-upload"
-                  />
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-foreground">Profile Picture</p>
+              <p className="text-[11px] text-muted-foreground">JPG, PNG or WEBP up to 5MB.</p>
+              <div className="flex items-center gap-2 pt-1">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/jpg"
+                  className="hidden"
+                  onChange={handleFileSelect}
+                  disabled={uploadPhotoMutation.isPending}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs gap-1.5"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadPhotoMutation.isPending}
+                >
+                  <Upload className="size-3" />
+                  {previewUrl ? "Change Photo" : "Upload Photo"}
+                </Button>
+                {previewUrl && (
                   <Button
                     type="button"
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
+                    className="h-7 text-xs text-destructive hover:bg-destructive/10"
+                    onClick={handleRemovePhoto}
                     disabled={uploadPhotoMutation.isPending}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="h-8 gap-1.5 text-xs font-semibold"
                   >
-                    {uploadPhotoMutation.isPending ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <Upload className="size-3.5" />
-                    )}
-                    {previewUrl ? "Change Photo" : "Upload Photo"}
+                    Remove
                   </Button>
-
-                  {previewUrl && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={uploadPhotoMutation.isPending}
-                      onClick={handleRemovePhoto}
-                      className="h-8 px-2 text-xs text-muted-foreground hover:text-destructive"
-                    >
-                      <Trash2 className="size-3.5" />
-                      <span className="sr-only sm:not-sr-only">Remove</span>
-                    </Button>
-                  )}
-                </div>
-                <p className="text-[11px] text-muted-foreground">
-                  JPG, PNG, WebP up to 5MB. Multer file upload with live preview.
-                </p>
+                )}
               </div>
             </div>
           </div>
@@ -279,6 +324,55 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
             </div>
           </div>
 
+          {/* Assigned State(s) */}
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-semibold text-muted-foreground">
+                Assigned State(s)
+              </label>
+              {selectedStates.length > 0 && (
+                <span className="text-[10px] text-muted-foreground font-medium">
+                  {selectedStates.length} selected
+                </span>
+              )}
+            </div>
+            <MultiDropdownSelect
+              values={selectedStates}
+              onChange={handleStatesChange}
+              options={stateOptions}
+              placeholder="Select state(s)..."
+              searchPlaceholder="Search states..."
+            />
+          </div>
+
+          {/* Assigned District(s) - Only displayed once at least one state has been selected */}
+          {selectedStates.length > 0 && (
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-muted-foreground">
+                  Assigned District(s)
+                </label>
+                {selectedDistricts.length > 0 && (
+                  <span className="text-[10px] text-muted-foreground font-medium">
+                    {selectedDistricts.length} selected
+                  </span>
+                )}
+              </div>
+              <MultiDropdownSelect
+                values={selectedDistricts}
+                onChange={setSelectedDistricts}
+                options={districtOptions}
+                placeholder={
+                  districtOptions.length > 0
+                    ? "Select district(s)..."
+                    : "No districts found for selected state(s)"
+                }
+                searchPlaceholder="Search districts..."
+                disabled={districtOptions.length === 0}
+              />
+            </div>
+          )}
+
           {/* Phone (Only for Create) */}
           {!isEditing && (
             <div>
@@ -323,17 +417,17 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
 
           {/* Address */}
           <div>
-            <label className="block text-xs font-semibold text-muted-foreground mb-1">Address / Location</label>
+            <label className="block text-xs font-semibold text-muted-foreground mb-1">Address / Street</label>
             <textarea
               rows={2}
               value={address}
               onChange={(e) => setAddress(e.target.value)}
-              placeholder="e.g. 42 Main Bazaar, Madurai"
+              placeholder="e.g. 42 Main Bazaar, Gandhipuram"
               className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus:border-ring"
             />
           </div>
 
-          <DialogFooter className="pt-2">
+          <SheetFooter className="pt-4 border-t border-border mt-auto flex-row justify-end gap-2">
             <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
               Cancel
             </Button>
@@ -341,232 +435,12 @@ export function StaffModal({ open, staff, onClose, onSaveCreate, onSaveUpdate, i
               <Save className="size-4" />
               {isPending ? "Saving..." : isEditing ? "Update Details" : "Create Staff"}
             </Button>
-          </DialogFooter>
+          </SheetFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }
 
-interface ResetPasswordModalProps {
-  open: boolean;
-  staff: StaffItem | null;
-  onClose: () => void;
-  onReset: (id: string, newPassword: string) => Promise<void>;
-  isPending: boolean;
-}
-
-/**
- * Modal for admin to securely reset a staff member's password.
- */
-export function ResetPasswordModal({ open, staff, onClose, onReset, isPending }: ResetPasswordModalProps) {
-  const [newPassword, setNewPassword] = React.useState("");
-  const [showPassword, setShowPassword] = React.useState(false);
-  const [error, setError] = React.useState("");
-
-  React.useEffect(() => {
-    setNewPassword("");
-    setError("");
-  }, [open]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newPassword || newPassword.length < 6) {
-      setError("New password must be at least 6 characters");
-      return;
-    }
-    if (!staff) return;
-
-    try {
-      await onReset(staff.id, newPassword);
-      onClose();
-    } catch {
-      // Handled by toast
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base font-bold">
-            <KeyRound className="size-4 text-primary" />
-            Reset Password
-          </DialogTitle>
-        </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-          <div className="rounded-md border border-border bg-muted/40 p-3 text-xs">
-            <p className="font-semibold text-foreground">{staff?.name || "Staff Member"}</p>
-            <p className="text-muted-foreground mt-0.5">Staff ID: <span className="font-medium text-foreground">{staff?.staffId || "—"}</span></p>
-            <p className="text-muted-foreground">Phone: <span className="font-medium text-foreground">+91 {staff?.phone}</span></p>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-muted-foreground mb-1">
-              New Password <span className="text-destructive">*</span>
-            </label>
-            <Input
-              type={showPassword ? "text" : "password"}
-              placeholder="Enter minimum 6 characters"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              endAdornment={
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="grid w-8 place-items-center text-muted-foreground hover:text-foreground"
-                >
-                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                </button>
-              }
-              error={error}
-            />
-          </div>
-
-          <DialogFooter className="pt-2">
-            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isPending} className="gap-2">
-              <KeyRound className="size-4" />
-              {isPending ? "Resetting..." : "Reset Password"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-interface ResetPhoneModalProps {
-  open: boolean;
-  staff: StaffItem | null;
-  onClose: () => void;
-  onResetPhone: (id: string, newPhone: string) => Promise<void>;
-  isPending: boolean;
-}
-
-/**
- * Modal for admin to update/reset a staff member's login phone number.
- */
-export function ResetPhoneModal({ open, staff, onClose, onResetPhone, isPending }: ResetPhoneModalProps) {
-  const [newPhone, setNewPhone] = React.useState("");
-  const [error, setError] = React.useState("");
-
-  React.useEffect(() => {
-    setNewPhone("");
-    setError("");
-  }, [open]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanPhone = newPhone.replace(/\D/g, "");
-    if (cleanPhone.length < 10) {
-      setError("Please enter a valid 10-digit phone number");
-      return;
-    }
-    if (!staff) return;
-
-    try {
-      await onResetPhone(staff.id, cleanPhone);
-      onClose();
-    } catch {
-      // Handled by toast
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base font-bold">
-            <Smartphone className="size-4 text-primary" />
-            Update Login Phone Number
-          </DialogTitle>
-        </DialogHeader>
-
-        <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-          <div className="rounded-md border border-border bg-muted/40 p-3 text-xs">
-            <p className="font-semibold text-foreground">{staff?.name || "Staff Member"}</p>
-            <p className="text-muted-foreground mt-0.5">Staff ID: <span className="font-medium text-foreground">{staff?.staffId || "—"}</span></p>
-            <p className="text-muted-foreground">Current Phone: <span className="font-medium text-foreground">+91 {staff?.phone}</span></p>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-muted-foreground mb-1">
-              New 10-Digit Phone Number <span className="text-destructive">*</span>
-            </label>
-            <Input
-              type="tel"
-              placeholder="98765 43210"
-              value={newPhone}
-              onChange={(e) => setNewPhone(e.target.value)}
-              startAdornment={<span className="pl-3 pr-2 text-xs font-medium text-muted-foreground">+91</span>}
-              error={error}
-            />
-          </div>
-
-          <DialogFooter className="pt-2">
-            <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isPending} className="gap-2">
-              <Smartphone className="size-4" />
-              {isPending ? "Updating..." : "Update Phone"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-interface DeleteStaffModalProps {
-  open: boolean;
-  staff: StaffItem | null;
-  onClose: () => void;
-  onConfirm: (id: string) => Promise<void>;
-  isPending: boolean;
-}
-
-/**
- * Confirmation dialog for removing a staff member.
- */
-export function DeleteStaffModal({ open, staff, onClose, onConfirm, isPending }: DeleteStaffModalProps) {
-  if (!staff) return null;
-
-  return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 text-base font-bold text-destructive">
-            <ShieldAlert className="size-5" />
-            Remove Staff Member
-          </DialogTitle>
-        </DialogHeader>
-        <p className="text-xs text-muted-foreground leading-relaxed pt-2">
-          Are you sure you want to remove <span className="font-semibold text-foreground">{staff.name || staff.phone}</span> ({staff.staffId || "Staff"})?
-          This action will immediately revoke their access to the system.
-        </p>
-        <DialogFooter className="pt-4">
-          <Button variant="outline" onClick={onClose} disabled={isPending}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={isPending}
-            onClick={async () => {
-              await onConfirm(staff.id);
-              onClose();
-            }}
-            className="gap-2"
-          >
-            <Trash2 className="size-4" />
-            {isPending ? "Removing..." : "Remove"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
+// Export StaffModal alias for smooth compatibility
+export const StaffModal = StaffDrawer;

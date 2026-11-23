@@ -4,8 +4,7 @@ import { Check, ClipboardList, Download, ExternalLink, FileText, MapPin, X } fro
 import { CELL, MONEY, PAGE_SIZE, ROW_CLASS, ROW_INTERACTIVE, TableEmpty, TableFilter, TableHead, TablePager, TableScroll, TableSearch, TableShell, TableSummary, TableToolbar } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
-import { formatExpenseDate } from "@/lib/expenses";
-import { filterOrders, orderTotals, type Order } from "@/lib/orders";
+import { filterOrders, formatOrderDate, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { useOrdersQuery } from "@/hooks/useOrders";
 import { useProductsQuery } from "@/hooks/useProducts";
@@ -63,6 +62,9 @@ export function AdminOrders() {
         couponCode: (o as any).couponCode,
         couponTitle: (o as any).couponTitle,
         discount: o.discount || 0,
+        camphorDiscount: (o as any).camphorDiscount || 0,
+        otherDiscount: (o as any).otherDiscount || 0,
+        couponDiscount: (o as any).couponDiscount || 0,
         remark: (o as any).remark,
       }));
     }
@@ -111,11 +113,11 @@ export function AdminOrders() {
     <section aria-label="Orders">
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div className="mb-2 flex items-center gap-2">
-            <p className="text-xs font-semibold text-primary">FIELD OPERATIONS</p>
+          <div className="mb-1.5 flex items-center gap-2">
+            <p className="app-kicker">FIELD OPERATIONS</p>
           </div>
-          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Orders</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+          <h1 className="app-page-title">Orders</h1>
+          <p className="app-subtitle mt-1 max-w-2xl">
             Realtime orders sent by field sales staff with GPS proof &amp; invoice tracking.
           </p>
         </div>
@@ -190,7 +192,7 @@ export function AdminOrders() {
               >
                 {/* Brand Primary Color styled order number matching user request & screenshot */}
                 <span className="truncate text-sm font-semibold text-primary">{o.number}</span>
-                <span className={CELL}>{formatExpenseDate(o.date)}</span>
+                <span className={CELL}>{formatOrderDate(o.date)}</span>
                 <span className={CELL}>{o.staffName}</span>
                 <span className="min-w-0"><span className="block truncate text-sm font-medium text-foreground">{o.storeName}</span><span className="block truncate text-xs text-muted-foreground">{o.area}</span></span>
                 <span className={CELL}>{o.city}</span>
@@ -259,7 +261,7 @@ function OrderPanel({
           <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-4">
             <div className="min-w-0">
               <Dialog.Title className="font-display text-lg font-semibold">Order {o.number}</Dialog.Title>
-              <p className="mt-0.5 text-xs text-muted-foreground">{formatExpenseDate(o.date)} · {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{formatOrderDate(o.date)} · {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>
             </div>
             <Dialog.Close asChild><Button variant="ghost" size="icon" aria-label="Close"><X /></Button></Dialog.Close>
           </div>
@@ -356,9 +358,20 @@ function OrderPanel({
                 </table>
               </div>
             </div>
-            <dl className="space-y-1.5">
-              <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{formatRupees(t.subtotal)}</dd></div>
-              {o.couponCode && <div className="flex justify-between"><dt className="text-muted-foreground">Coupon {o.couponCode}</dt><dd className="tabular-nums">−{formatRupees(t.discount)}</dd></div>}
+            <dl className="space-y-1.5 text-xs">
+              <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums font-medium">{formatRupees(t.subtotal)}</dd></div>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                <dt>Camphor discount{matchedStore?.camphorDiscount ? ` (${matchedStore.camphorDiscount}%)` : ""}</dt>
+                <dd className="tabular-nums">{o.camphorDiscount && o.camphorDiscount > 0 ? `−${formatRupees(o.camphorDiscount)}` : "₹0.00"}</dd>
+              </div>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                <dt>Other product discount{matchedStore?.otherDiscount ? ` (${matchedStore.otherDiscount}%)` : ""}</dt>
+                <dd className="tabular-nums">{o.otherDiscount && o.otherDiscount > 0 ? `−${formatRupees(o.otherDiscount)}` : "₹0.00"}</dd>
+              </div>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                <dt>Coupon discount{o.couponCode ? ` (${o.couponCode})` : ""}</dt>
+                <dd className="tabular-nums">{o.couponDiscount && o.couponDiscount > 0 ? `−${formatRupees(o.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `−${formatRupees(t.discount)}` : "₹0.00")}</dd>
+              </div>
               <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatRupees(t.gst)}</dd></div>
               <div className="flex justify-between border-t border-border pt-2 text-base font-semibold"><dt>Order total</dt><dd className="tabular-nums">{formatRupees(t.total)}</dd></div>
             </dl>

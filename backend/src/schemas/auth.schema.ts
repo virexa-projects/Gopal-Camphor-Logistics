@@ -43,6 +43,10 @@ export const updateProfileSchema = z.object({
   gstin: z.string().trim().max(30).optional(),
   tagline: z.string().trim().max(200).optional(),
   address: z.string().trim().max(500).optional(),
+  city: z.string().trim().max(100).optional(),
+  state: z.string().trim().max(100).optional(),
+  stateCode: z.string().trim().max(10).optional(),
+  pan: z.string().trim().max(20).optional(),
   photo: z.string().trim().optional(),
 });
 

@@ -217,9 +217,9 @@ export function AdminOffers() {
     <section aria-label="Offers">
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="mb-2 text-xs font-semibold text-primary">CATALOG CONTROL</p>
-          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Offers &amp; Coupons</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+          <p className="app-kicker mb-1.5">CATALOG CONTROL</p>
+          <h1 className="app-page-title">Offers &amp; Coupons</h1>
+          <p className="app-subtitle mt-1 max-w-2xl">
             Generate promo codes and order threshold discounts. Marketing staff see and apply these in real-time during order booking.
           </p>
         </div>

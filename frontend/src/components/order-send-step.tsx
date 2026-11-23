@@ -1,5 +1,4 @@
 import {
-  ArrowLeft,
   MapPin,
   Navigation,
   Plus,
@@ -10,8 +9,10 @@ import {
   Trash2,
   PlusCircle,
   CheckCircle2,
+  Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SafeImage } from "@/components/ui/safe-image";
 import { Textarea } from "@/components/ui/textarea";
 import { formatRupees, type Store } from "@/lib/workspace-data";
 import { QuantityStepper } from "@/components/quantity-stepper";
@@ -38,9 +39,15 @@ interface OrderSendStepProps {
   offers: Coupon[];
   allCoupons?: Coupon[] | undefined;
   appliedCoupon: Coupon | null;
+  appliedCode?: string | undefined;
   offerNote: string;
   subtotal: number;
   discount: number;
+  camphorDiscount?: number | undefined;
+  camphorDiscountRate?: number | undefined;
+  otherDiscount?: number | undefined;
+  otherDiscountRate?: number | undefined;
+  couponDiscount?: number | undefined;
   gst?: number;
   gstAfterDiscount?: number;
   total: number;
@@ -75,9 +82,15 @@ export function OrderSendStep({
   offers,
   allCoupons,
   appliedCoupon,
+  appliedCode,
   offerNote,
   subtotal,
   discount,
+  camphorDiscount = 0,
+  camphorDiscountRate = 0,
+  otherDiscount = 0,
+  otherDiscountRate = 0,
+  couponDiscount = 0,
   gst,
   gstAfterDiscount,
   total,
@@ -102,21 +115,13 @@ export function OrderSendStep({
   return (
     <section aria-label="Send order" className="w-full max-w-full overflow-x-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-x-6 xl:grid-cols-[minmax(0,1fr)_370px] xl:gap-x-8 2xl:grid-cols-[minmax(0,1fr)_390px]">
       <div className="mb-5 hidden sm:block lg:col-span-2 lg:mb-8">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="mb-2 inline-flex h-8 gap-1.5 px-0 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-          onClick={onBackToProducts}
-        >
-          <ArrowLeft className="size-4" /> Back to products
-        </Button>
-        <div className="mb-1.5 flex items-center gap-2 text-[10px] font-semibold text-primary sm:text-xs">
-          <span className="size-1.5 rounded-full bg-primary" /> STEP 3 OF 3
+        <div className="app-kicker mb-1.5 flex items-center gap-1.5">
+          <span className="size-1.5 rounded-full bg-primary" /> Step 3 of 3 · Review & Send
         </div>
-        <h1 className="font-display text-[23px] font-semibold leading-tight sm:text-[28px]">
+        <h1 className="app-page-title">
           Send the order
         </h1>
-        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+        <p className="app-subtitle mt-1">
           Check the items and GPS visit proof, then share with the sales team.
         </p>
       </div>
@@ -137,15 +142,27 @@ export function OrderSendStep({
                   </p>
                 </div>
               </div>
-              {onStartNextOrder && (
-                <Button
-                  size="sm"
-                  className="shrink-0 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer font-semibold shadow-xs"
-                  onClick={onStartNextOrder}
-                >
-                  <PlusCircle className="size-4" /> Start Next Order
-                </Button>
-              )}
+              <div className="flex items-center gap-2">
+                {savedOrderNumber && (
+                  <a
+                    href={`/api/orders/${savedOrderNumber}/excel`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-600/40 bg-white dark:bg-card px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors shadow-xs"
+                  >
+                    <Download className="size-3.5" /> Download Excel (.xlsx)
+                  </a>
+                )}
+                {onStartNextOrder && (
+                  <Button
+                    size="sm"
+                    className="shrink-0 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer font-semibold shadow-xs"
+                    onClick={onStartNextOrder}
+                  >
+                    <PlusCircle className="size-4" /> Start Next Order
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -163,6 +180,20 @@ export function OrderSendStep({
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {[selectedStore?.state, selectedStore?.district, city].filter(Boolean).join(", ")} · {agency}
               </p>
+              {selectedStore && (selectedStore.camphorDiscount || selectedStore.otherDiscount) ? (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  {selectedStore.camphorDiscount ? (
+                    <span className="inline-flex items-center rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      Camphor: {selectedStore.camphorDiscount}%
+                    </span>
+                  ) : null}
+                  {selectedStore.otherDiscount ? (
+                    <span className="inline-flex items-center rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                      Other: {selectedStore.otherDiscount}%
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
 
               {/* High-accuracy GPS coords display */}
               {hasCoordinates && location ? (
@@ -225,12 +256,12 @@ export function OrderSendStep({
               {cartDetails.map((line) => (
                 <div key={line.product.id} className="py-3 sm:py-3.5">
                   <div className="flex items-start gap-3">
-                    <img
+                    <SafeImage
                       src={line.product.image}
                       alt={line.product.name}
                       width={1024}
                       height={1024}
-                      className="size-12 shrink-0 rounded-md object-cover border border-border"
+                      className="size-12 sm:size-14 shrink-0 rounded-lg object-contain p-1 bg-muted/20 border border-border"
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -304,7 +335,7 @@ export function OrderSendStep({
               offers={offers}
               allCoupons={allCoupons}
               subtotal={subtotal}
-              appliedCode={appliedCoupon?.code ?? ""}
+              appliedCode={appliedCode || appliedCoupon?.code || ""}
               note={offerNote}
               agency={agency}
               onApply={(code) => {
@@ -327,6 +358,11 @@ export function OrderSendStep({
               gst={gst ?? gstAfterDiscount ?? 0}
               total={total}
               discount={discount}
+              camphorDiscount={camphorDiscount}
+              camphorDiscountRate={camphorDiscountRate}
+              otherDiscount={otherDiscount}
+              otherDiscountRate={otherDiscountRate}
+              couponDiscount={couponDiscount}
               code={appliedCoupon?.code}
             />
           </div>
@@ -365,21 +401,36 @@ export function OrderSendStep({
             gst={gst ?? gstAfterDiscount ?? 0}
             total={total}
             discount={discount}
+            camphorDiscount={camphorDiscount}
+            camphorDiscountRate={camphorDiscountRate}
+            otherDiscount={otherDiscount}
+            otherDiscountRate={otherDiscountRate}
+            couponDiscount={couponDiscount}
             code={appliedCoupon?.code}
           />
 
           <div className="mt-5 space-y-2.5">
             {isOrderSaved && onStartNextOrder && (
               <Button
-                className="h-11 w-full gap-2 text-xs font-semibold cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
+                className="h-11 sm:h-12 w-full gap-2 text-xs sm:text-sm font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
                 onClick={onStartNextOrder}
               >
                 <PlusCircle className="size-4" /> Start Next Order
               </Button>
             )}
+            {isOrderSaved && savedOrderNumber && (
+              <a
+                href={`/api/orders/${savedOrderNumber}/excel`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-emerald-700 transition-colors shadow-xs"
+              >
+                <Download className="size-4" /> Download Order Excel (.xlsx)
+              </a>
+            )}
             <Button
               variant={isOrderSaved ? "outline" : "default"}
-              className="h-11 w-full gap-2 text-xs font-semibold cursor-pointer shadow-xs"
+              className="h-11 sm:h-12 w-full gap-2 text-xs sm:text-sm font-semibold cursor-pointer shadow-xs"
               disabled={!cartDetails.length || !selectedStore}
               onClick={onSendWhatsapp}
             >
@@ -393,7 +444,7 @@ export function OrderSendStep({
           offers={offers}
           allCoupons={allCoupons}
           subtotal={subtotal}
-          appliedCode={appliedCoupon?.code ?? ""}
+          appliedCode={appliedCode || appliedCoupon?.code || ""}
           note={offerNote}
           agency={agency}
           onApply={(code) => {

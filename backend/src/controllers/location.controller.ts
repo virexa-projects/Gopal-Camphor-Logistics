@@ -9,7 +9,12 @@ import {
   locationQuerySchema,
   type LocationQueryInput,
 } from "../schemas/location.schema.js";
-import { escapeRegex, autoSeedLocationsIfEmpty } from "./location.helpers.js";
+import {
+  escapeRegex,
+  autoSeedLocationsIfEmpty,
+  dedupeCaseInsensitive,
+  cleanupLegacyLocationDuplicates,
+} from "./location.helpers.js";
 
 /**
  * GET /api/locations
@@ -99,6 +104,7 @@ export async function getLocations(req: Request, res: Response): Promise<void> {
 export async function getLocationTree(_req: Request, res: Response): Promise<void> {
   try {
     await autoSeedLocationsIfEmpty();
+    await cleanupLegacyLocationDuplicates();
 
     const locations = await Location.find({ active: true })
       .select("state district city")
@@ -113,7 +119,10 @@ export async function getLocationTree(_req: Request, res: Response): Promise<voi
     const citiesByState: Record<string, string[]> = {};
 
     for (const loc of locations) {
-      const state = loc.state?.trim();
+      let state = loc.state?.trim() || "";
+      if (state.replace(/[\s_-]+/g, "").toLowerCase() === "tamilnadu") {
+        state = "Tamil Nadu";
+      }
       const district = loc.district?.trim();
       const city = loc.city?.trim();
 
@@ -122,14 +131,14 @@ export async function getLocationTree(_req: Request, res: Response): Promise<voi
         if (!districtsByState[state]) {
           districtsByState[state] = [];
         }
-        if (district && !districtsByState[state].includes(district)) {
+        if (district && !districtsByState[state].some((d) => d.toLowerCase() === district.toLowerCase())) {
           districtsByState[state].push(district);
         }
         if (city) {
           if (!citiesByState[state]) {
             citiesByState[state] = [];
           }
-          if (!citiesByState[state].includes(city)) {
+          if (!citiesByState[state].some((c) => c.toLowerCase() === city.toLowerCase())) {
             citiesByState[state].push(city);
           }
         }
@@ -140,7 +149,7 @@ export async function getLocationTree(_req: Request, res: Response): Promise<voi
         if (!citiesByDistrict[district]) {
           citiesByDistrict[district] = [];
         }
-        if (city && !citiesByDistrict[district].includes(city)) {
+        if (city && !citiesByDistrict[district].some((c) => c.toLowerCase() === city.toLowerCase())) {
           citiesByDistrict[district].push(city);
         }
       }
@@ -153,9 +162,9 @@ export async function getLocationTree(_req: Request, res: Response): Promise<voi
     res.json({
       success: true,
       data: {
-        states: Array.from(statesSet).sort(),
-        districts: Array.from(districtsSet).sort(),
-        cities: Array.from(citiesSet).sort(),
+        states: dedupeCaseInsensitive(Array.from(statesSet)),
+        districts: dedupeCaseInsensitive(Array.from(districtsSet)),
+        cities: dedupeCaseInsensitive(Array.from(citiesSet)),
         districtsByState,
         citiesByDistrict,
         citiesByState,

@@ -3,70 +3,41 @@ import ExcelJS from "exceljs";
 import { Readable } from "stream";
 import path from "path";
 import { Product } from "../models/product.model.js";
-import { Price } from "../models/price.model.js";
 import { broadcastCatalogUpdate } from "../websocket.js";
 
 /**
- * Helper to auto-generate the next unique product code sequence (PRD-1001, etc.)
- */
-async function generateNextProductCode(): Promise<string> {
-  const products = await Product.find({ code: { $regex: /^PRD-\d+$/ } })
-    .select("code")
-    .lean();
-
-  let maxSeq = 1000;
-  for (const p of products) {
-    if (p.code) {
-      const match = p.code.match(/^PRD-(\d+)$/);
-      if (match && match[1]) {
-        const num = parseInt(match[1], 10);
-        if (num > maxSeq) {
-          maxSeq = num;
-        }
-      }
-    }
-  }
-
-  let candidateSeq = maxSeq + 1;
-  while (await Product.exists({ code: `PRD-${candidateSeq}` })) {
-    candidateSeq++;
-  }
-
-  return `PRD-${candidateSeq}`;
-}
-
-/**
- * Standardize column names to known product properties (Rule 1 & Rule 9).
+ * Standardize column names to standard product properties:
+ * CODE, CATEGORY, PRODUCT, PACK, BASIC RATE, GST (Rule 1 & Rule 9).
  */
 function normalizeHeaderKey(header: string): string {
   const clean = header.toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (clean.includes("name") || clean === "product" || clean === "item" || clean === "title") return "name";
+  if (clean === "code" || clean.includes("code") || clean === "sku") return "code";
   if (clean.includes("cat")) return "category";
-  if (clean.includes("unit") || clean.includes("pack") || clean.includes("uom")) return "unit";
-  if (clean.includes("price") || clean.includes("rate") || clean.includes("mrp") || clean.includes("amount")) return "price";
+  if (clean === "product" || clean.includes("product") || clean.includes("name") || clean === "item") return "name";
+  if (clean === "pack" || clean.includes("pack") || clean.includes("unit") || clean.includes("uom")) return "pack";
   if (clean.includes("gst") || clean.includes("tax")) return "gstRate";
-  if (clean.includes("code") || clean === "sku") return "code";
-  if (clean.includes("desc")) return "description";
-  if (clean.includes("status") || clean.includes("active") || clean.includes("visible")) return "active";
-  if (clean.includes("image") || clean.includes("photo")) return "image";
+  if (clean.includes("basic")) return "basicRate";
+  if (clean.includes("rate") || clean.includes("price") || clean.includes("amount")) {
+    if (clean.includes("sale") || clean.includes("selling")) return "salesRate";
+    if (clean.includes("mrp")) return "mrp";
+    return "basicRate";
+  }
   return clean;
 }
 
 interface ParsedProductRow {
-  name: string;
+  code: string;
   category: string;
-  unit: string;
-  description: string;
-  code?: string;
-  price?: number;
-  gstRate?: number;
-  active: boolean;
-  image: string;
+  name: string;
+  pack: string;
+  basicRate: number;
+  gstRate: number;
 }
 
 /**
  * POST /api/products/import
- * High-performance spreadsheet importer for CSV and Excel (.xlsx, .xls) catalogs (Rule 8, Rule 9, Rule 10).
+ * High-performance spreadsheet importer for CSV and Excel (.xlsx, .xls) catalogs.
+ * Strictly accepts 5 standard columns: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE.
  */
 export async function importProducts(req: Request, res: Response) {
   try {
@@ -111,7 +82,7 @@ export async function importProducts(req: Request, res: Response) {
 
     const parsedRows: ParsedProductRow[] = [];
 
-    // 2. Parse data rows
+    // 2. Parse data rows strictly requiring CODE and PRODUCT
     worksheet.eachRow((row, rowNumber) => {
       if (rowNumber === 1) return; // Skip headers
 
@@ -119,7 +90,6 @@ export async function importProducts(req: Request, res: Response) {
       row.eachCell((cell, colNumber) => {
         const key = headerMap[colNumber];
         if (key) {
-          // Handle cell types (hyperlinks, rich text, formula results)
           let val = cell.value;
           if (val && typeof val === "object") {
             if ("text" in val) val = (val as any).text;
@@ -129,62 +99,56 @@ export async function importProducts(req: Request, res: Response) {
         }
       });
 
+      const code = (rowData["code"] || "").trim().toUpperCase();
       const name = (rowData["name"] || "").trim();
-      if (!name) return; // Skip empty rows
+
+      // Require both code and product name from the spreadsheet
+      if (!code || !name) return;
 
       const category = (rowData["category"] || "Camphor").trim();
-      const unit = (rowData["unit"] || "1 pack").trim();
-      const description = (rowData["description"] || "").trim();
-      const code = rowData["code"] ? rowData["code"].trim().toUpperCase() : undefined;
-      const rawPrice = parseFloat(rowData["price"] || "0");
-      const price = !isNaN(rawPrice) && rawPrice > 0 ? rawPrice : undefined;
-      const rawGst = parseFloat(rowData["gstRate"] || "12");
-      const gstRate = !isNaN(rawGst) && rawGst >= 0 ? rawGst : 12;
-      const rawActive = (rowData["active"] || "true").toLowerCase();
-      const active = rawActive !== "false" && rawActive !== "0" && rawActive !== "inactive" && rawActive !== "no";
-      const image = (rowData["image"] || "").trim() || "/src/assets/camphor.webp";
+      const pack = (rowData["pack"] || "Box").trim();
+      const rawBasic = parseFloat(rowData["basicRate"] || "0");
+      const basicRate = !isNaN(rawBasic) && rawBasic >= 0 ? rawBasic : 0;
+      const rawGstStr = rowData["gstRate"] !== undefined && rowData["gstRate"] !== "" ? String(rowData["gstRate"]).replace("%", "").trim() : "0";
+      const rawGst = parseFloat(rawGstStr);
+      const gstRate = !isNaN(rawGst) && rawGst >= 0 && rawGst <= 100 ? rawGst : 0;
 
       parsedRows.push({
-        name,
-        category,
-        unit,
-        description,
         code,
-        price,
+        category,
+        name,
+        pack,
+        basicRate,
         gstRate,
-        active,
-        image,
       });
     });
 
     if (parsedRows.length === 0) {
       return res.status(400).json({
         success: false,
-        message: "No valid product rows found. Ensure at least a 'Name' column is provided.",
+        message: "No valid product rows found. Ensure CODE and PRODUCT columns are populated.",
       });
     }
 
     let createdCount = 0;
     let updatedCount = 0;
     const processedProducts: Array<{ id: string; name: string; code: string; isNew: boolean }> = [];
+    const DEFAULT_IMAGE = "/uploads/products/gopal-camphor-original.webp";
 
     for (const item of parsedRows) {
-      // Check existing product by code or unique name
-      let existing = null;
-      if (item.code) {
-        existing = await Product.findOne({ code: item.code });
-      }
-      if (!existing) {
-        existing = await Product.findOne({ name: { $regex: new RegExp(`^${item.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") } });
-      }
+      // Check existing product strictly by unique code (avoid overwriting products that share a display name)
+      const existing = await Product.findOne({ code: item.code });
 
       let productDoc;
       if (existing) {
+        existing.code = item.code;
+        existing.name = item.name;
         existing.category = item.category || existing.category;
-        existing.unit = item.unit || existing.unit;
-        if (item.description) existing.description = item.description;
-        if (item.image && item.image !== "/src/assets/camphor.webp") existing.image = item.image;
-        existing.active = item.active;
+        existing.unit = item.pack || existing.unit;
+        existing.pack = item.pack || existing.pack || item.pack;
+        existing.basicRate = item.basicRate;
+        existing.gstRate = item.gstRate;
+        existing.active = true;
         await existing.save();
         productDoc = existing;
         updatedCount++;
@@ -195,16 +159,18 @@ export async function importProducts(req: Request, res: Response) {
           isNew: false,
         });
       } else {
-        const productCode = item.code || (await generateNextProductCode());
         productDoc = await Product.create({
           name: item.name,
-          code: productCode,
+          code: item.code,
           category: item.category,
-          unit: item.unit,
-          description: item.description,
-          image: item.image,
-          images: [item.image],
-          active: item.active,
+          unit: item.pack,
+          pack: item.pack,
+          basicRate: item.basicRate,
+          gstRate: item.gstRate,
+          description: `${item.category} - ${item.pack}`,
+          image: DEFAULT_IMAGE,
+          images: [DEFAULT_IMAGE],
+          active: true,
         });
         createdCount++;
         processedProducts.push({
@@ -213,29 +179,6 @@ export async function importProducts(req: Request, res: Response) {
           code: productDoc.code,
           isNew: true,
         });
-      }
-
-      // Automatically configure baseline standard regional price if price is provided (Rule 1 & Rule 10)
-      if (item.price !== undefined && item.price > 0) {
-        await Price.findOneAndUpdate(
-          {
-            productId: productDoc._id.toString(),
-            state: "All states",
-            district: "All districts",
-            agency: "All agencies",
-          },
-          {
-            $set: {
-              productId: productDoc._id.toString(),
-              state: "All states",
-              district: "All districts",
-              agency: "All agencies",
-              amount: item.price,
-              gstRate: item.gstRate ?? 12,
-            },
-          },
-          { upsert: true, new: true, setDefaultsOnInsert: true }
-        );
       }
     }
 
@@ -246,7 +189,7 @@ export async function importProducts(req: Request, res: Response) {
 
     res.status(200).json({
       success: true,
-      message: `Successfully imported ${createdCount} new products and updated ${updatedCount} existing records.`,
+      message: `Successfully processed ${parsedRows.length} products: ${createdCount} created, ${updatedCount} updated.`,
       data: {
         totalRows: parsedRows.length,
         createdCount,
@@ -259,6 +202,38 @@ export async function importProducts(req: Request, res: Response) {
     res.status(500).json({
       success: false,
       message: "Failed to parse and import spreadsheet.",
+      error: error.message,
+    });
+  }
+}
+
+/**
+ * GET /api/products/export
+ * Exports all products with standard catalog columns: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE, GST.
+ */
+export async function exportProductsCsv(_req: Request, res: Response) {
+  try {
+    const products = await Product.find({}).sort({ code: 1, name: 1 }).lean();
+
+    const lines: string[] = ["CODE,CATEGORY,PRODUCT,PACK,BASIC RATE,GST"];
+    for (const prod of products) {
+      const code = prod.code || "";
+      const cat = prod.category || "Camphor";
+      const name = prod.name || "";
+      const pack = prod.pack || prod.unit || "Box";
+      const rate = typeof prod.basicRate === "number" ? prod.basicRate : 0;
+      const gst = typeof prod.gstRate === "number" ? prod.gstRate : 0;
+      const escape = (s: string) => `"${s.replace(/"/g, '""')}"`;
+      lines.push(`${escape(code)},${escape(cat)},${escape(name)},${escape(pack)},${rate.toFixed(2)},${gst}`);
+    }
+
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="Gopal_Camphor_Pricing.csv"');
+    res.status(200).send(lines.join("\r\n"));
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: "Failed to export product catalog CSV",
       error: error.message,
     });
   }

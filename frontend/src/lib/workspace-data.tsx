@@ -1,7 +1,7 @@
 import type { Coupon } from "@/lib/coupons";
-import type { Expense } from "@/lib/expenses";
 import { nextOrderNumber, type Order } from "@/lib/orders";
 import { createContext, useContext, useEffect, useMemo, useState, type Context, type ReactNode } from "react";
+import { matchLocationName } from "@/lib/price-resolver";
 
 export type Product = {
   id: string;
@@ -10,6 +10,9 @@ export type Product = {
   description: string;
   category: string;
   unit: string;
+  pack?: string | undefined;
+  basicRate?: number | undefined;
+  gstRate?: number | undefined;
   image: string;
   images?: string[] | undefined;
   active: boolean;
@@ -18,13 +21,20 @@ export type Product = {
 export type Store = {
   id: string;
   name: string;
+  code?: string | undefined;
   state: string;
   /** Used for district-wise pricing. Older outlets may not have one yet. */
   district?: string | undefined;
   city: string;
   area: string;
   address: string;
+  contactPhone?: string | undefined;
+  gst?: string | undefined;
   type?: ("agency" | "store") | undefined;
+  status?: ("active" | "inactive") | undefined;
+  camphorDiscount?: number | undefined;
+  otherDiscount?: number | undefined;
+  otherProductDiscount?: number | undefined;
 };
 
 export type RegionalPrice = {
@@ -58,7 +68,6 @@ export const STAFF_PERMISSIONS = [
   "Create orders",
   "Edit orders",
   "View catalog",
-  "Edit expenses",
   "Manage products",
   "Manage pricing",
   "Manage stores",
@@ -80,7 +89,7 @@ export function priceDistrict(price: RegionalPrice) {
 /**
  * Most specific rule wins: district+agency, district+all agencies,
  * all districts+agency, all districts+all agencies. Newest wins within a level.
- * Never falls back to another agency's or state's price.
+ * Falls back to "All states" if no state-specific price exists.
  */
 export function resolveProductPrice(
   prices: RegionalPrice[],
@@ -88,18 +97,60 @@ export function resolveProductPrice(
   state: string,
   district: string | undefined,
   agency: string,
+  productCode?: string,
 ) {
-  const newestFirst = prices.filter((price) => price.productId === productId && price.state === state).reverse();
-  const outletDistrict = district?.trim();
+  if (!prices || !Array.isArray(prices) || prices.length === 0) return undefined;
+  const outletDistrict = district?.trim() || "";
+
+  const matchProd = (pricePid: string) => {
+    const p = pricePid.trim().toLowerCase();
+    return p === productId.trim().toLowerCase() || (productCode && p === productCode.trim().toLowerCase());
+  };
+
+  // 1. First search in prices matching the specific state (using phonetic & suffix-tolerant location match)
+  const statePrices = prices
+    .filter(
+      (price) =>
+        matchProd(price.productId) &&
+        matchLocationName(price.state, state)
+    )
+    .reverse();
+
   const levels: Array<[string, string]> = [
     ...(outletDistrict ? ([[outletDistrict, agency], [outletDistrict, ALL_AGENCIES]] as Array<[string, string]>) : []),
     [ALL_DISTRICTS, agency],
     [ALL_DISTRICTS, ALL_AGENCIES],
   ];
+
   for (const [d, a] of levels) {
-    const match = newestFirst.find((price) => priceDistrict(price) === d && price.agency === a);
+    const match = statePrices.find(
+      (price) =>
+        matchLocationName(priceDistrict(price), d) &&
+        matchLocationName(price.agency || "", a)
+    );
     if (match) return match;
   }
+
+  // 2. If state was not "All states", fall back to "All states" baseline prices
+  if (!matchLocationName(state, "all states")) {
+    const allStatesPrices = prices
+      .filter(
+        (price) =>
+          matchProd(price.productId) &&
+          matchLocationName(price.state, "all states")
+      )
+      .reverse();
+
+    for (const [d, a] of levels) {
+      const match = allStatesPrices.find(
+        (price) =>
+          matchLocationName(priceDistrict(price), d) &&
+          matchLocationName(price.agency || "", a)
+      );
+      if (match) return match;
+    }
+  }
+
   return undefined;
 }
 
@@ -125,10 +176,6 @@ type WorkspaceContextValue = {
   addCoupon: (coupon: Omit<Coupon, "id">) => void;
   updateCoupon: (coupon: Coupon) => void;
   deleteCoupon: (id: string) => void;
-  expenses: Expense[];
-  addExpense: (expense: Omit<Expense, "id" | "createdAt">) => void;
-  updateExpense: (expense: Expense) => void;
-  deleteExpense: (id: string) => void;
   orders: Order[];
   addOrder: (order: Omit<Order, "id" | "number" | "createdAt"> & { orderNumber?: string }) => Order;
   updateOrder: (order: Order) => void;
@@ -156,7 +203,18 @@ const SESSION_KEY = "gopal-karpooram-preview-session";
 
 const initialProducts: Product[] = [];
 
-const initialStores: Store[] = [];
+const initialStores: Store[] = [
+  { id: "str-1001", name: "DMart Peelamedu", code: "STR-1001", city: "Coimbatore", state: "Tamil Nadu", area: "Peelamedu", district: "Coimbatore", address: "Avinashi Road, Near PSG Tech, Peelamedu, Coimbatore - 641004", contactPhone: "98765 11001", type: "store", status: "active" },
+  { id: "str-1002", name: "Reliance Smart Bazaar", code: "STR-1002", city: "Chennai", state: "Tamil Nadu", area: "Velachery", district: "Chennai", address: "100 Feet Bypass Road, Velachery, Chennai - 600042", contactPhone: "98765 11002", type: "store", status: "active" },
+  { id: "str-1003", name: "Sri Krishna Pooja Stores", code: "STR-1003", city: "Madurai", state: "Tamil Nadu", area: "Meenakshi Bazaar", district: "Madurai", address: "East Chithirai Street, Meenakshi Amman Temple Zone, Madurai - 625001", contactPhone: "98765 11003", type: "agency", status: "active" },
+  { id: "str-1004", name: "Saravana Supermarket", code: "STR-1004", city: "Tiruppur", state: "Tamil Nadu", area: "Tiruppur North", district: "Tiruppur", address: "Kumaran Road, Near Railway Station, Tiruppur - 641601", contactPhone: "98765 11004", type: "agency", status: "active" },
+  { id: "str-1005", name: "Nilgiris Supermarket", code: "STR-1005", city: "Bengaluru", state: "Karnataka", area: "Indiranagar", district: "Bengaluru Urban", address: "100 Feet Road, HAL 2nd Stage, Indiranagar, Bengaluru - 560038", contactPhone: "98765 11005", type: "store", status: "active" },
+  { id: "str-1006", name: "Malabar Pooja Mart", code: "STR-1006", city: "Kochi", state: "Kerala", area: "Edappally", district: "Ernakulam", address: "Toll Junction, Edappally, Kochi - 682024", contactPhone: "98765 11006", type: "agency", status: "active" },
+  { id: "str-1007", name: "Sri Venkateswara Stores", code: "STR-1007", city: "Tirupati", state: "Andhra Pradesh", area: "Balaji Colony", district: "Chittoor", address: "Bhavani Nagar Main Road, Tirupati - 517501", contactPhone: "98765 11007", type: "agency", status: "active" },
+  { id: "str-1008", name: "Jio Mart Wholesale", code: "STR-1008", city: "Salem", state: "Tamil Nadu", area: "Fairlands", district: "Salem", address: "Brindavan Road, Fairlands, Salem - 636016", contactPhone: "98765 11008", type: "store", status: "active" },
+  { id: "str-1009", name: "Kovai Murugan Agency", code: "STR-1009", city: "Coimbatore", state: "Tamil Nadu", area: "Gandhipuram", district: "Coimbatore", address: "Cross Cut Road, Gandhipuram, Coimbatore - 641012", contactPhone: "98765 11009", type: "agency", status: "active" },
+  { id: "str-1010", name: "Cauvery Pooja Emporium", code: "STR-1010", city: "Tiruchirappalli", state: "Tamil Nadu", area: "Srirangam", district: "Tiruchirappalli", address: "South Chithra Street, Srirangam, Trichy - 620006", contactPhone: "98765 11010", type: "agency", status: "active" },
+];
 
 const initialPrices: RegionalPrice[] = [];
 
@@ -173,11 +231,7 @@ export function normalizeStaff(person: StaffMember): StaffMember {
     status,
     phone: person.phone ?? "",
     password: person.password ?? "",
-    permissions: Array.isArray(person.permissions)
-      ? role === "Admin" && !person.permissions.includes("Edit expenses")
-        ? [...person.permissions, "Edit expenses"]
-        : person.permissions
-      : [...ROLE_PERMISSIONS[role]],
+    permissions: Array.isArray(person.permissions) ? person.permissions : [...ROLE_PERMISSIONS[role]],
   };
 }
 
@@ -187,7 +241,6 @@ type StoredWorkspace = {
   prices: RegionalPrice[];
   staff: StaffMember[];
   coupons?: Coupon[];
-  expenses?: Expense[];
   orders?: Order[];
 };
 
@@ -224,7 +277,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [prices, setPrices] = useState(initialPrices);
   const [staff, setStaff] = useState(initialStaff);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [currentStaffId, setCurrentStaffId] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -244,7 +296,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setPrices([]);
       setStaff(saved.staff.map(normalizeStaff));
       setCoupons(Array.isArray(saved.coupons) ? saved.coupons : []);
-      setExpenses(Array.isArray(saved.expenses) ? saved.expenses : []);
       setOrders(Array.isArray(saved.orders) ? saved.orders : []);
     } else {
       setStores([]);
@@ -285,22 +336,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     try {
       window.localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ products, stores, prices, staff, coupons, expenses, orders } satisfies StoredWorkspace),
+        JSON.stringify({ products, stores, prices, staff, coupons, orders } satisfies StoredWorkspace),
       );
     } catch {
       // The working screen remains usable if this browser blocks local storage.
     }
-  }, [hydrated, products, stores, prices, staff, coupons, expenses, orders]);
+  }, [hydrated, products, stores, prices, staff, coupons, orders]);
 
   const currentStaff = staff.find((person) => person.id === currentStaffId && person.status === "Active") ?? null;
 
   const value = useMemo<WorkspaceContextValue>(
     () => ({
-      expenses,
-      addExpense: (expense) =>
-        setExpenses((current) => [...current, { ...expense, id: crypto.randomUUID(), createdAt: new Date().toISOString() }]),
-      updateExpense: (expense) => setExpenses((current) => current.map((item) => (item.id === expense.id ? expense : item))),
-      deleteExpense: (id) => setExpenses((current) => current.filter((item) => item.id !== id)),
       orders,
       addOrder: (order) => {
         const num = order.orderNumber || nextOrderNumber(orders);
@@ -355,7 +401,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setStaff((current) => current.map((item) => (item.id === person.id ? person : item))),
       deleteStaff: (id) => setStaff((current) => current.filter((item) => item.id !== id)),
     }),
-    [products, stores, prices, staff, coupons, expenses, orders, hydrated, currentStaff],
+    [products, stores, prices, staff, coupons, orders, hydrated, currentStaff],
   );
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

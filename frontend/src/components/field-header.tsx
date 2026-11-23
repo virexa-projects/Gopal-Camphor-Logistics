@@ -19,9 +19,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ChevronDown, History, LogOut, RefreshCw, User, Wallet } from "lucide-react";
+import { ChevronDown, LogOut, RefreshCw, User } from "lucide-react";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useCompanyInfo } from "@/hooks/useAuth";
+import { SafeImage } from "@/components/ui/safe-image";
 
 /**
  * Clickable staff profile button that opens an account & logout dropdown menu (Rule 3 & Rule 4).
@@ -40,6 +41,11 @@ export function FieldProfileDropdown() {
       </Link>
     );
   }
+
+  const singleInitial = (staff.name ?? "S")
+    .trim()
+    .charAt(0)
+    .toUpperCase() || "S";
 
   const initials = (staff.name ?? "GK")
     .split(" ")
@@ -68,43 +74,63 @@ export function FieldProfileDropdown() {
           <button
             type="button"
             aria-label="Staff account menu"
-            className="flex items-center gap-1.5 sm:gap-2 rounded-full border border-border/80 bg-background/80 py-1 pl-1 pr-1.5 sm:pr-3 shadow-2xs backdrop-blur-xs transition-colors hover:border-primary/40 hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer shrink-0"
+            className="outline-none cursor-pointer focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 shrink-0"
           >
-            {avatarPhoto ? (
-              <img
+            {/* Mobile View (< lg): Single Initial Circle with Active Ring & Status Dot */}
+            <div className="relative flex size-9 items-center justify-center rounded-full p-0.5 border-2 border-primary hover:border-primary/80 lg:hidden shadow-xs">
+              <SafeImage
                 src={avatarPhoto}
                 alt={staff.name}
-                className="size-7 shrink-0 rounded-full object-cover border border-primary/20 sm:size-8"
+                className="size-full rounded-full object-cover"
+                fallback={
+                  <span className="grid size-full place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                    {singleInitial}
+                  </span>
+                }
               />
-            ) : (
-              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[11px] font-bold text-primary sm:size-8 sm:text-xs">
-                {initials}
-              </span>
-            )}
-            <div className="flex flex-col text-left min-w-0">
-              <span className="hidden text-[10px] text-muted-foreground sm:inline">Signed in as</span>
-              <span className="max-w-[65px] xs:max-w-[90px] sm:max-w-[140px] truncate text-xs font-semibold text-foreground">
-                {staff.name}
-              </span>
+              <span
+                className="absolute bottom-0 right-0 size-2.5 rounded-full bg-emerald-500 ring-2 ring-background"
+                aria-label="Active status"
+                title="Active"
+              />
             </div>
-            <ChevronDown className="size-3 sm:size-3.5 text-muted-foreground shrink-0" />
+
+            {/* Laptop / Desktop View (>= lg): Pill UI with Avatar, Signed in as & Name */}
+            <div className="hidden lg:flex items-center gap-2.5 rounded-full border border-border/80 bg-background/80 py-1 pl-1 pr-3 shadow-2xs backdrop-blur-xs transition-colors hover:border-primary/40 hover:bg-secondary/60">
+              <SafeImage
+                src={avatarPhoto}
+                alt={staff.name}
+                className="size-7 shrink-0 rounded-full object-cover border border-primary/20"
+                fallback={
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[11px] font-bold text-primary">
+                    {singleInitial}
+                  </span>
+                }
+              />
+              <div className="flex flex-col text-left min-w-0 pr-0.5">
+                <span className="text-[10px] text-muted-foreground leading-tight">Signed in as</span>
+                <span className="max-w-[160px] truncate text-xs font-semibold text-foreground leading-tight">
+                  {staff.name}
+                </span>
+              </div>
+              <ChevronDown className="size-3.5 text-muted-foreground shrink-0" />
+            </div>
           </button>
         </DropdownMenuTrigger>
 
         <DropdownMenuContent align="end" className="w-56 p-1.5 shadow-xl">
           <DropdownMenuLabel className="p-2">
             <div className="flex items-center gap-2.5">
-              {avatarPhoto ? (
-                <img
-                  src={avatarPhoto}
-                  alt={staff.name}
-                  className="size-9 shrink-0 rounded-full object-cover border border-primary/20"
-                />
-              ) : (
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">
-                  {initials}
-                </span>
-              )}
+              <SafeImage
+                src={avatarPhoto}
+                alt={staff.name}
+                className="size-9 shrink-0 rounded-full object-cover border border-primary/20"
+                fallback={
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                    {initials}
+                  </span>
+                }
+              />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-bold text-foreground">{staff.name}</p>
                 <p className="truncate text-[11px] text-muted-foreground">
@@ -112,12 +138,12 @@ export function FieldProfileDropdown() {
                 </p>
               </div>
             </div>
-            <div className="mt-2 flex items-center justify-between">
-              <span className="inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                {staff.role}
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <span className="inline-flex shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
+                {user?.role === "admin" ? "Admin" : user?.role === "marketing" ? "Marketing person" : staff.role}
               </span>
-              <span className="text-[10px] text-muted-foreground">
-                {staff.agency || "Field Sales"}
+              <span className="text-[10px] text-muted-foreground truncate text-right">
+                {user?.district ? `${user.district}, ${user.state || ""}` : (staff.agency || "All agencies")}
               </span>
             </div>
           </DropdownMenuLabel>
@@ -131,26 +157,6 @@ export function FieldProfileDropdown() {
             >
               <User className="size-4 text-muted-foreground" />
               <span>Account Details</span>
-            </Link>
-          </DropdownMenuItem>
-
-          <DropdownMenuItem asChild>
-            <Link
-              to="/orders"
-              className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium cursor-pointer"
-            >
-              <History className="size-4 text-muted-foreground" />
-              <span>Order History</span>
-            </Link>
-          </DropdownMenuItem>
-
-          <DropdownMenuItem asChild>
-            <Link
-              to="/expenses"
-              className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium cursor-pointer"
-            >
-              <Wallet className="size-4 text-muted-foreground" />
-              <span>Expenses</span>
             </Link>
           </DropdownMenuItem>
 
@@ -209,17 +215,16 @@ export function FieldHeader({ currentSection = "New order", onRefresh, isRefresh
       {/* Mobile Left Brand Mark (Strictly constrained with min-w-0 & truncate to prevent overflow, Rule 6) */}
       <div className="flex items-center gap-2 lg:hidden min-w-0 flex-1 mr-2">
         <Link to="/" className="flex items-center gap-2 min-w-0 max-w-full" title={companyName}>
-          {companyLogo ? (
-            <img
-              src={companyLogo}
-              alt={companyName}
-              className="size-7.5 shrink-0 rounded-lg object-cover border border-border shadow-xs sm:size-8"
-            />
-          ) : (
-            <span className="grid size-7.5 shrink-0 place-items-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shadow-xs sm:size-8">
-              {companyName.slice(0, 2).toUpperCase()}
-            </span>
-          )}
+          <SafeImage
+            src={companyLogo}
+            alt={companyName}
+            className="size-7.5 shrink-0 rounded-lg object-cover border border-border shadow-xs sm:size-8"
+            fallback={
+              <span className="grid size-7.5 shrink-0 place-items-center rounded-lg bg-primary text-xs font-bold text-primary-foreground shadow-xs sm:size-8">
+                {companyName.slice(0, 2).toUpperCase()}
+              </span>
+            }
+          />
           <div className="min-w-0 flex-1">
             <span className="block truncate font-display text-xs font-bold text-foreground">
               {companyName}

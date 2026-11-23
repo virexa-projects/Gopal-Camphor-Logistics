@@ -6,6 +6,9 @@ export interface IProduct extends Document {
   description: string;
   category: string;
   unit: string;
+  pack?: string;
+  basicRate: number;
+  gstRate: number;
   image: string;
   images: string[];
   active: boolean;
@@ -44,6 +47,22 @@ const productSchema = new Schema<IProduct>(
       required: [true, "Unit or packaging specification is required"],
       trim: true,
     },
+    pack: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    basicRate: {
+      type: Number,
+      default: 0,
+      min: [0, "Basic rate cannot be negative"],
+    },
+    gstRate: {
+      type: Number,
+      default: 0,
+      min: [0, "GST rate must be at least 0%"],
+      max: [100, "GST rate cannot exceed 100%"],
+    },
     image: {
       type: String,
       required: [true, "Primary product image is required"],
@@ -77,6 +96,7 @@ const productSchema = new Schema<IProduct>(
 // Compound index for category filtering and active status
 productSchema.index({ category: 1, active: 1 });
 productSchema.index({ active: 1, createdAt: -1 });
+productSchema.index({ basicRate: 1 });
 
 // Full-text search index for blazingly fast catalog search
 productSchema.index({

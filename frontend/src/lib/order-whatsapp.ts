@@ -19,6 +19,11 @@ export interface WhatsappOrderParams {
   }>;
   subtotal: number;
   discount: number;
+  camphorDiscount?: number | undefined;
+  camphorDiscountRate?: number | undefined;
+  otherDiscount?: number | undefined;
+  otherDiscountRate?: number | undefined;
+  couponDiscount?: number | undefined;
   gst?: number | undefined;
   gstAfterDiscount?: number | undefined;
   total: number;
@@ -39,6 +44,9 @@ export interface CreateOrderPayloadParams {
     lineTotal: number;
   }>;
   discount: number;
+  camphorDiscount?: number | undefined;
+  otherDiscount?: number | undefined;
+  couponDiscount?: number | undefined;
   appliedCoupon?: { code: string; title: string; type?: "percent" | "flat"; value?: number } | null | undefined;
   remark: string;
   accurateLocation: AccurateLocation | null;
@@ -61,6 +69,78 @@ const STORE_CITY_COORDINATES: Record<string, { lat: number; lng: number }> = {
 /**
  * Builds the typed ClientCreateOrderInput payload for the backend API (Rule 1, Rule 8).
  */
+export interface OrderDiscountsBreakdown {
+  camphorSubtotal: number;
+  otherSubtotal: number;
+  camphorDiscountRate: number;
+  otherDiscountRate: number;
+  camphorDiscountAmount: number;
+  otherDiscountAmount: number;
+  couponDiscountAmount: number;
+  totalDiscount: number;
+  finalTotal: number;
+}
+
+/**
+ * Calculates itemized store discounts (Camphor discount %, Other product discount %)
+ * alongside any applied coupon discount to produce an authoritative financial summary (Rule 1, Rule 9).
+ */
+export function calculateStoreOrderDiscounts(params: {
+  cartDetails: Array<{ lineTotal: number; product: { category?: string | undefined; name: string } }>;
+  store?: Store | undefined;
+  subtotal: number;
+  gst: number;
+  appliedCoupon?: { code: string; type: string; value: number; maxDiscount?: number | null | undefined } | null | undefined;
+  isCouponValid?: boolean | undefined;
+}): OrderDiscountsBreakdown {
+  const { cartDetails, store, subtotal, gst, appliedCoupon, isCouponValid } = params;
+
+  let camphorSubtotal = 0;
+  let otherSubtotal = 0;
+
+  for (const line of cartDetails) {
+    const cat = (line.product.category || "").toLowerCase().trim();
+    const name = (line.product.name || "").toLowerCase().trim();
+    const isCamphor = cat.includes("camphor") || name.includes("camphor") || name.includes("karpooram");
+    if (isCamphor) {
+      camphorSubtotal += line.lineTotal;
+    } else {
+      otherSubtotal += line.lineTotal;
+    }
+  }
+
+  const camphorDiscountRate = store?.camphorDiscount ?? 0;
+  const otherDiscountRate = store?.otherDiscount ?? (store as any)?.otherProductDiscount ?? 0;
+
+  const camphorDiscountAmount = Math.round((camphorSubtotal * (camphorDiscountRate / 100)) * 100) / 100;
+  const otherDiscountAmount = Math.round((otherSubtotal * (otherDiscountRate / 100)) * 100) / 100;
+
+  let couponDiscountAmount = 0;
+  if (appliedCoupon && isCouponValid) {
+    const raw = appliedCoupon.type === "percent" ? (subtotal * appliedCoupon.value) / 100 : appliedCoupon.value;
+    const capped = appliedCoupon.type === "percent" && appliedCoupon.maxDiscount ? Math.min(raw, appliedCoupon.maxDiscount) : raw;
+    couponDiscountAmount = Math.round(Math.min(capped, subtotal) * 100) / 100;
+  }
+
+  const totalDiscount = Math.min(
+    subtotal,
+    Math.round((camphorDiscountAmount + otherDiscountAmount + couponDiscountAmount) * 100) / 100
+  );
+  const finalTotal = Math.max(0, Math.round((subtotal - totalDiscount + gst) * 100) / 100);
+
+  return {
+    camphorSubtotal,
+    otherSubtotal,
+    camphorDiscountRate,
+    otherDiscountRate,
+    camphorDiscountAmount,
+    otherDiscountAmount,
+    couponDiscountAmount,
+    totalDiscount,
+    finalTotal,
+  };
+}
+
 export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCreateOrderInput {
   const {
     selectedStore,
@@ -70,6 +150,9 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
     agency,
     cartDetails,
     discount,
+    camphorDiscount,
+    otherDiscount,
+    couponDiscount,
     appliedCoupon,
     remark,
     accurateLocation,
@@ -109,6 +192,9 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
       ...(l.product.code ? { code: l.product.code } : {}),
     })),
     discount,
+    camphorDiscount: camphorDiscount ?? 0,
+    otherDiscount: otherDiscount ?? 0,
+    couponDiscount: couponDiscount ?? 0,
     ...(appliedCoupon?.code ? { couponCode: appliedCoupon.code } : {}),
     ...(appliedCoupon?.title ? { couponTitle: appliedCoupon.title } : {}),
     ...(appliedCoupon?.type ? { discountType: appliedCoupon.type } : {}),
@@ -138,6 +224,11 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     cartDetails,
     subtotal,
     discount,
+    camphorDiscount,
+    camphorDiscountRate,
+    otherDiscount,
+    otherDiscountRate,
+    couponDiscount,
     gst,
     gstAfterDiscount,
     total,
@@ -180,7 +271,9 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     ),
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Subtotal: ${formatRupees(subtotal)}`,
-    ...(appliedCoupon ? [`Coupon ${appliedCoupon.code} (${appliedCoupon.title}): -${formatRupees(discount)}`] : []),
+    `Camphor Discount${camphorDiscountRate ? ` (${camphorDiscountRate}%)` : ""}: ${camphorDiscount && camphorDiscount > 0 ? `-${formatRupees(camphorDiscount)}` : "₹0.00"}`,
+    `Other Product Discount${otherDiscountRate ? ` (${otherDiscountRate}%)` : ""}: ${otherDiscount && otherDiscount > 0 ? `-${formatRupees(otherDiscount)}` : "₹0.00"}`,
+    `Coupon Discount${appliedCoupon?.code ? ` (${appliedCoupon.code})` : ""}: ${couponDiscount && couponDiscount > 0 ? `-${formatRupees(couponDiscount)}` : (appliedCoupon && discount > 0 && !camphorDiscount && !otherDiscount ? `-${formatRupees(discount)}` : "₹0.00")}`,
     `GST Tax: ${formatRupees(gst ?? gstAfterDiscount ?? 0)}`,
     `*TOTAL AMOUNT: ${formatRupees(total)}*`,
     ...(remark.trim() ? ["", `*Remark:* ${remark.trim()}`] : []),
@@ -241,6 +334,11 @@ export function buildWhatsappUrlFromOrder(
     })),
     subtotal: t.subtotal,
     discount: t.discount,
+    camphorDiscount: order.camphorDiscount,
+    camphorDiscountRate: (matchedStore as any)?.camphorDiscount,
+    otherDiscount: order.otherDiscount,
+    otherDiscountRate: (matchedStore as any)?.otherDiscount,
+    couponDiscount: order.couponDiscount,
     gstAfterDiscount: t.gst,
     total: t.total,
     appliedCoupon: order.couponCode

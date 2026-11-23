@@ -42,15 +42,16 @@ async function generateNextProductCode(): Promise<string> {
 export async function getProducts(req: Request, res: Response) {
   try {
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
-    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string) || 12));
+    const limit = Math.min(1000, Math.max(1, parseInt(req.query.limit as string) || 12));
     const search = ((req.query.search as string) || "").trim();
     const category = ((req.query.category as string) || "").trim();
     const status = ((req.query.status as string) || "").trim();
 
     const query: Record<string, any> = {};
 
-    if (category && category !== "All" && category !== "All categories") {
-      query.category = category;
+    if (category && category !== "All" && category !== "All items" && category !== "All categories") {
+      const sanitized = category.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      query.category = { $regex: new RegExp(`^${sanitized}$`, "i") };
     }
 
     if (status === "active") {
@@ -75,7 +76,7 @@ export async function getProducts(req: Request, res: Response) {
     // Execute query with projection and limit (Rule 10)
     let [products, total] = await Promise.all([
       Product.find(query)
-        .select("name code description category unit image images active createdAt updatedAt")
+        .select("name code description category unit pack basicRate gstRate image images active createdAt updatedAt")
         .sort({ createdAt: 1 })
         .skip(skip)
         .limit(limit)
@@ -91,6 +92,9 @@ export async function getProducts(req: Request, res: Response) {
       description: p.description || "",
       category: p.category,
       unit: p.unit,
+      pack: p.pack || p.unit || "",
+      basicRate: typeof p.basicRate === "number" ? p.basicRate : 0,
+      gstRate: typeof p.gstRate === "number" ? p.gstRate : 0,
       image: p.image,
       images: p.images || [],
       active: p.active,
@@ -118,10 +122,14 @@ export async function getProducts(req: Request, res: Response) {
 }
 
 const MASTER_CATEGORIES = [
-  "Pouch Packs",
-  "Numbered Series",
-  "Tablets Bottles",
-  "Pure Bhimseni",
+  "Camphor",
+  "Borneal",
+  "Pooja Powder",
+  "Pooja Tablets",
+  "Kumkum",
+  "Rose Water",
+  "Vibuthi",
+  "Sambrani",
 ];
 
 /**
@@ -130,11 +138,12 @@ const MASTER_CATEGORIES = [
  */
 export async function getProductCategories(_req: Request, res: Response) {
   try {
-    const dbCategories = await Product.distinct("category", { active: true });
-    const activeCats = dbCategories.filter(Boolean);
-    const merged = Array.from(
-      new Set([...MASTER_CATEGORIES.filter((c) => activeCats.includes(c)), ...activeCats])
-    );
+    const dbCategories = await Product.distinct("category");
+    const activeCats = dbCategories
+      .map((c) => (typeof c === "string" ? c.trim() : ""))
+      .filter((c): c is string => Boolean(c && c.length > 0));
+
+    const merged = Array.from(new Set([...MASTER_CATEGORIES, ...activeCats]));
     res.json({
       success: true,
       data: merged,
@@ -180,6 +189,8 @@ export async function getProductById(req: Request, res: Response) {
         description: product.description,
         category: product.category,
         unit: product.unit,
+        basicRate: typeof product.basicRate === "number" ? product.basicRate : 0,
+        gstRate: typeof product.gstRate === "number" ? product.gstRate : 0,
         image: product.image,
         images: product.images || [],
         active: product.active,
@@ -213,7 +224,9 @@ export async function createProduct(req: Request, res: Response) {
         description: body.description?.trim() || "",
         category: body.category.trim(),
         unit: body.unit.trim(),
-        image: body.image?.trim() || "/src/assets/camphor.webp",
+        basicRate: typeof body.basicRate === "number" ? body.basicRate : 0,
+        gstRate: typeof body.gstRate === "number" ? body.gstRate : 0,
+        image: body.image?.trim() || "/uploads/products/gopal-camphor-original.webp",
         images: body.images || [],
         active: body.active !== undefined ? body.active : true,
       });
@@ -227,7 +240,9 @@ export async function createProduct(req: Request, res: Response) {
           description: body.description?.trim() || "",
           category: body.category.trim(),
           unit: body.unit.trim(),
-          image: body.image?.trim() || "/src/assets/camphor.webp",
+          basicRate: typeof body.basicRate === "number" ? body.basicRate : 0,
+          gstRate: typeof body.gstRate === "number" ? body.gstRate : 0,
+          image: body.image?.trim() || "/uploads/products/gopal-camphor-original.webp",
           images: body.images || [],
           active: body.active !== undefined ? body.active : true,
         });
@@ -246,6 +261,8 @@ export async function createProduct(req: Request, res: Response) {
         description: product.description,
         category: product.category,
         unit: product.unit,
+        basicRate: typeof product.basicRate === "number" ? product.basicRate : 0,
+        gstRate: typeof product.gstRate === "number" ? product.gstRate : 0,
         image: product.image,
         images: product.images,
         active: product.active,
@@ -294,6 +311,8 @@ export async function updateProduct(req: Request, res: Response) {
     if (body.description !== undefined) product.description = body.description.trim();
     if (body.category !== undefined) product.category = body.category.trim();
     if (body.unit !== undefined) product.unit = body.unit.trim();
+    if (body.basicRate !== undefined) product.basicRate = body.basicRate;
+    if (body.gstRate !== undefined) product.gstRate = body.gstRate;
     if (body.image !== undefined) product.image = body.image.trim();
     if (body.images !== undefined) product.images = body.images;
     if (body.active !== undefined) product.active = body.active;
@@ -310,6 +329,8 @@ export async function updateProduct(req: Request, res: Response) {
         description: product.description,
         category: product.category,
         unit: product.unit,
+        basicRate: typeof product.basicRate === "number" ? product.basicRate : 0,
+        gstRate: typeof product.gstRate === "number" ? product.gstRate : 0,
         image: product.image,
         images: product.images,
         active: product.active,

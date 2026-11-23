@@ -12,15 +12,12 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
-import { Route as ExpensesRouteImport } from './routes/expenses'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OrdersRouteImport } from './routes/orders'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
-import { Route as AdminExpensesRouteImport } from './routes/admin/expenses'
 import { Route as AdminLocationsRouteImport } from './routes/admin/locations'
 import { Route as AdminOffersRouteImport } from './routes/admin/offers'
 import { Route as AdminOrdersRouteImport } from './routes/admin/orders'
-import { Route as AdminPricingRouteImport } from './routes/admin/pricing'
 import { Route as AdminProductsRouteImport } from './routes/admin/products'
 import { Route as AdminProfileRouteImport } from './routes/admin/profile'
 import { Route as AdminStoresRouteImport } from './routes/admin/stores'
@@ -41,11 +38,6 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ExpensesRoute = ExpensesRouteImport.update({
-  id: '/expenses',
-  path: '/expenses',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -61,11 +53,6 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminRoute,
 } as any)
-const AdminExpensesRoute = AdminExpensesRouteImport.update({
-  id: '/expenses',
-  path: '/expenses',
-  getParentRoute: () => AdminRoute,
-} as any)
 const AdminLocationsRoute = AdminLocationsRouteImport.update({
   id: '/locations',
   path: '/locations',
@@ -79,11 +66,6 @@ const AdminOffersRoute = AdminOffersRouteImport.update({
 const AdminOrdersRoute = AdminOrdersRouteImport.update({
   id: '/orders',
   path: '/orders',
-  getParentRoute: () => AdminRoute,
-} as any)
-const AdminPricingRoute = AdminPricingRouteImport.update({
-  id: '/pricing',
-  path: '/pricing',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminProductsRoute = AdminProductsRouteImport.update({
@@ -111,14 +93,11 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
   '/admin': typeof AdminRouteWithChildren
-  '/expenses': typeof ExpensesRoute
   '/login': typeof LoginRoute
   '/orders': typeof OrdersRoute
-  '/admin/expenses': typeof AdminExpensesRoute
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/offers': typeof AdminOffersRoute
   '/admin/orders': typeof AdminOrdersRoute
-  '/admin/pricing': typeof AdminPricingRoute
   '/admin/products': typeof AdminProductsRoute
   '/admin/profile': typeof AdminProfileRoute
   '/admin/stores': typeof AdminStoresRoute
@@ -128,14 +107,11 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
-  '/expenses': typeof ExpensesRoute
   '/login': typeof LoginRoute
   '/orders': typeof OrdersRoute
-  '/admin/expenses': typeof AdminExpensesRoute
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/offers': typeof AdminOffersRoute
   '/admin/orders': typeof AdminOrdersRoute
-  '/admin/pricing': typeof AdminPricingRoute
   '/admin/products': typeof AdminProductsRoute
   '/admin/profile': typeof AdminProfileRoute
   '/admin/stores': typeof AdminStoresRoute
@@ -147,14 +123,11 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
   '/admin': typeof AdminRouteWithChildren
-  '/expenses': typeof ExpensesRoute
   '/login': typeof LoginRoute
   '/orders': typeof OrdersRoute
-  '/admin/expenses': typeof AdminExpensesRoute
   '/admin/locations': typeof AdminLocationsRoute
   '/admin/offers': typeof AdminOffersRoute
   '/admin/orders': typeof AdminOrdersRoute
-  '/admin/pricing': typeof AdminPricingRoute
   '/admin/products': typeof AdminProductsRoute
   '/admin/profile': typeof AdminProfileRoute
   '/admin/stores': typeof AdminStoresRoute
@@ -167,14 +140,11 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/admin'
-    | '/expenses'
     | '/login'
     | '/orders'
-    | '/admin/expenses'
     | '/admin/locations'
     | '/admin/offers'
     | '/admin/orders'
-    | '/admin/pricing'
     | '/admin/products'
     | '/admin/profile'
     | '/admin/stores'
@@ -184,14 +154,11 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/account'
-    | '/expenses'
     | '/login'
     | '/orders'
-    | '/admin/expenses'
     | '/admin/locations'
     | '/admin/offers'
     | '/admin/orders'
-    | '/admin/pricing'
     | '/admin/products'
     | '/admin/profile'
     | '/admin/stores'
@@ -202,14 +169,11 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/admin'
-    | '/expenses'
     | '/login'
     | '/orders'
-    | '/admin/expenses'
     | '/admin/locations'
     | '/admin/offers'
     | '/admin/orders'
-    | '/admin/pricing'
     | '/admin/products'
     | '/admin/profile'
     | '/admin/stores'
@@ -221,7 +185,6 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRouteWithChildren
-  ExpensesRoute: typeof ExpensesRoute
   LoginRoute: typeof LoginRoute
   OrdersRoute: typeof OrdersRoute
 }
@@ -249,13 +212,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/expenses': {
-      id: '/expenses'
-      path: '/expenses'
-      fullPath: '/expenses'
-      preLoaderRoute: typeof ExpensesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -277,13 +233,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
     }
-    '/admin/expenses': {
-      id: '/admin/expenses'
-      path: '/expenses'
-      fullPath: '/admin/expenses'
-      preLoaderRoute: typeof AdminExpensesRouteImport
-      parentRoute: typeof AdminRoute
-    }
     '/admin/locations': {
       id: '/admin/locations'
       path: '/locations'
@@ -303,13 +252,6 @@ declare module '@tanstack/react-router' {
       path: '/orders'
       fullPath: '/admin/orders'
       preLoaderRoute: typeof AdminOrdersRouteImport
-      parentRoute: typeof AdminRoute
-    }
-    '/admin/pricing': {
-      id: '/admin/pricing'
-      path: '/pricing'
-      fullPath: '/admin/pricing'
-      preLoaderRoute: typeof AdminPricingRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/products': {
@@ -344,11 +286,9 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminRouteChildren {
-  AdminExpensesRoute: typeof AdminExpensesRoute
   AdminLocationsRoute: typeof AdminLocationsRoute
   AdminOffersRoute: typeof AdminOffersRoute
   AdminOrdersRoute: typeof AdminOrdersRoute
-  AdminPricingRoute: typeof AdminPricingRoute
   AdminProductsRoute: typeof AdminProductsRoute
   AdminProfileRoute: typeof AdminProfileRoute
   AdminStoresRoute: typeof AdminStoresRoute
@@ -357,11 +297,9 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
-  AdminExpensesRoute: AdminExpensesRoute,
   AdminLocationsRoute: AdminLocationsRoute,
   AdminOffersRoute: AdminOffersRoute,
   AdminOrdersRoute: AdminOrdersRoute,
-  AdminPricingRoute: AdminPricingRoute,
   AdminProductsRoute: AdminProductsRoute,
   AdminProfileRoute: AdminProfileRoute,
   AdminStoresRoute: AdminStoresRoute,
@@ -375,7 +313,6 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
   AdminRoute: AdminRouteWithChildren,
-  ExpensesRoute: ExpensesRoute,
   LoginRoute: LoginRoute,
   OrdersRoute: OrdersRoute,
 }

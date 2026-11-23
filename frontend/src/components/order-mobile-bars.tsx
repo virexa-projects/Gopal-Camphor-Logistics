@@ -38,15 +38,15 @@ export function OrderMobileBars({
     <>
       {/* Mobile Sticky Bottom Floating Bar for Step 2 */}
       {step === "products" && itemCount > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,12px))] backdrop-blur shadow-lg lg:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 p-2.5 sm:p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,12px))] backdrop-blur shadow-lg lg:hidden">
           <div className="mx-auto max-w-3xl">
             {offers.length > 0 && (
-              <p className="mb-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+              <p className="mb-1.5 flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-semibold text-primary">
                 <TicketPercent className="size-3.5" /> {offers.length} coupon(s) available
               </p>
             )}
             <Button
-              className="h-12 w-full justify-between text-sm font-semibold cursor-pointer"
+              className="h-11 sm:h-12 w-full justify-between text-xs sm:text-sm font-semibold cursor-pointer shadow-md"
               onClick={onContinueToSend}
             >
               <span className="flex items-center gap-2">
@@ -62,18 +62,18 @@ export function OrderMobileBars({
 
       {/* Mobile Sticky Bottom Floating Bar for Step 3 */}
       {step === "send" && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,12px))] backdrop-blur shadow-lg lg:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 p-2.5 sm:p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,12px))] backdrop-blur shadow-lg lg:hidden">
           <div className="mx-auto max-w-3xl flex gap-2">
             {isSaved && onStartNextOrder && (
               <Button
-                className="h-12 flex-1 gap-1.5 text-xs font-semibold cursor-pointer bg-emerald-600 hover:bg-emerald-700 text-white"
+                className="h-11 sm:h-12 flex-1 gap-1.5 text-xs sm:text-sm font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-md"
                 onClick={onStartNextOrder}
               >
                 <PlusCircle className="size-4" /> Next Order
               </Button>
             )}
             <Button
-              className={`h-12 gap-1.5 text-xs font-semibold cursor-pointer ${isSaved && onStartNextOrder ? "flex-1" : "w-full"}`}
+              className={`h-11 sm:h-12 gap-1.5 text-xs sm:text-sm font-semibold cursor-pointer shadow-md ${isSaved && onStartNextOrder ? "flex-1" : "w-full"}`}
               variant={isSaved ? "outline" : "default"}
               disabled={!hasItems || !selectedStore}
               onClick={onSendWhatsapp}

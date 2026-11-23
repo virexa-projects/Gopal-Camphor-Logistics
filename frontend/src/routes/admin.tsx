@@ -189,8 +189,8 @@ function AdminLayout() {
   // 5. Authenticated Admin Shell: mounts Sidebar, Header, and child views via <Outlet />
   return (
     <>
-      <main className="h-screen w-full overflow-hidden bg-background text-foreground">
-        <div className="mx-auto grid h-screen max-w-[1660px] grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] overflow-hidden">
+      <main className="fixed inset-0 overflow-hidden bg-background text-foreground">
+        <div className="mx-auto grid h-full max-w-[1660px] grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] overflow-hidden">
           <Sidebar
             user={currentUser || null}
             onSignOut={() => setShowSignOutConfirm(true)}
@@ -198,14 +198,14 @@ function AdminLayout() {
             onCloseMobile={() => setIsMobileSidebarOpen(false)}
           />
 
-          <div className="flex h-screen flex-col min-w-0 overflow-hidden">
+          <div className="flex h-full flex-col min-w-0 overflow-hidden">
             <Header
               user={currentUser || null}
               onSignOut={() => setShowSignOutConfirm(true)}
               onToggleMobileSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
             />
 
-            <div className="flex-1 overflow-y-auto">
+            <div className="flex-1 overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
               <div className="mx-auto max-w-[1250px] px-4 pb-12 pt-7 md:px-8 md:pt-9">
                 <Outlet />
               </div>

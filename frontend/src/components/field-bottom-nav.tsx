@@ -1,12 +1,11 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { ClipboardList, History, Wallet } from "lucide-react";
+import { ClipboardList, History } from "lucide-react";
 
 /**
  * Mobile-first Bottom Navigation Tab Bar (Rule 1 & Rule 3).
  * Provides instantaneous navigation between:
  *  1. [New order] (/)
  *  2. [Order history] (/orders)
- *  3. [Expenses] (/expenses)
  *
  * Adheres strictly to design system colors (Rule 4) and <600 line limit (Rule 2).
  */
@@ -25,12 +24,6 @@ export function FieldBottomNav() {
       label: "Order history",
       icon: History,
       isActive: pathname === "/orders",
-    },
-    {
-      to: "/expenses" as const,
-      label: "Expenses",
-      icon: Wallet,
-      isActive: pathname === "/expenses",
     },
   ];
 

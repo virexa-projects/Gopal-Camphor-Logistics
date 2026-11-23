@@ -7,13 +7,16 @@ import {
   outletsForHierarchy,
 } from "@/lib/store-selection";
 import type { RegionalPrice, Store } from "@/lib/workspace-data";
+import { matchLocationName } from "@/lib/price-resolver";
 
 interface UseOrderStoreSelectionOptions {
   stores: Store[];
-  prices: RegionalPrice[];
+  prices?: RegionalPrice[];
   filterStates?: string[] | undefined;
   urlStoreId?: string | undefined;
   onSyncStoreId: (storeId?: string) => void;
+  assignedState?: string | undefined;
+  assignedDistrict?: string | undefined;
 }
 
 /**
@@ -22,22 +25,53 @@ interface UseOrderStoreSelectionOptions {
  */
 export function useOrderStoreSelection({
   stores,
-  prices,
+  prices = [],
   filterStates,
   urlStoreId,
   onSyncStoreId,
+  assignedState,
+  assignedDistrict,
 }: UseOrderStoreSelectionOptions) {
   // Track whether we are hydrating an existing store from the URL on initial mount/reload
   const isHydratingRef = useRef(Boolean(urlStoreId));
 
+  const assignedStatesList = useMemo(() => {
+    return (assignedState || "").split(",").map((s) => s.trim()).filter(Boolean);
+  }, [assignedState]);
+
+  const assignedDistrictsList = useMemo(() => {
+    return (assignedDistrict || "").split(",").map((d) => d.trim()).filter(Boolean);
+  }, [assignedDistrict]);
+
   const states = useMemo(() => {
+    if (assignedStatesList.length > 0) return assignedStatesList;
     if (filterStates?.length) return filterStates;
     return statesFromStores(stores);
-  }, [filterStates, stores]);
-  const [state, setState] = useState("");
+  }, [assignedStatesList, filterStates, stores]);
+  const [state, setState] = useState(() => assignedStatesList[0] || assignedState || "");
 
-  const districts = useMemo(() => (state ? districtsForState(stores, state) : []), [stores, state]);
-  const [district, setDistrict] = useState("");
+  const districts = useMemo(() => {
+    const rawDistricts = state ? districtsForState(stores, state) : [];
+    if (assignedDistrictsList.length > 0) {
+      const filtered = rawDistricts.filter((d) => assignedDistrictsList.some((ad) => matchLocationName(ad, d)));
+      return filtered.length > 0 ? filtered : assignedDistrictsList;
+    }
+    return rawDistricts;
+  }, [assignedDistrictsList, stores, state]);
+  const [district, setDistrict] = useState(() => assignedDistrictsList[0] || assignedDistrict || "");
+
+  // Sync assigned territory if user changes or completes profile (only when not loading store from URL)
+  useEffect(() => {
+    if (!urlStoreId && assignedStatesList.length > 0 && !assignedStatesList.some((s) => matchLocationName(s, state))) {
+      setState(assignedStatesList[0] || "");
+    }
+  }, [assignedStatesList, state, urlStoreId]);
+
+  useEffect(() => {
+    if (!urlStoreId && assignedDistrictsList.length > 0 && !assignedDistrictsList.some((d) => matchLocationName(d, district))) {
+      setDistrict(assignedDistrictsList[0] || "");
+    }
+  }, [assignedDistrictsList, district, urlStoreId]);
 
   const cities = useMemo(
     () => (state && district ? citiesForDistrict(stores, state, district) : []),
@@ -289,8 +323,8 @@ export function useOrderStoreSelection({
 
   const resetSelection = () => {
     isHydratingRef.current = false;
-    setState("");
-    setDistrict("");
+    setState(assignedState || "");
+    setDistrict(assignedDistrict || "");
     setCity("");
     setStoreName("");
     setStoreId("");
