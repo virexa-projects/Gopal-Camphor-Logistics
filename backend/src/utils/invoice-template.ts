@@ -8,7 +8,7 @@ function formatMoney(amount: number): string {
   }).format(amount);
 }
 
-export function renderInvoiceHtml(order: IOrder): string {
+export function renderInvoiceHtml(order: IOrder, store?: any): string {
   const invoiceDate = order.date || new Date(order.createdAt).toISOString().slice(0, 10);
   const formattedTime = new Date(order.createdAt).toLocaleTimeString("en-IN", {
     hour: "2-digit",
@@ -318,8 +318,11 @@ export function renderInvoiceHtml(order: IOrder): string {
     <div class="header">
       <div class="brand">
         <h1>GOPAL KARPOORAM</h1>
-        <p>Gopal Camphor &amp; Devotional Pooja Essentials Logistics</p>
-        <p style="font-size: 11px; color: #94a3b8; margin-top: 4px;">Registered Field Sales Tax Invoice</p>
+        <p style="font-weight: 600; font-size: 13px; color: #1e293b; margin-top: 3px;">286-B, TELUGUBRAMIN STREET</p>
+        <p style="font-size: 12px; color: #475569;">COIMBATORE-1, Tamil Nadu (State Code: 33)</p>
+        <p style="font-size: 11px; color: #64748b; margin-top: 3px;">
+          GSTIN: <strong>33ACHPG4958J1ZF</strong> &bull; PAN: <strong>ACHPG4958J</strong> &bull; Email: <strong>camphorgopal@gmail.com</strong>
+        </p>
       </div>
       <div class="invoice-meta">
         <div class="invoice-badge">${escapeHtml(order.orderNumber)}</div>
@@ -331,9 +334,14 @@ export function renderInvoiceHtml(order: IOrder): string {
     <div class="grid-2">
       <div class="info-box">
         <div class="info-title">Billed To (Store / Agency Outlet)</div>
-        <p style="font-weight: 700; font-size: 14px; color: #0f172a; margin-bottom: 4px;">${escapeHtml(order.storeName)}</p>
-        <p>${escapeHtml([order.area, order.city, order.district, order.state].filter(Boolean).join(", "))}</p>
-        <p style="margin-top: 4px; font-size: 12px; color: #64748b;">Pricing Category: <strong>${escapeHtml(order.agency || "Standard")}</strong></p>
+        <p style="font-weight: 700; font-size: 14px; color: #0f172a; margin-bottom: 3px;">
+          ${escapeHtml(store?.name || order.storeName || "VISHNU POOJA STORES")}
+          ${(store?.code || order.storeId) ? `<span style="font-size: 11px; background: #e2e8f0; color: #1e293b; padding: 2px 6px; border-radius: 4px; margin-left: 6px; font-weight: 700;">${escapeHtml(store?.code || order.storeId)}</span>` : ""}
+        </p>
+        ${(store?.address) ? `<p style="font-size: 12px; color: #334155; margin-bottom: 2px;">${escapeHtml(store.address)}</p>` : ""}
+        <p style="font-size: 12px; color: #475569;">${escapeHtml([store?.area || order.area, store?.city || order.city, store?.district || order.district, store?.state || order.state].filter(Boolean).join(", "))}</p>
+        ${(store?.contactPhone || (order as any).storePhone) ? `<p style="margin-top: 3px; font-size: 12px; color: #475569;">Contact Phone: <strong>${escapeHtml(store?.contactPhone || (order as any).storePhone)}</strong></p>` : ""}
+        <p style="margin-top: 3px; font-size: 11px; color: #64748b;">GSTIN: <strong>${escapeHtml(store?.gst || "Not provided")}</strong> &bull; Pricing: <strong>${escapeHtml(order.agency || "Standard")}</strong></p>
       </div>
       <div class="info-box">
         <div class="info-title">Field Sales Executive</div>
