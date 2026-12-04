@@ -7,13 +7,16 @@ import {
   outletsForHierarchy,
 } from "@/lib/store-selection";
 import type { RegionalPrice, Store } from "@/lib/workspace-data";
+import { matchLocationName } from "@/lib/price-resolver";
 
 interface UseOrderStoreSelectionOptions {
   stores: Store[];
-  prices: RegionalPrice[];
+  prices?: RegionalPrice[];
   filterStates?: string[] | undefined;
   urlStoreId?: string | undefined;
   onSyncStoreId: (storeId?: string) => void;
+  assignedState?: string | undefined;
+  assignedDistrict?: string | undefined;
 }
 
 /**
@@ -22,22 +25,53 @@ interface UseOrderStoreSelectionOptions {
  */
 export function useOrderStoreSelection({
   stores,
-  prices,
+  prices = [],
   filterStates,
   urlStoreId,
   onSyncStoreId,
+  assignedState,
+  assignedDistrict,
 }: UseOrderStoreSelectionOptions) {
   // Track whether we are hydrating an existing store from the URL on initial mount/reload
   const isHydratingRef = useRef(Boolean(urlStoreId));
 
+  const assignedStatesList = useMemo(() => {
+    return (assignedState || "").split(",").map((s) => s.trim()).filter(Boolean);
+  }, [assignedState]);
+
+  const assignedDistrictsList = useMemo(() => {
+    return (assignedDistrict || "").split(",").map((d) => d.trim()).filter(Boolean);
+  }, [assignedDistrict]);
+
   const states = useMemo(() => {
+    if (assignedStatesList.length > 0) return assignedStatesList;
     if (filterStates?.length) return filterStates;
     return statesFromStores(stores);
-  }, [filterStates, stores]);
-  const [state, setState] = useState("");
+  }, [assignedStatesList, filterStates, stores]);
+  const [state, setState] = useState(() => assignedStatesList[0] || assignedState || "");
 
-  const districts = useMemo(() => (state ? districtsForState(stores, state) : []), [stores, state]);
-  const [district, setDistrict] = useState("");
+  const districts = useMemo(() => {
+    const rawDistricts = state ? districtsForState(stores, state) : [];
+    if (assignedDistrictsList.length > 0) {
+      const filtered = rawDistricts.filter((d) => assignedDistrictsList.some((ad) => matchLocationName(ad, d)));
+      return filtered.length > 0 ? filtered : assignedDistrictsList;
+    }
+    return rawDistricts;
+  }, [assignedDistrictsList, stores, state]);
+  const [district, setDistrict] = useState(() => assignedDistrictsList[0] || assignedDistrict || "");
+
+  // Sync assigned territory if user changes or completes profile (only when not loading store from URL)
+  useEffect(() => {
+    if (!urlStoreId && assignedStatesList.length > 0 && !assignedStatesList.some((s) => matchLocationName(s, state))) {
+      setState(assignedStatesList[0] || "");
+    }
+  }, [assignedStatesList, state, urlStoreId]);
+
+  useEffect(() => {
+    if (!urlStoreId && assignedDistrictsList.length > 0 && !assignedDistrictsList.some((d) => matchLocationName(d, district))) {
+      setDistrict(assignedDistrictsList[0] || "");
+    }
+  }, [assignedDistrictsList, district, urlStoreId]);
 
   const cities = useMemo(
     () => (state && district ? citiesForDistrict(stores, state, district) : []),
@@ -74,9 +108,9 @@ export function useOrderStoreSelection({
     return stores.find((store) => store.id === storeId) || storeOutlets.find((store) => store.id === storeId);
   }, [storeId, stores, storeOutlets]);
 
-  // Agency options including "Retail", "Store", "All agencies" and custom price agencies
+  // Agency options including "Agency", "Store", "All agencies" and custom price agencies
   const agencies = useMemo(() => {
-    const list = new Set<string>(["Retail", "Store", "All agencies"]);
+    const list = new Set<string>(["Agency", "Store", "All agencies"]);
     for (const p of prices) if (p.agency) list.add(p.agency);
     return Array.from(list);
   }, [prices]);
@@ -90,7 +124,7 @@ export function useOrderStoreSelection({
       return;
     }
     const typeLower = selectedStore.type.toLowerCase();
-    setAgency(typeLower === "store" ? "Store" : "Retail");
+    setAgency(typeLower === "store" ? "Store" : "Agency");
   }, [selectedStore?.id, selectedStore?.type]);
 
   // Hydrate store from URL search query (?storeId=...) on page reload (zero localStorage, Rule 7)
@@ -110,7 +144,7 @@ export function useOrderStoreSelection({
         if (matched.city) setCity(matched.city);
         if (matched.name) setStoreName(matched.name);
         setStoreId(matched.id);
-        if (matched.type) setAgency(matched.type.toLowerCase() === "store" ? "Store" : "Retail");
+        if (matched.type) setAgency(matched.type.toLowerCase() === "store" ? "Store" : "Agency");
       }
       isHydratingRef.current = false;
     }
@@ -146,7 +180,7 @@ export function useOrderStoreSelection({
           if (targetOutlet) {
             setStoreId(targetOutlet.id);
             if (targetOutlet.type) {
-              setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Retail");
+              setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Agency");
             }
             onSyncStoreId(targetOutlet.id);
             return;
@@ -186,7 +220,7 @@ export function useOrderStoreSelection({
         if (targetOutlet) {
           setStoreId(targetOutlet.id);
           if (targetOutlet.type) {
-            setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Retail");
+            setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Agency");
           }
           onSyncStoreId(targetOutlet.id);
           return;
@@ -220,7 +254,7 @@ export function useOrderStoreSelection({
       if (targetOutlet) {
         setStoreId(targetOutlet.id);
         if (targetOutlet.type) {
-          setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Retail");
+          setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Agency");
         }
         onSyncStoreId(targetOutlet.id);
         return;
@@ -258,7 +292,7 @@ export function useOrderStoreSelection({
     if (targetOutlet) {
       setStoreId(targetOutlet.id);
       if (targetOutlet.type) {
-        setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Retail");
+        setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Agency");
       }
       if (!state && targetOutlet.state) setState(targetOutlet.state);
       if (!district && targetOutlet.district) setDistrict(targetOutlet.district);
@@ -281,7 +315,7 @@ export function useOrderStoreSelection({
       if (matched.city) setCity(matched.city);
       if (matched.name) setStoreName(matched.name);
       if (matched.type) {
-        setAgency(matched.type.toLowerCase() === "store" ? "Store" : "Retail");
+        setAgency(matched.type.toLowerCase() === "store" ? "Store" : "Agency");
       }
     }
     onSyncStoreId(nextId || undefined);
@@ -289,8 +323,8 @@ export function useOrderStoreSelection({
 
   const resetSelection = () => {
     isHydratingRef.current = false;
-    setState("");
-    setDistrict("");
+    setState(assignedState || "");
+    setDistrict(assignedDistrict || "");
     setCity("");
     setStoreName("");
     setStoreId("");

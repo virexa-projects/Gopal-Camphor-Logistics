@@ -51,7 +51,7 @@ function LoginPage() {
   }, [isAuthenticated, user, search.redirect, navigate]);
 
   return (
-    <AuthLayout title="Gopal Karpooram Logistics">
+    <AuthLayout>
       {isInitialSetup ? (
         /* When NO admin exists in DB: Show Register directly */
         <RegisterForm isFirstUser={true} />

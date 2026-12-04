@@ -29,6 +29,9 @@ export interface IOrder extends Document {
   lines: IOrderLine[];
   subtotal: number;
   discount: number;
+  camphorDiscount?: number | undefined;
+  otherDiscount?: number | undefined;
+  couponDiscount?: number | undefined;
   gst: number;
   total: number;
   couponCode?: string | undefined;
@@ -124,6 +127,9 @@ const orderSchema = new Schema<IOrder>(
     },
     subtotal: { type: Number, required: true, min: 0, default: 0 },
     discount: { type: Number, required: true, min: 0, default: 0 },
+    camphorDiscount: { type: Number, min: 0, default: 0 },
+    otherDiscount: { type: Number, min: 0, default: 0 },
+    couponDiscount: { type: Number, min: 0, default: 0 },
     gst: { type: Number, required: true, min: 0, default: 0 },
     total: { type: Number, required: true, min: 0, default: 0 },
     couponCode: { type: String, trim: true },

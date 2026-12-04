@@ -34,6 +34,16 @@ export const createStaffSchema = z.object({
     .trim()
     .optional()
     .default(""),
+  state: z
+    .string()
+    .trim()
+    .optional()
+    .default(""),
+  district: z
+    .string()
+    .trim()
+    .optional()
+    .default(""),
   status: z
     .enum(USER_STATUSES)
     .optional()
@@ -59,6 +69,14 @@ export const updateStaffSchema = z.object({
     .max(500, "Address cannot exceed 500 characters")
     .optional(),
   photo: z
+    .string()
+    .trim()
+    .optional(),
+  state: z
+    .string()
+    .trim()
+    .optional(),
+  district: z
     .string()
     .trim()
     .optional(),

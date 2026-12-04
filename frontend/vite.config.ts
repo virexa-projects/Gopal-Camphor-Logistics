@@ -32,7 +32,7 @@ export default defineConfig(({ command, mode }) => {
   const backendTarget =
     env["VITE_BACKEND_TARGET"] ||
     env["BACKEND_URL"] ||
-    (env["VITE_API_URL"] && env["VITE_API_URL"].startsWith("http") ? env["VITE_API_URL"] : "http://localhost:5000");
+    (env["VITE_API_URL"] && env["VITE_API_URL"].startsWith("http") ? env["VITE_API_URL"] : "http://localhost:5001");
 
   const wsTarget =
     env["VITE_WS_TARGET"] ||

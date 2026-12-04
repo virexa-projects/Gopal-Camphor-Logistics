@@ -260,9 +260,7 @@ export function LocationDialog({
                   setSelectedState(val);
                 }}
               />
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                Pick existing from dropdown or type a new state name.
-              </p>
+             
             </div>
 
             {/* 2. District Selector */}
@@ -281,11 +279,7 @@ export function LocationDialog({
                   setSelectedDistrict(val);
                 }}
               />
-              <p className="mt-1 text-[11px] text-muted-foreground">
-                {selectedState
-                  ? `Districts currently in ${selectedState}. Select one or type a new district name.`
-                  : "Select an existing district or type to create a new one."}
-              </p>
+             
             </div>
 
             {/* 3. City / Town Section */}
@@ -380,9 +374,6 @@ export function LocationDialog({
             <label className="flex cursor-pointer items-center justify-between gap-3 rounded-md border border-border px-3 py-2.5">
               <span>
                 <span className="block text-sm font-medium">Active in Dropdowns</span>
-                <span className="block text-[11px] text-muted-foreground">
-                  Inactive locations are hidden from field staff order dropdowns.
-                </span>
               </span>
               <input
                 type="checkbox"

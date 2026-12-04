@@ -21,9 +21,15 @@ interface OrderDesktopCartSidebarProps {
   cartDetails: CartLineItem[];
   itemCount: number;
   subtotal: number;
-  gstAfterDiscount: number;
+  gst?: number;
+  gstAfterDiscount?: number;
   total: number;
   discount: number;
+  camphorDiscount?: number | undefined;
+  camphorDiscountRate?: number | undefined;
+  otherDiscount?: number | undefined;
+  otherDiscountRate?: number | undefined;
+  couponDiscount?: number | undefined;
   couponCode?: string | undefined;
   onUpdateQuantity: (productId: string, qty: number) => void;
   onClearCart?: () => void;
@@ -42,9 +48,15 @@ export function OrderDesktopCartSidebar({
   cartDetails,
   itemCount,
   subtotal,
+  gst,
   gstAfterDiscount,
   total,
   discount,
+  camphorDiscount = 0,
+  camphorDiscountRate = 0,
+  otherDiscount = 0,
+  otherDiscountRate = 0,
+  couponDiscount = 0,
   couponCode,
   onUpdateQuantity,
   onClearCart,
@@ -97,6 +109,7 @@ export function OrderDesktopCartSidebar({
                     .join(" · ")
                 : "Choose state, district, city & store"}
             </p>
+           
           </div>
         </div>
 
@@ -116,9 +129,9 @@ export function OrderDesktopCartSidebar({
             </div>
             <div>
               <dt className="text-muted-foreground">GPS Location</dt>
-              <dd className="mt-0.5 font-mono text-foreground font-medium">
+              <dd className="mt-0.5 text-foreground font-medium">
                 {accurateLocation?.latitude && accurateLocation?.longitude
-                  ? `${accurateLocation.latitude.toFixed(6)}°, ${accurateLocation.longitude.toFixed(6)}°`
+                  ? "Captured & Verified"
                   : "Not pinned"}
               </dd>
             </div>
@@ -132,7 +145,7 @@ export function OrderDesktopCartSidebar({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         {line.product.code && (
-                          <span className="rounded bg-secondary px-1 py-0.5 font-mono text-[9px] font-bold text-foreground shrink-0">
+                          <span className="rounded bg-secondary px-1 py-0.5 text-[9px] font-bold text-foreground shrink-0">
                             {line.product.code}
                           </span>
                         )}
@@ -159,10 +172,15 @@ export function OrderDesktopCartSidebar({
             <div className="mt-4">
               <PriceBreakdown
                 subtotal={subtotal}
-                gst={gstAfterDiscount}
+                gst={gst ?? gstAfterDiscount ?? 0}
                 total={total}
                 discount={discount}
                 code={couponCode}
+                camphorDiscount={camphorDiscount}
+                camphorDiscountRate={camphorDiscountRate}
+                otherDiscount={otherDiscount}
+                otherDiscountRate={otherDiscountRate}
+                couponDiscount={couponDiscount}
               />
             </div>
 

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { ChevronLeft, ClipboardList, History, LogOut, PanelLeftClose, PanelLeftOpen, Settings2, Wallet } from "lucide-react";
+import { ChevronLeft, ClipboardList, LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceData } from "@/lib/workspace-data";
 import { useSignOut } from "@/components/field-session";
 import { useCompanyInfo } from "@/hooks/useAuth";
+import { SafeImage } from "@/components/ui/safe-image";
 
 export function OrderDesktopSidebar() {
   const [collapsed, setCollapsed] = useState(false);
@@ -12,27 +13,25 @@ export function OrderDesktopSidebar() {
   const { currentStaff } = useWorkspaceData();
   const handleSignOut = useSignOut();
   const { companyName, companyLogo, companyTagline } = useCompanyInfo();
+
   const items = [
     { to: "/" as const, label: "New order", icon: ClipboardList },
-    { to: "/orders" as const, label: "Order history", icon: History },
-    { to: "/expenses" as const, label: "Expenses", icon: Wallet },
   ];
   const initials = (currentStaff?.name ?? "").split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
 
   return (
     <aside aria-label="Desktop navigation" className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-3 py-5 lg:flex ${collapsed ? "w-[76px]" : "w-[224px]"}`}>
       <Link to="/" className={`flex min-w-0 items-center gap-3 ${collapsed ? "justify-center" : "px-2"}`} title={companyName}>
-        {companyLogo ? (
-          <img
-            src={companyLogo}
-            alt={companyName}
-            className="size-10 shrink-0 rounded-md object-cover border border-border shadow-xs"
-          />
-        ) : (
-          <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
-            {companyName.slice(0, 2).toUpperCase()}
-          </span>
-        )}
+        <SafeImage
+          src={companyLogo}
+          alt={companyName}
+          className="size-10 shrink-0 rounded-md object-cover border border-border shadow-xs"
+          fallback={
+            <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-sm font-bold text-primary-foreground">
+              {companyName.slice(0, 2).toUpperCase()}
+            </span>
+          }
+        />
         {!collapsed && (
           <span className="min-w-0">
             <span className="block truncate font-display text-xs font-semibold">{companyName}</span>
@@ -63,9 +62,6 @@ export function OrderDesktopSidebar() {
       </nav>
 
       <div className="mt-auto border-t border-sidebar-border pt-4">
-        <Button asChild variant="ghost" className={`h-11 w-full gap-3 text-muted-foreground hover:bg-secondary/70 hover:text-foreground ${collapsed ? "px-0" : "justify-start px-3"}`}>
-          <Link to="/admin" title="Admin setup"><Settings2 className="size-4 shrink-0" />{!collapsed && <span className="text-xs">Admin setup</span>}</Link>
-        </Button>
         {currentStaff && (
           <div className={`mt-3 flex items-center gap-2.5 rounded-md border border-sidebar-border bg-card p-2 shadow-xs ${collapsed ? "flex-col" : ""}`}>
             <Link to="/account" title="Account details" className={`flex min-w-0 items-center gap-2.5 ${collapsed ? "" : "flex-1"}`}>

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ChevronRight, ClipboardList, History, LogOut, UserRound, Wallet, X } from "lucide-react";
+import { ChevronRight, ClipboardList, History, LogOut, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceData } from "@/lib/workspace-data";
 import { useSignOut } from "@/components/field-session";
 import { useCompanyInfo } from "@/hooks/useAuth";
+import { SafeImage } from "@/components/ui/safe-image";
 
 export function staffInitials(name: string) {
   return name.split(" ").filter(Boolean).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
@@ -16,17 +17,16 @@ export function BrandMark() {
   const { companyName, companyLogo, companyTagline } = useCompanyInfo();
   return (
     <Link to="/" aria-label={`${companyName} home`} className="flex min-w-0 items-center gap-2.5">
-      {companyLogo ? (
-        <img
-          src={companyLogo}
-          alt={companyName}
-          className="size-9 shrink-0 rounded-md object-cover border border-border shadow-xs"
-        />
-      ) : (
-        <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary font-display text-xs font-bold text-primary-foreground">
-          {companyName.slice(0, 2).toUpperCase()}
-        </span>
-      )}
+      <SafeImage
+        src={companyLogo}
+        alt={companyName}
+        className="size-9 shrink-0 rounded-md object-cover border border-border shadow-xs"
+        fallback={
+          <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary font-display text-xs font-bold text-primary-foreground">
+            {companyName.slice(0, 2).toUpperCase()}
+          </span>
+        }
+      />
       <span className="min-w-0">
         <span className="block truncate font-display text-sm font-semibold">{companyName}</span>
         <span className="block truncate text-[10px] text-muted-foreground">{companyTagline}</span>
@@ -44,7 +44,6 @@ export function ProfileMenuButton() {
   const items = [
     { to: "/account" as const, label: "Account details", icon: UserRound },
     { to: "/orders" as const, label: "Order history", icon: History },
-    { to: "/expenses" as const, label: "Expenses", icon: Wallet },
     { to: "/" as const, label: "New order", icon: ClipboardList },
   ];
   return (

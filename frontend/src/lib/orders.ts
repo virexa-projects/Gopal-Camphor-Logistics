@@ -31,6 +31,9 @@ export type Order = {
   couponCode?: string | undefined;
   couponTitle?: string | undefined;
   discount: number;
+  camphorDiscount?: number | undefined;
+  otherDiscount?: number | undefined;
+  couponDiscount?: number | undefined;
   remark?: string | undefined;
   status?: "pending" | "approved" | "rejected" | "submitted" | "processing" | "completed" | "cancelled" | undefined;
   approvedBy?: string | undefined;
@@ -38,19 +41,31 @@ export type Order = {
   rejectionReason?: string | undefined;
 };
 
+/** Formats a YYYY-MM-DD date string to localized Indian date (e.g. Mon, 24 Oct, 2026). */
+export function formatOrderDate(date: string) {
+  if (!date) return "";
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return date;
+  return new Date(y, m - 1, d).toLocaleDateString("en-IN", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 /** Next order number after the highest existing one, e.g. GK-0001. */
 export function nextOrderNumber(orders: Pick<Order, "number">[]) {
   const max = orders.reduce((m, o) => Math.max(m, Number(o.number.replace(/\D/g, "")) || 0), 0);
   return `GK-${String(max + 1).padStart(4, "0")}`;
 }
 
-/** Totals from stored line prices. Discount is capped at the subtotal and taken off before GST. */
+/** Totals from stored line prices. Statutory GST is calculated directly on items. */
 export function orderTotals(order: Pick<Order, "lines" | "discount">) {
   const subtotal = order.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
   const gst = order.lines.reduce((s, l) => s + l.unitPrice * l.quantity * (l.gstRate / 100), 0);
-  const discount = Math.min(Math.max(order.discount, 0), subtotal);
-  const gstAfter = subtotal > 0 ? gst * (1 - discount / subtotal) : 0;
-  return { subtotal, discount, gst: gstAfter, total: subtotal - discount + gstAfter, items: order.lines.reduce((s, l) => s + l.quantity, 0) };
+  const discount = Math.min(Math.max(order.discount || 0, 0), subtotal);
+  return { subtotal, discount, gst, total: subtotal - discount + gst, items: order.lines.reduce((s, l) => s + l.quantity, 0) };
 }
 
 export type OrderFilters = {
@@ -112,7 +127,7 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
       ? window.location.origin
       : "");
 
-  const invoiceUrl = `${origin}/api/orders/${o.number}/invoice`;
+  const excelUrl = `${origin}/api/orders/${o.number}/excel`;
   const locationUrl =
     o.mapsUrl ||
     (o.latitude && o.longitude ? `https://www.google.com/maps?q=${o.latitude},${o.longitude}` : "");
@@ -136,21 +151,21 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
       ? `📍 *Verified Store Visit GPS Proof:*\n${locationUrl}`
       : `📍 *Visit Location:*\n${o.visitLocation || "Recorded"}`,
     "",
-    `📄 *Download Official Sales Invoice:*\n${invoiceUrl}`,
+    `📊 *Download Order Details (Excel Sheet):*\n${excelUrl}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `*ITEMS ORDERED:*`,
     ...o.lines.map((l) => `• ${l.name} × ${l.quantity} — ${r(l.unitPrice * l.quantity)}`),
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Subtotal: ${r(t.subtotal)}`,
-    ...(o.couponCode
-      ? [`Coupon ${o.couponCode}${o.couponTitle ? ` (${o.couponTitle})` : ""}: -${r(t.discount)}`]
-      : []),
+    `Camphor Discount${(storeDetails as any)?.camphorDiscount ? ` (${(storeDetails as any).camphorDiscount}%)` : ""}: ${o.camphorDiscount && o.camphorDiscount > 0 ? `-${r(o.camphorDiscount)}` : "₹0.00"}`,
+    `Other Product Discount${(storeDetails as any)?.otherDiscount ? ` (${(storeDetails as any).otherDiscount}%)` : ""}: ${o.otherDiscount && o.otherDiscount > 0 ? `-${r(o.otherDiscount)}` : "₹0.00"}`,
+    `Coupon Discount${o.couponCode ? ` (${o.couponCode})` : ""}: ${o.couponDiscount && o.couponDiscount > 0 ? `-${r(o.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `-${r(t.discount)}` : "₹0.00")}`,
     `GST Tax: ${r(t.gst)}`,
     `*TOTAL AMOUNT: ${r(t.total)}*`,
     ...(o.remark?.trim() ? ["", `*Remark:* ${o.remark.trim()}`] : []),
     "",
-    `_Tap to download/print official invoice:_`,
-    invoiceUrl,
+    `_Tap to download order details (Excel sheet):_`,
+    excelUrl,
   ];
 
   return lines.join("\n");

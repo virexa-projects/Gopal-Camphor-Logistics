@@ -19,6 +19,7 @@ export interface LocationEntry {
  * Standardize historical / census spelling variations to official modern names
  */
 export const STATE_RENAME_MAP: Record<string, string> = {
+  tamilnadu: "Tamil Nadu",
   orissa: "Odisha",
   uttaranchal: "Uttarakhand",
   "pondicherry *": "Puducherry",
@@ -288,32 +289,13 @@ export const SUPPLEMENTARY_LOCATIONS: LocationEntry[] = [
   ...[
     "Visakhapatnam", "Gajuwaka", "Anakapalle", "Bheemunipatnam", "Madhurawada", "Pendurthi",
   ].map((city) => ({ state: "Andhra Pradesh", district: "Visakhapatnam", city })),
-
-  // =========================================================================
-  // 6. LADAKH — Formed 2019 (Leh & Kargil)
-  // =========================================================================
-  { state: "Ladakh", district: "Leh", city: "Leh" },
-  { state: "Ladakh", district: "Leh", city: "Diskit" },
-  { state: "Ladakh", district: "Kargil", city: "Kargil" },
-  { state: "Ladakh", district: "Kargil", city: "Drass" },
-
-  // =========================================================================
-  // 7. PUDUCHERRY — All 4 Districts
-  // =========================================================================
-  { state: "Puducherry", district: "Puducherry", city: "Puducherry" },
-  { state: "Puducherry", district: "Puducherry", city: "Ariyankuppam" },
-  { state: "Puducherry", district: "Puducherry", city: "Villianur" },
-  { state: "Puducherry", district: "Karaikal", city: "Karaikal" },
-  { state: "Puducherry", district: "Mahe", city: "Mahe" },
-  { state: "Puducherry", district: "Yanam", city: "Yanam" },
 ];
 
 /**
- * Complete list of all 28 States and 8 Union Territories in India (2026)
- * Guaranteed to be present in Master Location.
+ * 28 Official States of the Republic of India (Rule 1, Rule 9, Rule 10).
+ * Excludes Union Territories (Andaman, Chandigarh, Dadra & Nagar Haveli / Daman & Diu, Delhi, J&K, Ladakh, Lakshadweep, Puducherry).
  */
-export const ALL_INDIAN_STATES_UTS = [
-  // 28 States
+export const INDIAN_STATES = [
   "Andhra Pradesh",
   "Arunachal Pradesh",
   "Assam",
@@ -342,13 +324,54 @@ export const ALL_INDIAN_STATES_UTS = [
   "Uttar Pradesh",
   "Uttarakhand",
   "West Bengal",
-  // 8 Union Territories
-  "Andaman and Nicobar Islands",
-  "Chandigarh",
-  "Dadra and Nagar Haveli and Daman and Diu",
-  "Delhi",
-  "Jammu and Kashmir",
-  "Ladakh",
-  "Lakshadweep",
-  "Puducherry",
-];
+] as const;
+
+/**
+ * Backward compatibility alias pointing exclusively to the 28 Indian States
+ */
+export const ALL_INDIAN_STATES_UTS = INDIAN_STATES;
+
+/**
+ * Complete set of all 8 Indian Union Territories and their historical variations
+ * used to filter out Union Territory entries during seeding.
+ */
+export const UNION_TERRITORIES_SET = new Set([
+  // Canonical modern names
+  "andaman and nicobar islands",
+  "chandigarh",
+  "dadra and nagar haveli and daman and diu",
+  "delhi",
+  "jammu and kashmir",
+  "ladakh",
+  "lakshadweep",
+  "puducherry",
+
+  // Legacy CSV / historical names
+  "andaman & nicobar islands",
+  "andaman & nicobar islands *",
+  "chandigarh *",
+  "dadra & nagar haveli",
+  "dadra & nagar haveli *",
+  "daman & diu",
+  "daman & diu *",
+  "delhi *",
+  "jammu & kashmir",
+  "lakshadweep *",
+  "pondicherry",
+  "pondicherry *",
+]);
+
+/**
+ * Returns true if the given state name corresponds to an Indian Union Territory
+ */
+export function isUnionTerritory(stateName: string | null | undefined): boolean {
+  if (!stateName) return false;
+  const clean = stateName.replace(/^"|"$/g, "").trim().toLowerCase();
+  if (UNION_TERRITORIES_SET.has(clean)) return true;
+  const stripped = clean.replace(/[*&]/g, " ").replace(/\s+/g, " ").trim();
+  for (const ut of UNION_TERRITORIES_SET) {
+    if (clean === ut || stripped === ut) return true;
+  }
+  return false;
+}
+

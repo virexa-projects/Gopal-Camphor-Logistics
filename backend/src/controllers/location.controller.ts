@@ -1,7 +1,5 @@
 import { Request, Response } from "express";
 import { Location, ILocation } from "../models/location.model.js";
-import { Store } from "../models/store.model.js";
-import { Price } from "../models/price.model.js";
 import { broadcastCatalogUpdate } from "../websocket.js";
 import {
   createLocationSchema,
@@ -11,57 +9,12 @@ import {
   locationQuerySchema,
   type LocationQueryInput,
 } from "../schemas/location.schema.js";
-
-/**
- * Auto-seeds Location collection from existing Store and Price records
- * if Location master is empty. Ensures backward compatibility without manual entry.
- */
-async function autoSeedLocationsIfEmpty(): Promise<void> {
-  const count = await Location.estimatedDocumentCount();
-  if (count > 0) return;
-
-  try {
-    const [stores, prices] = await Promise.all([
-      Store.find().select("state district city").lean(),
-      Price.find().select("state district").lean(),
-    ]);
-
-    const locationSet = new Map<string, { state: string; district: string | null; city: string | null }>();
-
-    for (const s of stores) {
-      if (s.state && s.state.trim()) {
-        const state = s.state.trim();
-        const district = s.district && s.district.trim() && s.district !== "All districts" ? s.district.trim() : null;
-        const city = s.city && s.city.trim() && s.city !== "All cities" ? s.city.trim() : null;
-        const key = `${state.toLowerCase()}|${(district || "").toLowerCase()}|${(city || "").toLowerCase()}`;
-        if (!locationSet.has(key)) {
-          locationSet.set(key, { state, district, city });
-        }
-      }
-    }
-
-    for (const p of prices) {
-      if (p.state && p.state.trim() && p.state !== "All states") {
-        const state = p.state.trim();
-        const district = p.district && p.district.trim() && p.district !== "All districts" ? p.district.trim() : null;
-        const key = `${state.toLowerCase()}|${(district || "").toLowerCase()}|`;
-        if (!locationSet.has(key)) {
-          locationSet.set(key, { state, district, city: null });
-        }
-      }
-    }
-
-    if (locationSet.size > 0) {
-      const records = Array.from(locationSet.values()).map((loc) => ({
-        ...loc,
-        active: true,
-      }));
-      await Location.insertMany(records, { ordered: false }).catch(() => {});
-    }
-  } catch (err) {
-    console.warn("[Location Controller] autoSeedLocations warning:", err);
-  }
-}
+import {
+  escapeRegex,
+  autoSeedLocationsIfEmpty,
+  dedupeCaseInsensitive,
+  cleanupLegacyLocationDuplicates,
+} from "./location.helpers.js";
 
 /**
  * GET /api/locations
@@ -151,6 +104,7 @@ export async function getLocations(req: Request, res: Response): Promise<void> {
 export async function getLocationTree(_req: Request, res: Response): Promise<void> {
   try {
     await autoSeedLocationsIfEmpty();
+    await cleanupLegacyLocationDuplicates();
 
     const locations = await Location.find({ active: true })
       .select("state district city")
@@ -165,7 +119,10 @@ export async function getLocationTree(_req: Request, res: Response): Promise<voi
     const citiesByState: Record<string, string[]> = {};
 
     for (const loc of locations) {
-      const state = loc.state?.trim();
+      let state = loc.state?.trim() || "";
+      if (state.replace(/[\s_-]+/g, "").toLowerCase() === "tamilnadu") {
+        state = "Tamil Nadu";
+      }
       const district = loc.district?.trim();
       const city = loc.city?.trim();
 
@@ -174,14 +131,14 @@ export async function getLocationTree(_req: Request, res: Response): Promise<voi
         if (!districtsByState[state]) {
           districtsByState[state] = [];
         }
-        if (district && !districtsByState[state].includes(district)) {
+        if (district && !districtsByState[state].some((d) => d.toLowerCase() === district.toLowerCase())) {
           districtsByState[state].push(district);
         }
         if (city) {
           if (!citiesByState[state]) {
             citiesByState[state] = [];
           }
-          if (!citiesByState[state].includes(city)) {
+          if (!citiesByState[state].some((c) => c.toLowerCase() === city.toLowerCase())) {
             citiesByState[state].push(city);
           }
         }
@@ -192,7 +149,7 @@ export async function getLocationTree(_req: Request, res: Response): Promise<voi
         if (!citiesByDistrict[district]) {
           citiesByDistrict[district] = [];
         }
-        if (city && !citiesByDistrict[district].includes(city)) {
+        if (city && !citiesByDistrict[district].some((c) => c.toLowerCase() === city.toLowerCase())) {
           citiesByDistrict[district].push(city);
         }
       }
@@ -205,9 +162,9 @@ export async function getLocationTree(_req: Request, res: Response): Promise<voi
     res.json({
       success: true,
       data: {
-        states: Array.from(statesSet).sort(),
-        districts: Array.from(districtsSet).sort(),
-        cities: Array.from(citiesSet).sort(),
+        states: dedupeCaseInsensitive(Array.from(statesSet)),
+        districts: dedupeCaseInsensitive(Array.from(districtsSet)),
+        cities: dedupeCaseInsensitive(Array.from(citiesSet)),
         districtsByState,
         citiesByDistrict,
         citiesByState,
@@ -419,10 +376,12 @@ export async function bulkCreateLocations(req: Request, res: Response): Promise<
 }
 
 
+
+
 /**
  * POST /api/locations/quick-add
- * Upsert location entry when a user types a new State, District, or City in ANY dropdown
- * (Product pricing, store setup, etc.) so it immediately saves into Master Location.
+ * Intelligent deduplicating upsert for locations created from Stores or Pricing.
+ * Prevents redundant blank records and enforces case-insensitive canonical matching (Rule 1, Rule 10).
  */
 export async function quickAddLocation(req: Request, res: Response): Promise<void> {
   try {
@@ -436,24 +395,78 @@ export async function quickAddLocation(req: Request, res: Response): Promise<voi
       return;
     }
 
-    const { state, district, city } = parseResult.data;
+    const { state: rawState, district: rawDistrict, city: rawCity } = parseResult.data;
+    const cleanState = rawState.trim();
+    const cleanDistrict = rawDistrict?.trim() || null;
+    const cleanCity = rawCity?.trim() || null;
 
-    const location = await Location.findOneAndUpdate(
-      {
-        state,
-        district: district || null,
-        city: city || null,
-      },
-      {
-        $setOnInsert: {
+    // 1. Resolve canonical casing from existing master records
+    const stateRegex = new RegExp(`^${escapeRegex(cleanState)}$`, "i");
+    const existingStateDoc = await Location.findOne({ state: stateRegex }).select("state").lean();
+    const state = (existingStateDoc as any)?.state || cleanState;
+
+    let district = cleanDistrict;
+    if (cleanDistrict) {
+      const distRegex = new RegExp(`^${escapeRegex(cleanDistrict)}$`, "i");
+      const existingDistDoc = await Location.findOne({ state, district: distRegex }).select("district").lean();
+      district = (existingDistDoc as any)?.district || cleanDistrict;
+    }
+
+    let city = cleanCity;
+    if (cleanCity && district) {
+      const cityRegex = new RegExp(`^${escapeRegex(cleanCity)}$`, "i");
+      const existingCityDoc = await Location.findOne({ state, district, city: cityRegex }).select("city").lean();
+      city = (existingCityDoc as any)?.city || cleanCity;
+    }
+
+    // 2. Prevent duplicate/redundant blank rows
+    // If only state was passed, check if state already has any entries in DB
+    if (!district && !city) {
+      const stateExists = await Location.findOne({ state }).select("_id state district city active").lean();
+      if (stateExists) {
+        res.status(200).json({
+          success: true,
+          message: "State already registered in master",
+          data: { id: (stateExists as any)._id.toString(), state: (stateExists as any).state, district: null, city: null, active: true },
+        });
+        return;
+      }
+    }
+
+    // If state + district was passed (pricing sync), check if district already has any entries
+    if (district && !city) {
+      const distExists = await Location.findOne({ state, district }).select("_id state district city active").lean();
+      if (distExists) {
+        res.status(200).json({
+          success: true,
+          message: "District already registered in master",
+          data: { id: (distExists as any)._id.toString(), state: (distExists as any).state, district: (distExists as any).district, city: null, active: true },
+        });
+        return;
+      }
+    }
+
+    // 3. Upsert or upgrade placeholder record
+    let location = await Location.findOne({ state, district, city });
+    if (!location) {
+      if (city) {
+        const placeholder = await Location.findOne({ state, district, city: null });
+        if (placeholder) {
+          placeholder.city = city;
+          await placeholder.save();
+          location = placeholder;
+        }
+      }
+
+      if (!location) {
+        location = await Location.create({
           state,
           district: district || null,
           city: city || null,
           active: true,
-        },
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+        });
+      }
+    }
 
     broadcastCatalogUpdate("LOCATIONS_UPDATED", { state, district });
 

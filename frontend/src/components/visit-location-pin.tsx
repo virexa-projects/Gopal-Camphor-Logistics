@@ -64,7 +64,7 @@ export function VisitLocationPin({
               {hasCoordinates ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
                   <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Verified
+                  {location?.isRefining ? "Refining GPS..." : "Verified"}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
@@ -109,11 +109,9 @@ export function VisitLocationPin({
       {hasCoordinates && location && (
         <div className="mt-3 rounded-xl border border-border/70 bg-background/80 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-1.5 font-mono font-semibold text-foreground">
+            <div className="flex items-center gap-1.5 font-semibold text-foreground">
               <MapPin className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-              <span>
-                {location.latitude.toFixed(6)}°, {location.longitude.toFixed(6)}°
-              </span>
+              <span>GPS Location Captured</span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -144,14 +142,6 @@ export function VisitLocationPin({
             </div>
           </div>
 
-          {location.accuracy > 100 && (
-            <div className="flex items-start gap-1.5 rounded-lg bg-amber-500/10 p-2 text-[11px] leading-tight text-amber-700 dark:text-amber-400">
-              <AlertCircle className="size-3.5 shrink-0 mt-0.5" />
-              <span>
-                Desktop / Wi-Fi IP location detected (±{Math.round(location.accuracy / 1000)}km). To capture exact shop coordinates (±5m), open on a mobile phone with GPS enabled.
-              </span>
-            </div>
-          )}
 
           <div className="flex items-center justify-between pt-1 border-t border-border/40 sm:hidden text-xs">
             <span className="text-[11px] text-muted-foreground truncate max-w-[190px]">

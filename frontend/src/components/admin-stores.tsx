@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Store as StoreIcon, Plus, MapPin, Pencil, Trash2, RefreshCw, Phone } from "lucide-react";
+import { Store as StoreIcon, Plus, MapPin, Pencil, Trash2, RefreshCw, Phone, Upload, Download } from "lucide-react";
 import {
   TableShell,
   TableToolbar,
@@ -12,9 +12,11 @@ import {
   TableEmpty,
   StatusBadge,
   ROW_CLASS,
+  ROW_INTERACTIVE,
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
 import { StoreDrawer } from "@/components/store-drawer";
+import { StoreImportDialog } from "@/components/store-import-export-dialog";
 import {
   useStoresQuery,
   useStoreFilterOptionsQuery,
@@ -22,6 +24,7 @@ import {
   useUpdateStoreMutation,
   useDeleteStoreMutation,
 } from "@/hooks/useStores";
+import { useStoreFilterHierarchy } from "@/hooks/useStoreFilterHierarchy";
 import {
   Dialog,
   DialogContent,
@@ -34,7 +37,7 @@ import { toast } from "sonner";
 import type { StoreItem, CreateStorePayload, UpdateStorePayload } from "@/lib/store-api";
 import { useWorkspaceData, type Store as WorkspaceStore } from "@/lib/workspace-data";
 
-const STORE_COLS = "minmax(0,1.5fr) 1fr 1fr minmax(0,1.4fr) 80px 100px";
+const STORE_COLS = "minmax(180px,1.4fr) 95px 85px 150px 135px 130px minmax(160px,1.2fr) 120px 110px 85px 75px";
 const PAGE_SIZE = 12;
 
 interface AdminStoresProps {
@@ -61,6 +64,8 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
 
   // Drawer & Edit states
   const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [drawerMode, setDrawerMode] = React.useState<"preview" | "edit">("preview");
+  const [importOpen, setImportOpen] = React.useState(false);
   const [editingStore, setEditingStore] = React.useState<StoreItem | null>(null);
 
   // Delete confirmation dialog
@@ -102,16 +107,28 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       );
     }
     if (typeFilter !== "All types") {
-      filtered = filtered.filter((s) => (s.type || "retail") === typeFilter.toLowerCase());
+      filtered = filtered.filter((s) => (s.type || "store") === typeFilter.toLowerCase());
     }
     if (cityFilter !== "All cities") {
-      filtered = filtered.filter((s) => s.city === cityFilter);
+      filtered = filtered.filter(
+        (s) =>
+          s.city.toLowerCase() === cityFilter.toLowerCase() ||
+          s.area.toLowerCase() === cityFilter.toLowerCase()
+      );
     }
     if (stateFilter !== "All states") {
-      filtered = filtered.filter((s) => s.state === stateFilter);
+      filtered = filtered.filter(
+        (s) =>
+          s.state.replace(/[\s_-]+/g, "").toLowerCase() ===
+          stateFilter.replace(/[\s_-]+/g, "").toLowerCase()
+      );
     }
     if (districtFilter !== "All districts") {
-      filtered = filtered.filter((s) => s.district === districtFilter);
+      filtered = filtered.filter(
+        (s) =>
+          (s.district && s.district.toLowerCase() === districtFilter.toLowerCase()) ||
+          s.city.toLowerCase() === districtFilter.toLowerCase()
+      );
     }
 
     return filtered.map((s) => ({
@@ -124,26 +141,23 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       district: s.district || "",
       address: s.address || "",
       contactPhone: "",
-      type: s.type || "retail",
+      type: s.type || "store",
       status: "active",
+      camphorDiscount: s.camphorDiscount ?? 0,
+      otherDiscount: s.otherDiscount ?? 0,
     }));
   }, [storesQuery.data, ws.stores, search, typeFilter, cityFilter, stateFilter, districtFilter]);
 
   const totalCount = storesQuery.data?.pagination?.total ?? stores.length;
   const pageCount = storesQuery.data?.pagination?.totalPages ?? Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
-  // Dynamic filter lists directly from backend store filter query (Rule 7 & Rule 10)
-  const availableCities = React.useMemo(() => {
-    return filterOptionsQuery.data?.cities || [];
-  }, [filterOptionsQuery.data?.cities]);
-
-  const availableStates = React.useMemo(() => {
-    return filterOptionsQuery.data?.states || [];
-  }, [filterOptionsQuery.data?.states]);
-
-  const availableDistricts = React.useMemo(() => {
-    return filterOptionsQuery.data?.districts || [];
-  }, [filterOptionsQuery.data?.districts]);
+  // Compute hierarchical State, District, and City filter options (Rule 1, Rule 2, Rule 7)
+  const { availableStates, availableDistricts, availableCities } = useStoreFilterHierarchy({
+    stateFilter,
+    districtFilter,
+    stores,
+    filterOptionsData: filterOptionsQuery.data,
+  });
 
   // Drawer Save Actions
   const handleSaveCreate = async (payload: CreateStorePayload) => {
@@ -155,8 +169,10 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       state: payload.state,
       area: payload.area,
       address: payload.address || "",
-      type: payload.type || "retail",
+      type: payload.type || "store",
       ...(payload.district ? { district: payload.district } : {}),
+      camphorDiscount: payload.camphorDiscount ?? 0,
+      otherDiscount: payload.otherDiscount ?? 0,
     };
     ws.addStore(newStore);
     toast.success(`Store outlet ${payload.name} created successfully`);
@@ -174,8 +190,11 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       state: payload.state || editingStore?.state || "",
       area: payload.area || editingStore?.area || "",
       address: payload.address || editingStore?.address || "",
-      type: payload.type || editingStore?.type || "retail",
+      type: payload.type || editingStore?.type || "store",
+      ...(payload.gst ? { gst: payload.gst } : editingStore?.gst ? { gst: editingStore.gst } : {}),
       ...(updatedDistrict ? { district: updatedDistrict } : {}),
+      camphorDiscount: payload.camphorDiscount ?? editingStore?.camphorDiscount ?? 0,
+      otherDiscount: payload.otherDiscount ?? editingStore?.otherDiscount ?? 0,
     };
     ws.updateStore(updatedStore);
     toast.success(`Store outlet updated successfully`);
@@ -212,20 +231,40 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       {/* Page Header */}
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="mb-2 text-xs font-semibold text-primary">FIELD OPERATIONS</p>
-          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Stores</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
-            Manage authorized retail stores, delivery outlets, and territorial address directories.
+          <p className="app-kicker mb-1.5">FIELD OPERATIONS</p>
+          <h1 className="app-page-title">Stores</h1>
+          <p className="app-subtitle mt-1 max-w-2xl">
+            Manage authorized agencies, store outlets, and territorial address directories.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
+            variant="outline"
             size="sm"
+            className="h-9 px-3 text-xs font-semibold gap-1.5 rounded-lg border-border cursor-pointer"
+            asChild
+          >
+            <a href="/api/stores/export" download="Stores_Export.xlsx">
+              <Download className="size-3.5" /> Export
+            </a>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 px-3 text-xs font-semibold gap-1.5 rounded-lg border-border cursor-pointer"
+            onClick={() => setImportOpen(true)}
+          >
+            <Upload className="size-3.5" /> Import
+          </Button>
+
+          <Button
+            className="h-9 px-4 text-xs font-semibold gap-2 rounded-lg shadow-xs cursor-pointer"
             onClick={() => {
               setEditingStore(null);
+              setDrawerMode("edit");
               setDrawerOpen(true);
             }}
-            className="gap-1.5 font-semibold"
           >
             <Plus className="size-4" /> Add store
           </Button>
@@ -249,6 +288,8 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             value={stateFilter}
             onChange={(v) => {
               setStateFilter(v);
+              setDistrictFilter("All districts");
+              setCityFilter("All cities");
               setPage(0);
             }}
           >
@@ -265,6 +306,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             value={districtFilter}
             onChange={(v) => {
               setDistrictFilter(v);
+              setCityFilter("All cities");
               setPage(0);
             }}
           >
@@ -301,7 +343,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             }}
           >
             <option value="All types">All types</option>
-            <option value="retail">Retail</option>
+            <option value="agency">Agency</option>
             <option value="store">Store</option>
           </TableFilter>
 
@@ -322,11 +364,16 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
         <TableSummary shown={stores.length} total={totalCount} noun="outlets" />
 
         <TableScroll>
-          <TableHead cols={STORE_COLS} minWidth="880px">
-            <span>Outlet / Code</span>
+          <TableHead cols={STORE_COLS} minWidth="1420px">
+            <span>Outlet / Store</span>
+            <span>Code</span>
+            <span>Type</span>
+            <span>GST Number</span>
             <span>State & District</span>
             <span>City & Area</span>
-            <span>Address / Phone</span>
+            <span>Address</span>
+            <span>Phone</span>
+            <span>Discounts</span>
             <span>Status</span>
             <span className="text-right">Actions</span>
           </TableHead>
@@ -340,27 +387,48 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             stores.map((store) => (
               <div
                 key={store.id}
-                className={ROW_CLASS}
-                style={{ gridTemplateColumns: STORE_COLS, minWidth: "880px" }}
+                role="row"
+                tabIndex={0}
+                onClick={() => { setEditingStore(store); setDrawerMode("preview"); setDrawerOpen(true); }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setEditingStore(store); setDrawerMode("preview"); setDrawerOpen(true);
+                  }
+                }}
+                className={`${ROW_CLASS} ${ROW_INTERACTIVE} cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary/40`}
+                style={{ gridTemplateColumns: STORE_COLS, minWidth: "1420px" }}
               >
-                {/* Store Name & Code */}
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-                    <StoreIcon className="size-4" />
+                {/* 1. Store Name */}
+                <div className="min-w-0 pr-2">
+                  <span className="block truncate text-sm font-semibold text-foreground" title={store.name}>
+                    {store.name}
                   </span>
-                  <div className="min-w-0">
-                    <span className="block truncate text-sm font-semibold text-foreground">
-                      {store.name}
+                </div>
+
+                {/* 2. Store Code */}
+                <div className="min-w-0">
+                  <span className="inline-block truncate font-mono text-xs font-medium text-muted-foreground">
+                    {store.code || "—"}
+                  </span>
+                </div>
+
+                {/* 3. Type (Store / Agency) */}
+                <div className="min-w-0">
+                  <span className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-medium capitalize bg-secondary text-secondary-foreground border border-border">
+                    {store.type || "store"}
+                  </span>
+                </div>
+
+                {/* 4. GST Number */}
+                <div className="min-w-0">
+                  {store.gst ? (
+                    <span className="inline-block truncate font-mono text-xs text-foreground/90 font-medium" title={store.gst}>
+                      {store.gst}
                     </span>
-                    <div className="mt-0.5 flex items-center gap-1.5">
-                      <span className="block truncate text-[11px] font-mono text-muted-foreground">
-                        {store.code || "STR-OUTLET"}
-                      </span>
-                      <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium capitalize bg-secondary text-secondary-foreground border border-border">
-                        {store.type || "retail"}
-                      </span>
-                    </div>
-                  </div>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
                 </div>
 
                 {/* State & District */}
@@ -377,18 +445,40 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
                   <span className="mt-0.5 block truncate text-xs text-muted-foreground">{store.area}</span>
                 </div>
 
-                {/* Address & Phone */}
+                {/* Address */}
                 <div className="min-w-0">
-                  <span className="flex items-center gap-1 truncate text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1 truncate text-xs text-muted-foreground" title={store.address || ""}>
                     <MapPin className="size-3 shrink-0 text-muted-foreground/70" />
-                    <span className="truncate">{store.address || "Address not specified"}</span>
+                    <span className="truncate">{store.address || "—"}</span>
                   </span>
-                  {store.contactPhone && (
-                    <span className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                      <Phone className="size-2.5 shrink-0" />
-                      {store.contactPhone}
+                </div>
+
+                {/* Phone */}
+                <div className="min-w-0">
+                  {store.contactPhone ? (
+                    <span className="flex items-center gap-1 truncate text-xs text-foreground font-medium">
+                      <Phone className="size-2.5 shrink-0 text-muted-foreground/70" />
+                      <span className="truncate">{store.contactPhone}</span>
                     </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
                   )}
+                </div>
+
+                {/* Discounts (Camphor & Other Products) */}
+                <div className="min-w-0 flex flex-col gap-0.5 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-muted-foreground">Camphor:</span>
+                    <span className="font-semibold text-foreground">
+                      {store.camphorDiscount ? `${store.camphorDiscount}%` : "0%"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-muted-foreground">Other:</span>
+                    <span className="font-semibold text-foreground">
+                      {store.otherDiscount ? `${store.otherDiscount}%` : "0%"}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Status Badge */}
@@ -397,12 +487,17 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
                 </div>
 
                 {/* Action Buttons */}
-                <div className="flex items-center justify-end gap-1">
+                <div
+                  className="flex items-center justify-end gap-1"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <button
                     type="button"
                     title="Edit store"
-                    onClick={() => {
+                    onClick={(e) => {
+                      e.stopPropagation();
                       setEditingStore(store);
+                      setDrawerMode("edit");
                       setDrawerOpen(true);
                     }}
                     className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
@@ -444,6 +539,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       <StoreDrawer
         open={drawerOpen}
         store={editingStore}
+        initialMode={drawerMode}
         onClose={() => setDrawerOpen(false)}
         onSaveCreate={handleSaveCreate}
         onSaveUpdate={handleSaveUpdate}
@@ -451,6 +547,13 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
         sampleStates={availableStates}
         sampleCities={availableCities}
         sampleDistricts={availableDistricts}
+      />
+
+      {/* Bulk Import Stores Dialog */}
+      <StoreImportDialog
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onSuccess={() => storesQuery.refetch()}
       />
 
       {/* Delete Confirmation Alert Dialog */}

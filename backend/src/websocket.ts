@@ -77,58 +77,6 @@ export function broadcastNewOrder(order: any): void {
 }
 
 /**
- * Broadcast newly submitted expense to all active Admin Panel dashboards immediately.
- */
-export function broadcastNewExpense(expense: any): void {
-  if (!wss) {
-    console.warn("[WebSocket] Cannot broadcast expense: WebSocket server is not initialized.");
-    return;
-  }
-
-  const payload = JSON.stringify({
-    type: "NEW_EXPENSE",
-    timestamp: new Date().toISOString(),
-    data: expense,
-  });
-
-  let sentCount = 0;
-  wss.clients.forEach((client) => {
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(payload);
-      sentCount++;
-    }
-  });
-
-  console.log(`[WebSocket] Broadcasted NEW_EXPENSE (${expense._id}) to ${sentCount} client(s).`);
-}
-
-/**
- * Broadcast expense status update (approved/rejected) to both admin panel and employee in real-time.
- */
-export function broadcastExpenseStatusUpdated(expense: any): void {
-  if (!wss) {
-    console.warn("[WebSocket] Cannot broadcast expense status update: WebSocket server is not initialized.");
-    return;
-  }
-
-  const payload = JSON.stringify({
-    type: "EXPENSE_STATUS_UPDATED",
-    timestamp: new Date().toISOString(),
-    data: expense,
-  });
-
-  let sentCount = 0;
-  wss.clients.forEach((client) => {
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(payload);
-      sentCount++;
-    }
-  });
-
-  console.log(`[WebSocket] Broadcasted EXPENSE_STATUS_UPDATED (${expense._id} -> ${expense.status}) to ${sentCount} client(s).`);
-}
-
-/**
  * Broadcast order status update (approved/rejected) to both admin panel and marketing staff in real-time.
  */
 export function broadcastOrderStatusUpdated(order: any): void {

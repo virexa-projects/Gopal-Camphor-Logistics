@@ -3,8 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Check, Clock, Minus, Pencil, Plus, Send, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { formatExpenseDate } from "@/lib/expenses";
-import { orderTotals, type Order } from "@/lib/orders";
+import { formatOrderDate, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { buildWhatsappUrlFromOrder } from "@/lib/order-whatsapp";
 
@@ -56,7 +55,7 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                 </Dialog.Title>
               </div>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                {order.number} · {order.area} · {formatExpenseDate(order.date)},{" "}
+                {order.number} · {order.area} · {formatOrderDate(order.date)},{" "}
                 {new Date(order.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
               </p>
             </div>
@@ -144,7 +143,15 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                             aria-label={`${l.name} quantity`}
                             inputMode="numeric"
                             value={l.quantity}
-                            onChange={(e) => setQty(l.productId, Number(e.target.value))}
+                            onFocus={(e) => {
+                              const input = e.target;
+                              const len = input.value.length;
+                              input.setSelectionRange(len, len);
+                            }}
+                            onChange={(e) => {
+                              const val = e.target.value.replace(/\D/g, "");
+                              setQty(l.productId, val === "" ? 0 : Math.max(0, parseInt(val, 10)));
+                            }}
                             className="w-10 bg-transparent text-center text-sm font-semibold outline-none"
                           />
                           <button
@@ -171,12 +178,18 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                     <span>Subtotal</span>
                     <span>{formatRupees(t.subtotal)}</span>
                   </div>
-                  {t.discount > 0 && (
-                    <div className="flex justify-between text-success">
-                      <span>Coupon {order.couponCode}</span>
-                      <span>−{formatRupees(t.discount)}</span>
-                    </div>
-                  )}
+                  <div className="flex justify-between font-medium text-emerald-600 dark:text-emerald-400">
+                    <span>Camphor discount{matchedStore?.camphorDiscount ? ` (${matchedStore.camphorDiscount}%)` : ""}</span>
+                    <span>{order.camphorDiscount && order.camphorDiscount > 0 ? `−${formatRupees(order.camphorDiscount)}` : "₹0.00"}</span>
+                  </div>
+                  <div className="flex justify-between font-medium text-emerald-600 dark:text-emerald-400">
+                    <span>Other product discount{matchedStore?.otherDiscount ? ` (${matchedStore.otherDiscount}%)` : ""}</span>
+                    <span>{order.otherDiscount && order.otherDiscount > 0 ? `−${formatRupees(order.otherDiscount)}` : "₹0.00"}</span>
+                  </div>
+                  <div className="flex justify-between font-medium text-emerald-600 dark:text-emerald-400">
+                    <span>Coupon discount{order.couponCode ? ` (${order.couponCode})` : ""}</span>
+                    <span>{order.couponDiscount && order.couponDiscount > 0 ? `−${formatRupees(order.couponDiscount)}` : (order.couponCode && t.discount > 0 && !order.camphorDiscount && !order.otherDiscount ? `−${formatRupees(t.discount)}` : "₹0.00")}</span>
+                  </div>
                   <div className="flex justify-between text-muted-foreground">
                     <span>GST</span>
                     <span>{formatRupees(t.gst)}</span>

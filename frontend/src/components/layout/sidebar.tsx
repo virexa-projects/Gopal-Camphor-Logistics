@@ -1,14 +1,12 @@
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  ArrowLeft,
+  Building2,
   Package,
-  Settings2,
   TicketPercent,
   Store,
   UsersRound,
   ClipboardList,
-  Wallet,
   UserCircle,
   MapPin,
   X,
@@ -16,17 +14,16 @@ import {
 } from "lucide-react";
 
 import { useCompanyInfo } from "@/hooks/useAuth";
+import { SafeImage } from "@/components/ui/safe-image";
 
 export type AdminSection =
   | "Products"
-  | "Pricing"
   | "Offers"
   | "Stores"
   | "Locations"
   | "Team"
-  | "Expenses"
   | "Orders"
-  | "Profile";
+  | "Company Profile";
 
 export interface NavGroupItem {
   label: AdminSection;
@@ -44,7 +41,6 @@ export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
     label: "Catalog",
     items: [
       { label: "Products", href: "/admin/products", icon: Package },
-      { label: "Pricing", href: "/admin/pricing", icon: Settings2 },
       { label: "Offers", href: "/admin/offers", icon: TicketPercent },
     ],
   },
@@ -55,13 +51,12 @@ export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
       { label: "Locations", href: "/admin/locations", icon: MapPin },
       { label: "Team", href: "/admin/team", icon: UsersRound },
       { label: "Orders", href: "/admin/orders", icon: ClipboardList },
-      { label: "Expenses", href: "/admin/expenses", icon: Wallet },
     ],
   },
   {
     label: "Account",
     items: [
-      { label: "Profile", href: "/admin/profile", icon: UserCircle },
+      { label: "Company Profile", href: "/admin/profile", icon: Building2 },
     ],
   },
 ] as const;
@@ -73,6 +68,30 @@ interface SidebarProps {
   onSignOut: () => void;
   isMobileOpen?: boolean;
   onCloseMobile?: () => void;
+}
+
+/**
+ * Derives 2-letter uppercase initials from person name, falling back to role or 'AD'.
+ */
+function getUserInitials(name?: string, fallback = "AD"): string {
+  if (!name || !name.trim()) return fallback;
+  const parts = name.trim().split(/\s+/);
+  const first = parts[0] || "";
+  const second = parts[1] || "";
+  if (parts.length >= 2 && first && second) {
+    return `${first.charAt(0)}${second.charAt(0)}`.toUpperCase();
+  }
+  return first.slice(0, 2).toUpperCase() || fallback;
+}
+
+/**
+ * Standardizes phone number to Indian country prefix format (+91 XXXXXXXXXX).
+ */
+function formatPhoneNumber(phone?: string): string {
+  if (!phone) return "";
+  const cleaned = phone.trim();
+  if (cleaned.startsWith("+")) return cleaned;
+  return `+91 ${cleaned}`;
 }
 
 /**
@@ -89,7 +108,16 @@ export function Sidebar({
 }: SidebarProps) {
   const { companyName: fallbackCompany, companyLogo: fallbackLogo } = useCompanyInfo();
   const companyTitle = user?.companyName || fallbackCompany || "Gopal Karpooram";
-  const companyLogo = user?.photo || fallbackLogo || "";
+  const companyLogo = fallbackLogo || "";
+
+  // Logged-in person information (Name, Role, Number)
+  const userRole = user?.role
+    ? user.role.charAt(0).toUpperCase() + user.role.slice(1)
+    : "Admin";
+  const userPhone = user?.phone ? formatPhoneNumber(user.phone) : "";
+  const displayName = user?.name?.trim() || userPhone || "Admin";
+  const userInitials = getUserInitials(user?.name, userRole.slice(0, 2).toUpperCase());
+  const userPhoto = user?.photo || "";
 
   // Listen for Escape key to close mobile drawer
   React.useEffect(() => {
@@ -111,22 +139,18 @@ export function Sidebar({
             onClick={onCloseMobile}
             className="flex items-center gap-2.5 rounded-lg transition-colors hover:bg-muted/60"
           >
-            {companyLogo ? (
-              <img
-                src={companyLogo}
-                alt={companyTitle}
-                className="size-9 shrink-0 rounded-md object-cover border border-border shadow-xs"
-              />
-            ) : (
-              <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
-                <span className="font-display text-xs font-bold">{companyTitle.slice(0, 2).toUpperCase()}</span>
-              </span>
-            )}
+            <SafeImage
+              src={companyLogo}
+              alt={companyTitle}
+              className="size-9 shrink-0 rounded-md object-cover border border-border shadow-xs"
+              fallback={
+                <span className="grid size-9 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
+                  <span className="font-display text-xs font-bold">{companyTitle.slice(0, 2).toUpperCase()}</span>
+                </span>
+              }
+            />
             <span className="min-w-0">
               <span className="block truncate font-display text-[13px] font-bold">{companyTitle}</span>
-              <span className="block text-[9px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                Admin setup
-              </span>
             </span>
           </Link>
           <button
@@ -141,22 +165,18 @@ export function Sidebar({
         </div>
       ) : (
         <Link to="/" className="flex items-center gap-3 rounded-lg px-2 py-1 transition-colors hover:bg-muted/60">
-          {companyLogo ? (
-            <img
-              src={companyLogo}
-              alt={companyTitle}
-              className="size-10 shrink-0 rounded-md object-cover border border-border shadow-xs"
-            />
-          ) : (
-            <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
-              <span className="font-display text-sm font-bold">{companyTitle.slice(0, 2).toUpperCase()}</span>
-            </span>
-          )}
+          <SafeImage
+            src={companyLogo}
+            alt={companyTitle}
+            className="size-10 shrink-0 rounded-md object-cover border border-border shadow-xs"
+            fallback={
+              <span className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground shadow-xs">
+                <span className="font-display text-sm font-bold">{companyTitle.slice(0, 2).toUpperCase()}</span>
+              </span>
+            }
+          />
           <span className="min-w-0">
             <span className="block truncate font-display text-[14px] font-bold">{companyTitle}</span>
-            <span className="mt-0.5 block text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              Admin setup
-            </span>
           </span>
         </Link>
       )}
@@ -210,39 +230,31 @@ export function Sidebar({
 
       {/* Footer Navigation & Profile Pill */}
       <div className="mt-auto border-t border-sidebar-border pt-4">
-        <Link
-          to="/"
-          onClick={() => {
-            if (isMobile) onCloseMobile?.();
-          }}
-          className="flex h-10 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <ArrowLeft className="size-4 shrink-0" /> Back to order entry
-        </Link>
-
-        <div className="mt-3 flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2.5">
+        <div className="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2.5">
           <Link
             to="/admin/profile"
             onClick={() => {
-              onSelectSection?.("Profile");
+              onSelectSection?.("Company Profile");
               if (isMobile) onCloseMobile?.();
             }}
             className="flex items-center gap-2.5 min-w-0 flex-1 hover:opacity-80 transition-opacity"
+            title={`View Company Profile (${displayName})`}
           >
-            {companyLogo ? (
-              <img
-                src={companyLogo}
-                alt={companyTitle}
-                className="size-7 shrink-0 rounded-full object-cover border border-primary/20"
-              />
-            ) : (
-              <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
-                {companyTitle.slice(0, 2).toUpperCase()}
-              </span>
-            )}
+            <SafeImage
+              src={userPhoto}
+              alt={displayName}
+              className="size-7 shrink-0 rounded-full object-cover border border-primary/20"
+              fallback={
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[10px] font-bold text-primary">
+                  {userInitials}
+                </span>
+              }
+            />
             <span className="min-w-0">
-              <span className="block truncate text-[11px] font-semibold">{companyTitle}</span>
-              <span className="block truncate text-[10px] text-muted-foreground">{user?.phone}</span>
+              <span className="block truncate text-[11px] font-semibold capitalize">{displayName}</span>
+              <span className="block truncate text-[10px] text-muted-foreground">
+                {userRole} {userPhone ? `• ${userPhone}` : ""}
+              </span>
             </span>
           </Link>
           <button
@@ -260,7 +272,7 @@ export function Sidebar({
   return (
     <>
       {/* 1. Desktop Permanent Sidebar (Hidden on mobile/tablet < 1024px) */}
-      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[248px] lg:flex-col lg:border-r lg:border-sidebar-border lg:bg-sidebar lg:px-3 lg:py-5">
+      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-full lg:w-[248px] lg:flex-col lg:border-r lg:border-sidebar-border lg:bg-sidebar lg:px-3 lg:py-5">
         {renderContent(false)}
       </aside>
 

@@ -24,6 +24,7 @@ import {
   ROW_CLASS,
 } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
+import { SafeImage } from "@/components/ui/safe-image";
 import {
   useStaffListQuery,
   useCreateStaffMutation,
@@ -33,7 +34,7 @@ import {
   useDeleteStaffMutation,
 } from "@/hooks/useStaff";
 import {
-  StaffModal,
+  StaffDrawer,
   ResetPasswordModal,
   ResetPhoneModal,
   DeleteStaffModal,
@@ -148,32 +149,33 @@ export function AdminStaff() {
 
   return (
     <section aria-label="Staff management">
-      {/* Header Bar */}
-      <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      {/* Header Bar matching standard admin module typography & layout */}
+      <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <h2 className="font-display text-base font-semibold">Staff Directory & Access</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
+          <p className="app-kicker mb-1.5">TEAM &amp; ACCESS</p>
+          <h1 className="app-page-title">
+            Staff &amp; Team
+          </h1>
+          <p className="app-subtitle mt-1 max-w-2xl">
             Manage field representatives, agency coordinators, and system administrators with secure credentials.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Button
             variant="outline"
-            size="sm"
+            className="h-9 px-3.5 text-xs font-semibold gap-2 rounded-lg cursor-pointer"
             onClick={() => refetch()}
             disabled={isFetching}
-            className="gap-1.5 text-xs"
           >
             <RefreshCw className={`size-3.5 ${isFetching ? "animate-spin" : ""}`} />
             Refresh
           </Button>
           <Button
-            size="sm"
+            className="h-9 px-4 text-xs font-semibold gap-2 rounded-lg shadow-xs cursor-pointer"
             onClick={() => {
               setEditingStaff(null);
               setStaffModalOpen(true);
             }}
-            className="gap-1.5 text-xs font-semibold"
           >
             <UserPlus className="size-4" />
             Add Staff Member
@@ -229,10 +231,10 @@ export function AdminStaff() {
         <TableScroll>
           <TableHead cols={STAFF_COLS} minWidth="940px">
             <span>Staff Member</span>
-            <span>Staff ID</span>
+            <span>Employee Code</span>
             <span>Phone Number</span>
             <span>Role</span>
-            <span>Address</span>
+            <span>Territory & Address</span>
             <span>Status</span>
             <span className="text-right">Actions</span>
           </TableHead>
@@ -265,18 +267,17 @@ export function AdminStaff() {
                       className="group relative flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border transition-all hover:scale-105 hover:border-primary hover:shadow-md focus:outline-none focus:ring-2 focus:ring-primary"
                       title={`Click to view ${person.name || "staff"}'s photo`}
                     >
-                      {person.photo ? (
-                        <img
-                          src={person.photo}
-                          alt=""
-                          loading="lazy"
-                          className="size-full rounded-full object-cover"
-                        />
-                      ) : (
-                        <span className="grid size-full place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary group-hover:bg-primary/20">
-                          {(person.name || person.phone).slice(0, 2).toUpperCase()}
-                        </span>
-                      )}
+                      <SafeImage
+                        src={person.photo}
+                        alt=""
+                        loading="lazy"
+                        className="size-full rounded-full object-cover"
+                        fallback={
+                          <span className="grid size-full place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary group-hover:bg-primary/20">
+                            {(person.name || person.phone).slice(0, 2).toUpperCase()}
+                          </span>
+                        }
+                      />
                       <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 opacity-0 transition-opacity group-hover:opacity-100">
                         <Eye className="size-4 text-white" />
                       </span>
@@ -319,18 +320,23 @@ export function AdminStaff() {
                     </span>
                   </div>
 
-                  {/* Address */}
+                  {/* Territory & Address */}
                   <div className="min-w-0">
-                    <span className="block truncate text-xs text-muted-foreground" title={person.address || ""}>
-                      {person.address ? (
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="size-3 shrink-0 text-muted-foreground/70" />
-                          {person.address}
+                    {person.district || person.state ? (
+                      <div className="flex items-center gap-1 text-xs font-semibold text-foreground">
+                        <MapPin className="size-3 shrink-0 text-primary" />
+                        <span className="truncate">
+                          {[person.district, person.state].filter(Boolean).join(", ")}
                         </span>
-                      ) : (
-                        "—"
-                      )}
-                    </span>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-muted-foreground/60 italic">All territories</span>
+                    )}
+                    {person.address ? (
+                      <p className="truncate text-[11px] text-muted-foreground" title={person.address}>
+                        {person.address}
+                      </p>
+                    ) : null}
                   </div>
 
                   {/* Status Badge */}
@@ -415,8 +421,8 @@ export function AdminStaff() {
         />
       </TableShell>
 
-      {/* Modals */}
-      <StaffModal
+      {/* Side Drawer for Add / Edit Staff */}
+      <StaffDrawer
         open={staffModalOpen}
         staff={editingStaff}
         onClose={() => {

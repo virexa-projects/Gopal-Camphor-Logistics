@@ -40,6 +40,28 @@ async function generateNextStoreCode(): Promise<string> {
  */
 export async function getStores(req: Request, res: Response) {
   try {
+    // Normalization of legacy store state/district/city records (Rule 10)
+    try {
+      await Store.updateMany(
+        { state: { $regex: /^tamil\s*nadu$/i, $ne: "Tamil Nadu" } },
+        { $set: { state: "Tamil Nadu" } }
+      );
+      await Store.updateMany(
+        { state: "TAMILNADU" },
+        { $set: { state: "Tamil Nadu" } }
+      );
+      await Store.updateMany(
+        { district: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
+        { $set: { district: "Coimbatore" } }
+      );
+      await Store.updateMany(
+        { city: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
+        { $set: { city: "Coimbatore" } }
+      );
+    } catch {
+      // Non-blocking
+    }
+
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
     const limit = Math.min(1000, Math.max(1, parseInt(req.query.limit as string) || 50));
     const search = ((req.query.search as string) || "").trim();
@@ -51,31 +73,51 @@ export async function getStores(req: Request, res: Response) {
 
     const andClauses: any[] = [];
 
-    if (city && city !== "All" && city !== "All cities") {
-      andClauses.push({ city });
-    }
-
+    // State filter: case-insensitive & space-insensitive regex (Rule 10)
     if (state && state !== "All" && state !== "All states") {
-      andClauses.push({ state });
+      const cleanState = state.replace(/[\s_-]+/g, "");
+      const isTN = cleanState.toLowerCase() === "tamilnadu";
+      const statePattern = isTN
+        ? "^\\s*tamil\\s*nadu\\s*$"
+        : `^\\s*${state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`;
+      andClauses.push({
+        $or: [
+          { state: { $regex: new RegExp(statePattern, "i") } },
+          { state: { $regex: new RegExp(`^\\s*${cleanState}\\s*$`, "i") } },
+        ],
+      });
     }
 
+    // District filter: case-insensitive regex, matches district or city (Rule 10)
     if (district && district !== "All" && district !== "All districts") {
-      andClauses.push({ district });
+      const distSanitized = district.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const distRegex = new RegExp(`^\\s*${distSanitized}\\s*$`, "i");
+      andClauses.push({
+        $or: [
+          { district: distRegex },
+          { city: distRegex },
+        ],
+      });
+    }
+
+    // City filter: case-insensitive regex, matches city or area (Rule 10)
+    if (city && city !== "All" && city !== "All cities") {
+      const citySanitized = city.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const cityRegex = new RegExp(`^\\s*${citySanitized}\\s*$`, "i");
+      andClauses.push({
+        $or: [
+          { city: cityRegex },
+          { area: cityRegex },
+        ],
+      });
     }
 
     if (status && status !== "All" && status.toLowerCase() !== "all") {
-      andClauses.push({ status: status.toLowerCase() });
+      andClauses.push({ status: { $regex: new RegExp(`^\\s*${status.trim()}\\s*$`, "i") } });
     }
 
     if (type && type !== "All" && type.toLowerCase() !== "all" && type.toLowerCase() !== "all types") {
-      const lower = type.toLowerCase();
-      if (lower === "retail") {
-        andClauses.push({
-          $or: [{ type: "retail" }, { type: { $exists: false } }, { type: null }],
-        });
-      } else {
-        andClauses.push({ type: lower });
-      }
+      andClauses.push({ type: { $regex: new RegExp(`^\\s*${type.trim()}\\s*$`, "i") } });
     }
 
     if (search) {
@@ -89,6 +131,7 @@ export async function getStores(req: Request, res: Response) {
           { state: searchRegex },
           { code: searchRegex },
           { address: searchRegex },
+          { gst: searchRegex },
         ],
       });
     }
@@ -100,7 +143,7 @@ export async function getStores(req: Request, res: Response) {
     // Execute query with projection and limit (Rule 10)
     const [stores, total] = await Promise.all([
       Store.find(query)
-        .select("name code city state area district address contactPhone type status createdAt updatedAt")
+        .select("name code city state area district address contactPhone gst type status camphorDiscount otherDiscount createdAt updatedAt")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -118,8 +161,12 @@ export async function getStores(req: Request, res: Response) {
       district: s.district || "",
       address: s.address || "",
       contactPhone: s.contactPhone || "",
-      type: s.type || "retail",
+      gst: s.gst || "",
+      type: s.type || "store",
       status: s.status || "active",
+      camphorDiscount: s.camphorDiscount ?? 0,
+      otherDiscount: s.otherDiscount ?? 0,
+      otherProductDiscount: s.otherDiscount ?? 0,
       createdAt: s.createdAt,
       updatedAt: s.updatedAt,
     }));
@@ -144,16 +191,58 @@ export async function getStores(req: Request, res: Response) {
 }
 
 /**
+ * Helper to deduplicate array case-insensitively, preferring Title Case over ALL-CAPS (Rule 1 & Rule 9).
+ */
+function dedupeCaseInsensitive(arr: string[]): string[] {
+  const map = new Map<string, string>();
+  for (const item of arr) {
+    if (!item || !item.trim()) continue;
+    let clean = item.trim();
+    if (clean.replace(/[\s_-]+/g, "").toLowerCase() === "tamilnadu") {
+      clean = "Tamil Nadu";
+    }
+    const lower = clean.toLowerCase();
+    if (!map.has(lower)) {
+      map.set(lower, clean);
+    } else {
+      const existing = map.get(lower)!;
+      if (existing === existing.toUpperCase() && clean !== clean.toUpperCase()) {
+        map.set(lower, clean);
+      }
+    }
+  }
+  return Array.from(map.values()).sort();
+}
+
+/**
  * GET /api/stores/filter-options
  * Fast aggregation for distinct cities, states, and districts for filter dropdowns (Rule 10).
  */
 export async function getStoreFilterOptions(_req: Request, res: Response) {
   try {
+    // Perform background normalization of legacy all-caps store records
+    try {
+      await Store.updateMany(
+        { state: { $regex: /^tamil\s*nadu$/i, $ne: "Tamil Nadu" } },
+        { $set: { state: "Tamil Nadu" } }
+      );
+      await Store.updateMany(
+        { district: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
+        { $set: { district: "Coimbatore" } }
+      );
+      await Store.updateMany(
+        { city: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
+        { $set: { city: "Coimbatore" } }
+      );
+    } catch {
+      // Non-blocking
+    }
+
     const [cities, states, districts, storeDocs] = await Promise.all([
       Store.distinct("city"),
       Store.distinct("state"),
       Store.distinct("district"),
-      Store.find({ status: { $ne: "inactive" } }).select("name").lean(),
+      Store.find({ status: { $ne: "inactive" } }).select("name state district city").lean(),
     ]);
 
     const names = storeDocs
@@ -161,12 +250,24 @@ export async function getStoreFilterOptions(_req: Request, res: Response) {
       .filter(Boolean)
       .sort();
 
+    const stores = storeDocs.map((s: any) => ({
+      name: (s.name || "") as string,
+      state: (s.state || "") as string,
+      district: (s.district || "") as string,
+      city: (s.city || "") as string,
+    }));
+
+    const cleanStates = dedupeCaseInsensitive(states as string[]);
+    const cleanDistricts = dedupeCaseInsensitive(districts as string[]);
+    const cleanCities = dedupeCaseInsensitive(cities as string[]);
+
     res.json({
       success: true,
-      states: (states as string[]).filter(Boolean).sort(),
-      districts: (districts as string[]).filter(Boolean).sort(),
-      cities: (cities as string[]).filter(Boolean).sort(),
+      states: cleanStates,
+      districts: cleanDistricts,
+      cities: cleanCities,
       names,
+      stores,
     });
   } catch (error: any) {
     res.status(500).json({
@@ -212,8 +313,12 @@ export async function getStoreById(req: Request, res: Response) {
         district: store.district || "",
         address: store.address || "",
         contactPhone: store.contactPhone || "",
-        type: store.type || "retail",
+        gst: store.gst || "",
+        type: store.type || "store",
         status: store.status,
+        camphorDiscount: store.camphorDiscount ?? 0,
+        otherDiscount: store.otherDiscount ?? 0,
+        otherProductDiscount: store.otherDiscount ?? 0,
         createdAt: store.createdAt,
         updatedAt: store.updatedAt,
       },
@@ -234,6 +339,8 @@ export async function getStoreById(req: Request, res: Response) {
 export async function createStore(req: Request, res: Response) {
   try {
     const body = req.body as CreateStoreInput;
+    const camphorDiscount = body.camphorDiscount !== undefined ? body.camphorDiscount : 0;
+    const otherDiscount = body.otherDiscount !== undefined ? body.otherDiscount : (body.otherProductDiscount !== undefined ? body.otherProductDiscount : 0);
 
     let store;
     try {
@@ -247,8 +354,11 @@ export async function createStore(req: Request, res: Response) {
         district: body.district?.trim() || "",
         address: body.address?.trim() || "",
         contactPhone: body.contactPhone?.trim() || "",
-        type: body.type || "retail",
+        gst: body.gst?.trim().toUpperCase() || "",
+        type: body.type || "store",
         status: body.status || "active",
+        camphorDiscount,
+        otherDiscount,
       });
     } catch (err: any) {
       if (err.code === 11000) {
@@ -262,8 +372,11 @@ export async function createStore(req: Request, res: Response) {
           district: body.district?.trim() || "",
           address: body.address?.trim() || "",
           contactPhone: body.contactPhone?.trim() || "",
-          type: body.type || "retail",
+          gst: body.gst?.trim().toUpperCase() || "",
+          type: body.type || "store",
           status: body.status || "active",
+          camphorDiscount,
+          otherDiscount,
         });
       } else {
         throw err;
@@ -283,8 +396,12 @@ export async function createStore(req: Request, res: Response) {
         district: store.district,
         address: store.address,
         contactPhone: store.contactPhone,
+        gst: store.gst,
         type: store.type,
         status: store.status,
+        camphorDiscount: store.camphorDiscount ?? 0,
+        otherDiscount: store.otherDiscount ?? 0,
+        otherProductDiscount: store.otherDiscount ?? 0,
         createdAt: store.createdAt,
         updatedAt: store.updatedAt,
       },
@@ -331,8 +448,11 @@ export async function updateStore(req: Request, res: Response) {
         district: body.district?.trim() || "",
         address: body.address?.trim() || "",
         contactPhone: body.contactPhone?.trim() || "",
-        type: body.type || "retail",
+        gst: body.gst?.trim().toUpperCase() || "",
+        type: body.type || "store",
         status: body.status || "active",
+        camphorDiscount: body.camphorDiscount ?? 0,
+        otherDiscount: body.otherDiscount ?? body.otherProductDiscount ?? 0,
       });
 
       return res.json({
@@ -348,8 +468,12 @@ export async function updateStore(req: Request, res: Response) {
           district: created.district,
           address: created.address,
           contactPhone: created.contactPhone,
+          gst: created.gst,
           type: created.type,
           status: created.status,
+          camphorDiscount: created.camphorDiscount ?? 0,
+          otherDiscount: created.otherDiscount ?? 0,
+          otherProductDiscount: created.otherDiscount ?? 0,
           createdAt: created.createdAt,
           updatedAt: created.updatedAt,
         },
@@ -363,8 +487,12 @@ export async function updateStore(req: Request, res: Response) {
     if (body.district !== undefined) store.district = body.district.trim();
     if (body.address !== undefined) store.address = body.address.trim();
     if (body.contactPhone !== undefined) store.contactPhone = body.contactPhone.trim();
+    if (body.gst !== undefined) store.gst = body.gst.trim().toUpperCase();
     if (body.type !== undefined) store.type = body.type;
     if (body.status !== undefined) store.status = body.status;
+    if (body.camphorDiscount !== undefined) store.camphorDiscount = body.camphorDiscount;
+    if (body.otherDiscount !== undefined) store.otherDiscount = body.otherDiscount;
+    else if (body.otherProductDiscount !== undefined) store.otherDiscount = body.otherProductDiscount;
 
     await store.save();
 
@@ -381,8 +509,12 @@ export async function updateStore(req: Request, res: Response) {
         district: store.district,
         address: store.address,
         contactPhone: store.contactPhone,
+        gst: store.gst,
         type: store.type,
         status: store.status,
+        camphorDiscount: store.camphorDiscount ?? 0,
+        otherDiscount: store.otherDiscount ?? 0,
+        otherProductDiscount: store.otherDiscount ?? 0,
         updatedAt: store.updatedAt,
       },
     });

@@ -20,6 +20,7 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { SafeImage } from "@/components/ui/safe-image";
 import { StatusBadge } from "@/components/admin-table";
 import type { ProductItem } from "@/lib/product-api";
 import { toast } from "sonner";
@@ -29,7 +30,6 @@ interface ProductDetailsDrawerProps {
   open: boolean;
   onClose: () => void;
   onEdit?: (product: ProductItem) => void;
-  onManagePricing?: (product: ProductItem) => void;
   onToggleActive?: (product: ProductItem) => void;
   isToggling?: boolean;
 }
@@ -42,7 +42,6 @@ export function ProductDetailsDrawer({
   open,
   onClose,
   onEdit,
-  onManagePricing,
   onToggleActive,
   isToggling = false,
 }: ProductDetailsDrawerProps) {
@@ -138,18 +137,17 @@ export function ProductDetailsDrawer({
 
             {/* Main Preview */}
             <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-border bg-muted/40 shadow-inner flex items-center justify-center">
-              {currentPreview ? (
-                <img
-                  src={currentPreview}
-                  alt={product.name}
-                  className="size-full object-contain p-2 transition-transform duration-300 hover:scale-105"
-                />
-              ) : (
-                <div className="flex flex-col items-center justify-center text-muted-foreground">
-                  <Package className="size-12 stroke-[1.5] opacity-40 mb-1" />
-                  <span className="text-xs">No image available</span>
-                </div>
-              )}
+              <SafeImage
+                src={currentPreview}
+                alt={product.name}
+                className="size-full object-contain p-2 transition-transform duration-300 hover:scale-105"
+                fallback={
+                  <div className="flex flex-col items-center justify-center text-muted-foreground">
+                    <Package className="size-12 stroke-[1.5] opacity-40 mb-1" />
+                    <span className="text-xs">No image available</span>
+                  </div>
+                }
+              />
 
               {/* Cover badge */}
               {selectedImageIndex === 0 && currentPreview && (
@@ -173,7 +171,7 @@ export function ProductDetailsDrawer({
                         : "border-border/60 opacity-70 hover:opacity-100 hover:border-border"
                     }`}
                   >
-                    <img
+                    <SafeImage
                       src={img}
                       alt={`Thumbnail ${idx + 1}`}
                       className="size-full object-cover"
@@ -232,6 +230,29 @@ export function ProductDetailsDrawer({
                 </span>
                 <span className="font-medium text-foreground block">
                   {product.unit}
+                </span>
+              </div>
+
+              {/* Basic Rate (₹) */}
+              <div className="space-y-1">
+                <span className="text-muted-foreground flex items-center gap-1 font-medium">
+                  <IndianRupee className="size-3.5 text-primary" /> Basic Rate
+                </span>
+                <span className="font-bold text-foreground block font-mono">
+                  ₹{typeof product.basicRate === "number" ? product.basicRate.toFixed(2) : "0.00"}
+                </span>
+              </div>
+
+              {/* GST Rate (%) */}
+              <div className="space-y-1">
+                <span className="text-muted-foreground flex items-center gap-1 font-medium">
+                  Tax / GST
+                </span>
+                <span className="font-semibold text-foreground block font-mono">
+                  {typeof product.gstRate === "number" ? product.gstRate : 0}% GST
+                  <span className="text-[10px] text-muted-foreground ml-1">
+                    (₹{((product.basicRate || 0) * (1 + (product.gstRate || 0) / 100)).toFixed(2)} incl.)
+                  </span>
                 </span>
               </div>
 
@@ -295,22 +316,6 @@ export function ProductDetailsDrawer({
           )}
 
           <div className="flex items-center gap-2 ml-auto">
-            {onManagePricing && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  onClose();
-                  onManagePricing(product);
-                }}
-                className="text-xs text-primary hover:text-primary"
-              >
-                <IndianRupee className="size-3.5 mr-1" />
-                Price Rules
-              </Button>
-            )}
-
             {onEdit && (
               <Button
                 type="button"

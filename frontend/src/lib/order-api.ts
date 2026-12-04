@@ -26,6 +26,9 @@ export const clientCreateOrderSchema = z.object({
   agency: z.string().default("All agencies"),
   lines: z.array(clientOrderLineSchema).min(1, "At least one item is required in cart"),
   discount: z.number().nonnegative().optional(),
+  camphorDiscount: z.number().nonnegative().optional(),
+  otherDiscount: z.number().nonnegative().optional(),
+  couponDiscount: z.number().nonnegative().optional(),
   couponCode: z.string().optional(),
   couponTitle: z.string().optional(),
   discountType: z.enum(["percent", "flat"]).optional(),
@@ -66,6 +69,9 @@ export interface OrderItem {
   }>;
   subtotal: number;
   discount: number;
+  camphorDiscount?: number;
+  otherDiscount?: number;
+  couponDiscount?: number;
   gst: number;
   total: number;
   couponCode?: string;

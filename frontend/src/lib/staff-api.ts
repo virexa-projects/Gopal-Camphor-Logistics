@@ -6,6 +6,8 @@ export interface StaffItem {
   phone: string;
   address?: string;
   photo?: string;
+  state?: string;
+  district?: string;
   status: "active" | "inactive";
   createdAt?: string;
   updatedAt?: string;
@@ -29,6 +31,8 @@ export interface CreateStaffPayload {
   password: string;
   address?: string | undefined;
   photo?: string | undefined;
+  state?: string | undefined;
+  district?: string | undefined;
   status?: "active" | "inactive" | undefined;
 }
 
@@ -37,6 +41,8 @@ export interface UpdateStaffPayload {
   role?: ("admin" | "marketing" | "shop" | "agency" | "account") | undefined;
   address?: string | undefined;
   photo?: string | undefined;
+  state?: string | undefined;
+  district?: string | undefined;
   status?: ("active" | "inactive") | undefined;
 }
 

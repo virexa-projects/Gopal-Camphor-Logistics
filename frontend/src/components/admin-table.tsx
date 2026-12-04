@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  ImageOff,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -19,11 +20,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
+import { SafeImage } from "@/components/ui/safe-image";
 import { cn } from "@/lib/utils";
 
 /** Shared table building blocks so every admin list looks and behaves the same. */
 export const PAGE_SIZE = 12;
-export const HEAD_CLASS = "grid gap-4 border-b border-border bg-secondary/60 px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground";
+export const HEAD_CLASS = "grid w-full gap-4 border-b border-border bg-secondary/60 px-5 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground";
 export const ROW_CLASS = "grid w-full items-center gap-4 border-b border-border px-5 py-3.5 text-left text-sm transition-colors last:border-b-0";
 export const ROW_INTERACTIVE = "cursor-pointer hover:bg-secondary/50";
 export const CELL = "truncate text-sm text-foreground/80";
@@ -125,11 +127,55 @@ export function TableShell({ children, className }: { children: ReactNode; class
 }
 
 export function TableScroll({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("overflow-x-auto", className)}>{children}</div>;
+  return (
+    <div
+      className={cn(
+        "overflow-x-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
+        className
+      )}
+    >
+      <div className="inline-block min-w-full align-top">
+        {children}
+      </div>
+    </div>
+  );
 }
 
-export function TableHead({ cols, minWidth, children }: { cols: string; minWidth: string; children: ReactNode }) {
-  return <div className={HEAD_CLASS} style={{ gridTemplateColumns: cols, minWidth }}>{children}</div>;
+export function TableHead({ cols, minWidth, children, className }: { cols: string; minWidth: string; children: ReactNode; className?: string }) {
+  return <div className={cn(HEAD_CLASS, className)} style={{ gridTemplateColumns: cols, minWidth }}>{children}</div>;
+}
+
+/**
+ * Reusable product thumbnail with graceful fallback icon if image is missing or fails to load.
+ */
+export function ProductThumbnail({
+  src,
+  alt,
+  className,
+  fallbackClassName,
+}: {
+  src?: string | undefined;
+  alt?: string | undefined;
+  className?: string;
+  fallbackClassName?: string;
+}) {
+  return (
+    <SafeImage
+      src={src}
+      alt={alt || "Product image"}
+      loading="lazy"
+      fallbackIcon="image"
+      className={cn(
+        "size-11 shrink-0 rounded-lg border border-border object-contain p-0.5 bg-muted/20",
+        className
+      )}
+      fallbackClassName={cn(
+        "size-11 shrink-0 rounded-lg border border-border bg-muted/30 text-muted-foreground/60 transition-colors",
+        fallbackClassName,
+        className
+      )}
+    />
+  );
 }
 
 export function TableEmpty({ icon: Icon, title, hint }: { icon: LucideIcon; title: string; hint: string }) {

@@ -3,20 +3,13 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Check, ClipboardList, Download, ExternalLink, FileText, MapPin, X } from "lucide-react";
 import { CELL, MONEY, PAGE_SIZE, ROW_CLASS, ROW_INTERACTIVE, TableEmpty, TableFilter, TableHead, TablePager, TableScroll, TableSearch, TableShell, TableSummary, TableToolbar } from "@/components/admin-table";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { formatExpenseDate } from "@/lib/expenses";
-import { filterOrders, orderTotals, type Order } from "@/lib/orders";
+import { DateRangePicker } from "@/components/ui/date-range-picker";
+import { filterOrders, formatOrderDate, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { useOrdersQuery } from "@/hooks/useOrders";
 import { useProductsQuery } from "@/hooks/useProducts";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { downloadOrdersCsv } from "@/lib/order-export";
-
-function isoOffset(days: number) {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
 
 /** View-only list of all orders sent by field staff, with CSV download. */
 export function AdminOrders() {
@@ -28,7 +21,6 @@ export function AdminOrders() {
   const [staffId, setStaffId] = useState("All");
   const [city, setCity] = useState("All");
   const [store, setStore] = useState("All");
-  const [range, setRange] = useState("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(0);
@@ -70,21 +62,35 @@ export function AdminOrders() {
         couponCode: (o as any).couponCode,
         couponTitle: (o as any).couponTitle,
         discount: o.discount || 0,
+        camphorDiscount: (o as any).camphorDiscount || 0,
+        otherDiscount: (o as any).otherDiscount || 0,
+        couponDiscount: (o as any).couponDiscount || 0,
         remark: (o as any).remark,
       }));
     }
     return localOrders;
   }, [ordersQuery.data?.data, localOrders]);
 
-  const today = isoOffset(0);
   const staffOptions = useMemo(() => [...new Map(orders.map((o) => [o.staffId, o.staffName])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [orders]);
   const cities = useMemo(() => [...new Set(orders.map((o) => o.city))].sort(), [orders]);
   const stores = useMemo(() => [...new Set(orders.map((o) => o.storeName))].sort(), [orders]);
 
-  const rows = useMemo(
-    () => filterOrders(orders, { query, staffId, city, store, from, to }).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [orders, query, staffId, city, store, from, to],
-  );
+  const rows = useMemo(() => {
+    const filtered = filterOrders(orders, { query, staffId, city, store, from, to });
+    return filtered.sort((a, b) => {
+      // Strict LIFO: Newest orders always at the top!
+      // 1. Primary: Most recent timestamp first
+      const dateA = new Date(a.createdAt || a.date).getTime() || 0;
+      const dateB = new Date(b.createdAt || b.date).getTime() || 0;
+      if (dateB !== dateA) {
+        return dateB - dateA;
+      }
+      // 2. Secondary / tie-breaker: Highest order number first (e.g. GK-0013 before GK-0012)
+      const numA = parseInt(a.number.replace(/\D/g, ""), 10) || 0;
+      const numB = parseInt(b.number.replace(/\D/g, ""), 10) || 0;
+      return numB - numA;
+    });
+  }, [orders, query, staffId, city, store, from, to]);
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = Math.min(page, pageCount - 1);
   const visible = rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
@@ -92,29 +98,37 @@ export function AdminOrders() {
   const sum = rows.reduce((s, o) => s + orderTotals(o).total, 0);
   const anyFilter = query || staffId !== "All" || city !== "All" || store !== "All" || from || to;
 
-  function pickRange(v: string) {
-    setRange(v);
-    if (v === "all") { setFrom(""); setTo(""); }
-    if (v === "today") { setFrom(today); setTo(today); }
-    if (v === "7") { setFrom(isoOffset(6)); setTo(today); }
-    if (v === "month") { setFrom(`${today.slice(0, 7)}-01`); setTo(today); }
+  function clearAll() {
+    setQuery("");
+    setStaffId("All");
+    setCity("All");
+    setStore("All");
+    setFrom("");
+    setTo("");
     setPage(0);
   }
-  function clearAll() { setQuery(""); setStaffId("All"); setCity("All"); setStore("All"); pickRange("all"); }
 
   const COLS = "0.9fr 0.9fr 0.9fr minmax(0,1.4fr) 0.8fr 0.5fr 0.9fr 0.9fr";
   return (
     <section aria-label="Orders">
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div className="mb-2 flex items-center gap-2">
-            <p className="text-xs font-semibold text-primary">FIELD OPERATIONS</p>
-           
+          <div className="mb-1.5 flex items-center gap-2">
+            <p className="app-kicker">FIELD OPERATIONS</p>
           </div>
-          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">Orders</h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+          <h1 className="app-page-title">Orders</h1>
+          <p className="app-subtitle mt-1 max-w-2xl">
             Realtime orders sent by field sales staff with GPS proof &amp; invoice tracking.
           </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            variant="outline"
+            className="h-9 px-3.5 text-xs font-semibold gap-2 rounded-lg cursor-pointer"
+            onClick={() => downloadOrdersCsv(rows, `orders-${from || "all"}-to-${to || "all"}.csv`)}
+          >
+            <Download className="size-4" /> Export CSV
+          </Button>
         </div>
       </div>
 
@@ -133,18 +147,17 @@ export function AdminOrders() {
             <option value="All">All stores</option>
             {stores.map((s) => <option key={s} value={s}>{s}</option>)}
           </TableFilter>
-          <TableFilter label="Date" value={range} onChange={pickRange}>
-            <option value="all">All dates</option>
-            <option value="today">Today</option>
-            <option value="7">Last 7 days</option>
-            <option value="month">This month</option>
-            <option value="custom">Custom range</option>
-          </TableFilter>
-          {range === "custom" && <>
-            <Input aria-label="From date" type="date" value={from} max={to || today} onChange={(e) => reset(() => setFrom(e.target.value))} className="h-10 sm:w-40" />
-            <Input aria-label="To date" type="date" value={to} min={from || undefined} max={today} onChange={(e) => reset(() => setTo(e.target.value))} className="h-10 sm:w-40" />
-          </>}
-          {anyFilter && <button type="button" onClick={clearAll} className="text-sm font-medium text-primary hover:underline">Clear</button>}
+          <DateRangePicker
+            from={from}
+            to={to}
+            onChange={(newFrom, newTo) => {
+              reset(() => {
+                setFrom(newFrom);
+                setTo(newTo);
+              });
+            }}
+          />
+          {anyFilter && <button type="button" onClick={clearAll} className="text-sm font-medium text-primary hover:underline cursor-pointer">Clear</button>}
         </TableToolbar>
         <TableSummary shown={rows.length} total={orders.length} noun="orders" totalValue={formatRupees(sum)} />
         <TableScroll>
@@ -179,7 +192,7 @@ export function AdminOrders() {
               >
                 {/* Brand Primary Color styled order number matching user request & screenshot */}
                 <span className="truncate text-sm font-semibold text-primary">{o.number}</span>
-                <span className={CELL}>{formatExpenseDate(o.date)}</span>
+                <span className={CELL}>{formatOrderDate(o.date)}</span>
                 <span className={CELL}>{o.staffName}</span>
                 <span className="min-w-0"><span className="block truncate text-sm font-medium text-foreground">{o.storeName}</span><span className="block truncate text-xs text-muted-foreground">{o.area}</span></span>
                 <span className={CELL}>{o.city}</span>
@@ -248,7 +261,7 @@ function OrderPanel({
           <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-4">
             <div className="min-w-0">
               <Dialog.Title className="font-display text-lg font-semibold">Order {o.number}</Dialog.Title>
-              <p className="mt-0.5 text-xs text-muted-foreground">{formatExpenseDate(o.date)} · {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">{formatOrderDate(o.date)} · {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</p>
             </div>
             <Dialog.Close asChild><Button variant="ghost" size="icon" aria-label="Close"><X /></Button></Dialog.Close>
           </div>
@@ -345,9 +358,20 @@ function OrderPanel({
                 </table>
               </div>
             </div>
-            <dl className="space-y-1.5">
-              <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums">{formatRupees(t.subtotal)}</dd></div>
-              {o.couponCode && <div className="flex justify-between"><dt className="text-muted-foreground">Coupon {o.couponCode}</dt><dd className="tabular-nums">−{formatRupees(t.discount)}</dd></div>}
+            <dl className="space-y-1.5 text-xs">
+              <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular-nums font-medium">{formatRupees(t.subtotal)}</dd></div>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                <dt>Camphor discount{matchedStore?.camphorDiscount ? ` (${matchedStore.camphorDiscount}%)` : ""}</dt>
+                <dd className="tabular-nums">{o.camphorDiscount && o.camphorDiscount > 0 ? `−${formatRupees(o.camphorDiscount)}` : "₹0.00"}</dd>
+              </div>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                <dt>Other product discount{matchedStore?.otherDiscount ? ` (${matchedStore.otherDiscount}%)` : ""}</dt>
+                <dd className="tabular-nums">{o.otherDiscount && o.otherDiscount > 0 ? `−${formatRupees(o.otherDiscount)}` : "₹0.00"}</dd>
+              </div>
+              <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
+                <dt>Coupon discount{o.couponCode ? ` (${o.couponCode})` : ""}</dt>
+                <dd className="tabular-nums">{o.couponDiscount && o.couponDiscount > 0 ? `−${formatRupees(o.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `−${formatRupees(t.discount)}` : "₹0.00")}</dd>
+              </div>
               <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatRupees(t.gst)}</dd></div>
               <div className="flex justify-between border-t border-border pt-2 text-base font-semibold"><dt>Order total</dt><dd className="tabular-nums">{formatRupees(t.total)}</dd></div>
             </dl>
@@ -355,16 +379,21 @@ function OrderPanel({
           </div>
           <div className="border-t border-border px-6 py-4 flex flex-col sm:flex-row gap-3">
             <a
+              href={`/api/orders/${o.number}/excel`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
+            >
+              <Download className="size-3.5" /> Download Excel (.xlsx) <ExternalLink className="size-3" />
+            </a>
+            <a
               href={`/api/orders/${o.number}/invoice`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-primary px-4 text-xs font-semibold text-primary-foreground hover:bg-primary/90 transition-colors"
+              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
             >
-              <FileText className="size-3.5" /> View / Print Tax Invoice <ExternalLink className="size-3" />
+              <FileText className="size-3.5" /> View Tax Invoice <ExternalLink className="size-3" />
             </a>
-            <Button variant="outline" className="h-10 flex-1 gap-2 text-xs font-semibold cursor-pointer" onClick={() => downloadOrdersCsv([o], `order-${o.number}.csv`)}>
-              <Download className="size-3.5" /> Download CSV
-            </Button>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

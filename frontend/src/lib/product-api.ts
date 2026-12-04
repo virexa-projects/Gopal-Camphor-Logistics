@@ -5,6 +5,9 @@ export interface ProductItem {
   description: string;
   category: string;
   unit: string;
+  pack?: string | undefined;
+  basicRate: number;
+  gstRate: number;
   image: string;
   images?: string[] | undefined;
   active: boolean;
@@ -33,6 +36,8 @@ export interface CreateProductPayload {
   category: string;
   unit: string;
   description?: string | undefined;
+  basicRate?: number | undefined;
+  gstRate?: number | undefined;
   image: string;
   images?: string[] | undefined;
   active?: boolean | undefined;
@@ -43,6 +48,8 @@ export interface UpdateProductPayload {
   category?: string | undefined;
   unit?: string | undefined;
   description?: string | undefined;
+  basicRate?: number | undefined;
+  gstRate?: number | undefined;
   image?: string | undefined;
   images?: string[] | undefined;
   active?: boolean | undefined;
@@ -224,3 +231,40 @@ export async function uploadProductImages(files: File[]): Promise<UploadImagesRe
 
   return data as UploadImagesResponse;
 }
+
+export interface ImportProductsResponse {
+  success: boolean;
+  message: string;
+  data: {
+    totalRows: number;
+    createdCount: number;
+    updatedCount: number;
+    products: Array<{ id: string; name: string; code: string; isNew: boolean }>;
+  };
+}
+
+/**
+ * Bulk import catalog products from CSV or Excel (.xlsx/.xls) spreadsheet (Rule 1 & Rule 8).
+ */
+export async function importProductsApi(file: File): Promise<ImportProductsResponse> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await fetch(`${API_BASE}/api/products/import`, {
+    method: "POST",
+    credentials: "include",
+    body: formData,
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const errorMsg = data.message || `Product import failed with status ${response.status}`;
+    const error = new Error(errorMsg);
+    (error as any).status = response.status;
+    throw error;
+  }
+
+  return data as ImportProductsResponse;
+}
+

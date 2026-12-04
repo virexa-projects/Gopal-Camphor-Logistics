@@ -8,6 +8,7 @@ import {
   deleteProduct,
   uploadProductImage,
   uploadProductImages,
+  importProductsApi,
   type CreateProductPayload,
   type UpdateProductPayload,
 } from "@/lib/product-api";
@@ -116,3 +117,19 @@ export function useUploadProductImagesMutation() {
     mutationFn: (files: File[]) => uploadProductImages(files),
   });
 }
+
+/**
+ * Hook to bulk import products from CSV or Excel spreadsheet (Rule 1 & Rule 7).
+ */
+export function useImportProductsMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => importProductsApi(file),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: PRODUCT_CATEGORIES_KEY });
+      queryClient.invalidateQueries({ queryKey: ["prices"] });
+    },
+  });
+}
+

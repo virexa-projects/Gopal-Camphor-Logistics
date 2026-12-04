@@ -1,7 +1,8 @@
-import { Search, ShoppingBasket, ShoppingCart, Trash2, X } from "lucide-react";
+import { Search, ShoppingBasket, ShoppingCart, Store as StoreIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SafeImage } from "@/components/ui/safe-image";
 import { QuantityStepper } from "@/components/quantity-stepper";
-import { formatRupees, type Product, type RegionalPrice } from "@/lib/workspace-data";
+import { formatRupees, type Product, type RegionalPrice, type Store } from "@/lib/workspace-data";
 
 interface OrderCatalogStepProps {
   filteredProducts: Product[];
@@ -9,9 +10,10 @@ interface OrderCatalogStepProps {
   category: string;
   search: string;
   cart: { productId: string; quantity: number }[];
+  selectedStore?: Store | null | undefined;
   onSetSearch: (query: string) => void;
   onSetCategory: (cat: string) => void;
-  onBackToDetails: () => void;
+  onBackToDetails?: () => void;
   onOpenProductSheet: (productId: string) => void;
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onClearCart?: () => void;
@@ -29,6 +31,7 @@ export function OrderCatalogStep({
   category,
   search,
   cart,
+  selectedStore,
   onSetSearch,
   onSetCategory,
   onBackToDetails,
@@ -39,41 +42,30 @@ export function OrderCatalogStep({
 }: OrderCatalogStepProps) {
   return (
     <section aria-label="Product catalog" className="min-w-0">
-      {/* Step Header */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      {/* Step Header (Shown on desktop; mobile uses sticky OrderInnerHeader with back button) */}
+      <div className="mb-4 hidden sm:flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="mb-1.5 flex items-center gap-2 text-[10px] font-semibold text-primary sm:text-xs">
-            <span className="size-1.5 rounded-full bg-primary" /> STEP 2 OF 3
+          <div className="app-kicker mb-1.5 flex items-center gap-1.5">
+            <span className="size-1.5 rounded-full bg-primary" /> Step 2 of 3 · Catalog
           </div>
-          <h1 className="font-display text-[23px] font-semibold leading-tight sm:text-[28px]">
+          <h1 className="app-page-title">
             Add products
           </h1>
         </div>
-        <div className="flex items-center gap-2">
-          {cart.length > 0 && onClearCart && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-xs text-destructive hover:bg-destructive/10 hover:text-destructive border-destructive/30 gap-1.5 cursor-pointer"
-              onClick={onClearCart}
-              title="Clear all items from cart"
-            >
-              <Trash2 className="size-3.5" /> Clear cart
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-xs cursor-pointer"
-            onClick={onBackToDetails}
-          >
-            Change outlet
-          </Button>
-        </div>
+
+        {/* Selected Store Name Display */}
+        {selectedStore && (
+          <div className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-card px-3.5 py-1.5 shadow-2xs">
+            <StoreIcon className="size-3.5 text-primary shrink-0" />
+            <span className="text-xs font-bold text-foreground truncate max-w-[180px] sm:max-w-xs">
+              {selectedStore.name}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Sticky Search & Horizontal Category Pills Bar */}
-      <div className="sticky top-0 z-20 -mx-4 bg-background/95 px-4 py-3 backdrop-blur lg:mx-0 lg:px-0 lg:pt-2 lg:pb-4">
+      <div className="sticky top-14 z-30 -mx-2 bg-background/95 px-2 py-3 backdrop-blur-md border-b border-border/40 shadow-2xs sm:-mx-4 sm:px-4 lg:top-[66px] lg:mx-0 lg:px-0 lg:pt-2 lg:pb-4">
         <div
           role="search"
           className="grid h-11 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-secondary px-3.5 focus-within:ring-2 focus-within:ring-primary/30"
@@ -103,34 +95,42 @@ export function OrderCatalogStep({
           className="mt-3 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           aria-label="Filter by category"
         >
-          {["All items", ...categories].map((item) => (
-            <Button
-              key={item}
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-pressed={category === item}
-              className={`h-9 shrink-0 rounded-full border-0 px-3.5 text-xs shadow-none cursor-pointer ${
-                category === item
-                  ? "bg-accent font-semibold text-primary hover:bg-accent hover:text-primary"
-                  : "bg-muted text-muted-foreground hover:bg-secondary hover:text-foreground"
-              }`}
-              onClick={() => onSetCategory(item)}
-            >
-              {item}
-            </Button>
-          ))}
+          {["All items", ...categories.filter((c) => c && !["all", "all items", "all categories"].includes(c.trim().toLowerCase()))].map((item) => {
+            const selectedCat = (category || "").trim().toLowerCase();
+            const isAll = item === "All items";
+            const isActive = isAll
+              ? !selectedCat || ["all", "all items", "all categories"].includes(selectedCat)
+              : selectedCat === item.trim().toLowerCase();
+
+            return (
+              <Button
+                key={item}
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-pressed={isActive}
+                className={`h-9 shrink-0 rounded-full border-0 px-3.5 text-xs shadow-none cursor-pointer ${
+                  isActive
+                    ? "bg-accent font-semibold text-primary hover:bg-accent hover:text-primary"
+                    : "bg-muted text-muted-foreground hover:bg-secondary hover:text-foreground"
+                }`}
+                onClick={() => onSetCategory(item)}
+              >
+                {item}
+              </Button>
+            );
+          })}
         </div>
       </div>
 
       {/* Product Count Label */}
-      <p className="mt-3 text-[11px] text-muted-foreground">
+      <p className="mt-2.5 text-[11px] sm:text-xs text-muted-foreground">
         {filteredProducts.length} {filteredProducts.length === 1 ? "product" : "products"} · Catalog
       </p>
 
-      {/* Previous Visual E-commerce Product Cards Grid */}
+      {/* Visual E-commerce Product Cards Grid (Fully Responsive: xs 2-col, sm 2-col, md 3-col, lg 2-col, xl 3-col, 2xl 4-col) */}
       {filteredProducts.length > 0 ? (
-        <div className="mt-3 grid grid-cols-2 gap-3 sm:gap-4 lg:mt-4 2xl:grid-cols-3">
+        <div className="mt-3 grid grid-cols-2 gap-2.5 sm:gap-3.5 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {filteredProducts.map((product) => {
             const quantity = cart.find((line) => line.productId === product.id)?.quantity ?? 0;
             const price = priceFor(product);
@@ -138,66 +138,69 @@ export function OrderCatalogStep({
             return (
               <article
                 key={product.id}
-                className="group flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card transition-colors hover:border-ring/40"
+                className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-sm"
               >
-                {/* Product Image Tile with Category and Quantity Badges */}
+                {/* Product Image Tile with Full Packaging Visibility (Rule 1, Rule 6 - aspect-square & object-contain) */}
                 <button
                   type="button"
-                  className="relative aspect-[4/3] h-auto w-full overflow-hidden rounded-none bg-muted p-0 hover:bg-muted cursor-pointer text-left"
+                  className="relative aspect-square h-auto w-full overflow-hidden bg-muted/20 p-2 sm:p-3 hover:bg-muted/40 cursor-pointer text-left flex items-center justify-center border-b border-border/40"
                   onClick={() => onOpenProductSheet(product.id)}
                   aria-label={`View ${product.name} details`}
                 >
-                  <img
+                  <SafeImage
                     src={product.image}
                     alt={product.name}
                     loading="lazy"
                     width={1024}
                     height={1024}
-                    className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    fallbackText="No image"
+                    className="size-full object-contain transition-transform duration-300 group-hover:scale-105"
                   />
-                  {quantity > 0 && (
-                    <span className="absolute right-2 top-2 grid min-w-5 place-items-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground shadow-xs">
-                      {quantity}
-                    </span>
-                  )}
                 </button>
 
                 {/* Card Content with Clear Product Code & Full Name */}
-                <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:p-3 lg:p-4">
+                <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:p-3 md:p-3.5 lg:p-4">
                   <div className="mb-1 flex items-center justify-between gap-1">
                     {product.code ? (
-                      <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-bold text-foreground shrink-0">
+                      <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[9px] sm:text-[10px] font-bold text-foreground shrink-0">
                         {product.code}
                       </span>
                     ) : (
                       <span />
                     )}
-                    <span className="truncate text-[10px] text-muted-foreground">
+                    <span className="truncate text-[9px] sm:text-[10px] text-muted-foreground font-medium">
                       {product.category}
                     </span>
                   </div>
                   <h3
-                    className="min-h-9 text-xs font-semibold leading-[18px] sm:text-sm line-clamp-2 cursor-pointer hover:text-primary transition-colors"
+                    className="min-h-8 sm:min-h-9 text-xs sm:text-sm font-semibold leading-snug line-clamp-2 cursor-pointer hover:text-primary transition-colors"
                     title={product.name}
                     onClick={() => onOpenProductSheet(product.id)}
                   >
                     {product.name}
                   </h3>
-                  <p className="mt-1 flex flex-wrap gap-x-1 text-[10px] leading-4 text-muted-foreground sm:text-xs">
+                  <p className="mt-1 flex flex-wrap gap-x-1 text-[10px] sm:text-xs leading-4 text-muted-foreground">
                     <span className="whitespace-nowrap">Per unit</span>
                     <span aria-hidden="true">·</span>
                     <span className="whitespace-nowrap">{product.unit}</span>
                   </p>
 
-                  <div className="mt-auto pt-2.5">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="truncate text-xs text-muted-foreground">Price</span>
-                      <span className="shrink-0 text-sm font-bold tabular-nums sm:text-base">
-                        {price ? formatRupees(price.amount) : "Not set"}
-                      </span>
+                  <div className="mt-auto pt-2 sm:pt-2.5">
+                    <div className="flex items-baseline justify-between gap-1.5">
+                      <span className="truncate text-[11px] sm:text-xs text-muted-foreground">Price</span>
+                      <div className="text-right shrink-0">
+                        <span className="text-xs sm:text-sm md:text-base font-bold tabular-nums text-foreground">
+                          {price ? formatRupees(price.amount) : "Not set"}
+                        </span>
+                        {price && (price.gstRate ?? 0) > 0 && (
+                          <span className="block text-[9px] sm:text-[10px] text-muted-foreground font-medium">
+                            +{price.gstRate}% GST ({formatRupees(price.amount * (1 + price.gstRate / 100))})
+                          </span>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="mt-3">
+                    <div className="mt-2.5 sm:mt-3">
                       {quantity > 0 ? (
                         <div className="flex items-center justify-center">
                           <QuantityStepper
@@ -212,11 +215,11 @@ export function OrderCatalogStep({
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-8 w-full gap-1.5 text-xs font-semibold cursor-pointer hover:border-primary hover:text-primary hover:bg-primary/5 transition-colors"
+                          className="h-8 sm:h-9 w-full gap-1.5 text-xs sm:text-sm font-semibold cursor-pointer hover:border-primary hover:text-primary hover:bg-primary/5 transition-colors"
                           disabled={!price}
                           onClick={() => onOpenProductSheet(product.id)}
                         >
-                          <ShoppingCart className="size-3.5" />
+                          <ShoppingCart className="size-3.5 sm:size-4" />
                           <span>Add</span>
                         </Button>
                       )}

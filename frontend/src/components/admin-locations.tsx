@@ -155,15 +155,18 @@ export function AdminLocations() {
       {/* Header */}
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="mb-2 text-xs font-semibold text-primary">TERRITORY CONTROL</p>
-          <h1 className="font-display text-[27px] font-semibold leading-tight md:text-[31px]">
+          <p className="app-kicker mb-1.5">TERRITORY CONTROL</p>
+          <h1 className="app-page-title">
             Master Locations
           </h1>
-          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+          <p className="app-subtitle mt-1 max-w-2xl">
             Authoritative States, Districts, and Cities database. All dropdowns in Stores, Product Pricing, and Orders use this master catalog.
           </p>
         </div>
-        <Button className="gap-2 cursor-pointer" onClick={openAddDialog}>
+        <Button
+          className="h-9 px-4 text-xs font-semibold gap-2 rounded-lg shadow-xs cursor-pointer"
+          onClick={openAddDialog}
+        >
           <Plus className="size-4" /> Add location
         </Button>
       </div>

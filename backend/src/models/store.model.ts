@@ -3,7 +3,7 @@ import { Schema, model, Document } from "mongoose";
 export const STORE_STATUSES = ["active", "inactive"] as const;
 export type StoreStatus = (typeof STORE_STATUSES)[number];
 
-export const STORE_TYPES = ["retail", "store"] as const;
+export const STORE_TYPES = ["agency", "store"] as const;
 export type StoreType = (typeof STORE_TYPES)[number];
 
 export interface IStore extends Document {
@@ -15,8 +15,11 @@ export interface IStore extends Document {
   district?: string;
   address?: string;
   contactPhone?: string;
+  gst?: string;
   type: StoreType;
   status: StoreStatus;
+  camphorDiscount?: number;
+  otherDiscount?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -69,13 +72,19 @@ const storeSchema = new Schema<IStore>(
       trim: true,
       default: "",
     },
+    gst: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      default: "",
+    },
     type: {
       type: String,
       enum: {
         values: STORE_TYPES,
         message: "{VALUE} is not a valid store type",
       },
-      default: "retail",
+      default: "store",
       index: true,
     },
     status: {
@@ -86,6 +95,16 @@ const storeSchema = new Schema<IStore>(
       },
       default: "active",
       index: true,
+    },
+    camphorDiscount: {
+      type: Number,
+      default: 0,
+      min: [0, "Camphor discount cannot be negative"],
+    },
+    otherDiscount: {
+      type: Number,
+      default: 0,
+      min: [0, "Other product discount cannot be negative"],
     },
   },
   {

@@ -13,7 +13,7 @@ interface OrderStoreStepProps {
   storeName: string;
   storeId: string;
   agency: string;
-  storeType?: ("retail" | "store") | undefined;
+  storeType?: ("agency" | "store") | undefined;
 
   // Options
   states: string[];
@@ -75,20 +75,20 @@ export function OrderStoreStep({
   onContinue,
 }: OrderStoreStepProps) {
   return (
-    <section className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-6 lg:p-7">
-      <div className="mb-6">
-        <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary">
-          <StoreIcon className="size-4" /> Order Details · Step 1 of 3
+    <section className="rounded-xl border border-border bg-card p-3.5 shadow-2xs sm:p-6 md:p-7 lg:p-8 sm:rounded-2xl">
+      <div className="mb-4 sm:mb-6">
+        <div className="app-kicker mb-1.5 flex items-center gap-1.5">
+          <StoreIcon className="size-3.5" /> Order Details · Step 1 of 3
         </div>
-        <h1 className="font-display text-[23px] font-semibold leading-tight sm:text-[28px] lg:text-[32px]">
+        <h1 className="app-page-title">
           Select your outlet
         </h1>
-        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+        <p className="app-subtitle mt-1 hidden md:block">
           Choose state, district, city, store, and capture live visit GPS coordinates.
         </p>
       </div>
 
-      <div className="min-w-0 space-y-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
+      <div className="min-w-0 space-y-3.5 sm:space-y-4 md:grid md:grid-cols-2 md:gap-4 md:space-y-0">
         {/* 1. STATE */}
         <div className="min-w-0">
           <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
@@ -149,7 +149,7 @@ export function OrderStoreStep({
         </div>
 
         {/* 5. STORE ADDRESS */}
-        <div className="min-w-0 lg:col-span-2">
+        <div className="min-w-0 md:col-span-2">
           <div className="mb-1.5 flex items-center justify-between">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
               <MapPin className="size-3.5 text-primary" /> STORE ADDRESS / OUTLET
@@ -165,21 +165,26 @@ export function OrderStoreStep({
               label: outlet.address || outlet.area || outlet.name,
               detail: outlet.area && outlet.address && outlet.address !== outlet.area ? `Area: ${outlet.area}` : undefined,
             }))}
-            onChange={onStoreIdChange}
+            onChange={(selectedId) => {
+              onStoreIdChange(selectedId);
+              if (selectedId && !accurateLocation?.latitude && !locating) {
+                onCaptureLocation();
+              }
+            }}
           />
         </div>
 
         {/* 6. PRICE LIST */}
-        <div className="min-w-0 lg:col-span-2">
+        <div className="min-w-0 md:col-span-2">
           <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-            <ClipboardList className="size-3.5 text-primary" /> PRICE LIST (AGENCY)
+            <ClipboardList className="size-3.5 text-primary" /> PRICE LIST
           </p>
-          <div className="flex h-12 w-full items-center justify-between rounded-md border border-input bg-muted/40 px-3 py-3 text-sm font-medium text-foreground select-none">
+          <div className="flex h-11 sm:h-12 w-full items-center justify-between rounded-md border border-input bg-muted/40 px-3 py-2 sm:py-3 text-xs sm:text-sm font-medium text-foreground select-none">
             <span className={agency ? "text-foreground font-semibold" : "text-muted-foreground"}>
               {agency || (storeId ? "Standard Price List" : "Auto-assigned after outlet selection")}
             </span>
             {agency && (
-              <span className="inline-flex items-center rounded-md bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
+              <span className="inline-flex items-center rounded-md bg-primary/10 px-2 py-0.5 sm:px-2.5 sm:py-1 text-[11px] sm:text-xs font-semibold text-primary">
                 {agency}
               </span>
             )}
@@ -187,7 +192,7 @@ export function OrderStoreStep({
         </div>
 
         {/* 7. Dedicated High-Accuracy GPS Visit Location (Strictly No Manual Entry, Rule 1) */}
-        <div className="min-w-0 lg:col-span-2">
+        <div className="min-w-0 md:col-span-2">
           <VisitLocationPin
             location={accurateLocation}
             locating={locating}
@@ -197,10 +202,10 @@ export function OrderStoreStep({
         </div>
 
         {/* 8. Continue Button (Requires both store selection and GPS pin) */}
-        <div className="pt-2 lg:col-span-2">
+        <div className="pt-2 md:col-span-2">
           <Button
             size="lg"
-            className="h-12 w-full gap-2 text-sm font-semibold cursor-pointer"
+            className="h-11 sm:h-12 w-full gap-2 text-xs sm:text-sm font-semibold cursor-pointer shadow-xs"
             disabled={!detailsReady}
             onClick={onContinue}
           >

@@ -7,6 +7,7 @@ import {
   getOrders,
   getOrderById,
   getOrderInvoice,
+  getOrderExcel,
   updateOrderStatus,
 } from "../controllers/order.controller.js";
 
@@ -20,6 +21,9 @@ router.get("/", authenticate, getOrders);
 
 // Public Sales Invoice route for WhatsApp shared links (Rule 8)
 router.get("/:id/invoice", getOrderInvoice);
+
+// Public Order Details Excel Download route (Rule 8 & Rule 10)
+router.get("/:id/excel", getOrderExcel);
 
 // Update order status (Admin accept / reject) (Rule 8)
 router.patch(

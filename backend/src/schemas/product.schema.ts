@@ -23,6 +23,17 @@ export const createProductSchema = z.object({
     .max(500, "Description cannot exceed 500 characters")
     .optional()
     .default(""),
+  basicRate: z.coerce
+    .number({ invalid_type_error: "Basic rate must be a valid number" })
+    .min(0, "Basic rate cannot be negative")
+    .optional()
+    .default(0),
+  gstRate: z.coerce
+    .number({ invalid_type_error: "GST rate must be a valid number" })
+    .min(0, "GST rate must be at least 0%")
+    .max(100, "GST rate cannot exceed 100%")
+    .optional()
+    .default(0),
   image: z
     .string()
     .trim()
@@ -46,6 +57,8 @@ export const updateProductSchema = z.object({
   category: z.string().trim().min(2).optional(),
   unit: z.string().trim().min(1).optional(),
   description: z.string().trim().max(500).optional(),
+  basicRate: z.coerce.number().min(0, "Basic rate cannot be negative").optional(),
+  gstRate: z.coerce.number().min(0, "GST rate must be at least 0%").max(100, "GST rate cannot exceed 100%").optional(),
   image: z.string().trim().optional(),
   images: z.array(z.string().trim()).optional(),
   active: z.boolean().optional(),

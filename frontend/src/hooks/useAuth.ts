@@ -180,3 +180,13 @@ export function useUploadProfilePhotoMutation() {
   });
 }
 
+/**
+ * Hook to determine if current user is part of the marketing team (Rule 8: RBAC Security).
+ */
+export function useIsMarketing(): boolean {
+  const user = useAuthStore((s) => s.user);
+  if (!user) return false;
+  return user.role === "marketing";
+}
+
+

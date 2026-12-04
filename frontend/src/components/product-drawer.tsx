@@ -13,6 +13,8 @@ import {
   Star,
   Plus,
   AlertCircle,
+  IndianRupee,
+  Percent,
 } from "lucide-react";
 import {
   Sheet,
@@ -22,6 +24,7 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
+import { SafeImage } from "@/components/ui/safe-image";
 import { Input } from "@/components/ui/input";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { useUploadProductImagesMutation } from "@/hooks/useProducts";
@@ -30,11 +33,18 @@ import type { ProductItem, CreateProductPayload, UpdateProductPayload } from "@/
 
 const COMMON_CATEGORIES = ["Camphor", "Incense", "Pooja essentials", "Dhoop", "Oils"];
 
-// Zod client schema enforcing between 1 and 6 product photos
+// Zod client schema enforcing product details, pricing, and 1 to 6 photos
 const productClientSchema = z.object({
   name: z.string().trim().min(2, "Product name must be at least 2 characters"),
   category: z.string().trim().min(2, "Category is required"),
   unit: z.string().trim().min(1, "Pack or unit is required (e.g. 1 jar, 500 ml)"),
+  basicRate: z.coerce
+    .number({ invalid_type_error: "Basic rate must be a number" })
+    .min(0, "Basic rate cannot be negative"),
+  gstRate: z.coerce
+    .number({ invalid_type_error: "GST rate must be a number" })
+    .min(0, "GST must be at least 0%")
+    .max(100, "GST cannot exceed 100%"),
   description: z.string().trim().optional(),
   images: z
     .array(z.string().min(1))
@@ -47,10 +57,20 @@ type ProductFormValues = {
   name: string;
   category: string;
   unit: string;
+  basicRate: number;
+  gstRate: number;
   description: string;
   images: string[];
   active: boolean;
 };
+
+export function getDefaultGstRateForCategory(category?: string): number {
+  const cat = (category || "").trim().toLowerCase();
+  if (cat.includes("camphor") || cat.includes("borneal") || cat.includes("rose water")) return 18;
+  if (cat.includes("sambrani") || cat.includes("pooja powder") || cat.includes("pooja tablet")) return 5;
+  if (cat.includes("kumkum") || cat.includes("vibuthi")) return 0;
+  return 18;
+}
 
 const validateWithZod = (schema: z.ZodSchema) => (values: ProductFormValues) => {
   const result = schema.safeParse(values);
@@ -109,6 +129,11 @@ export function ProductDrawer({
       name: product?.name || "",
       category: product?.category || categories[0] || "Camphor",
       unit: product?.unit || "",
+      basicRate: typeof product?.basicRate === "number" ? product.basicRate : 0,
+      gstRate:
+        typeof product?.gstRate === "number"
+          ? product.gstRate
+          : getDefaultGstRateForCategory(product?.category || categories[0] || "Camphor"),
       description: product?.description || "",
       images: initialImages,
       active: product?.active ?? true,
@@ -124,6 +149,8 @@ export function ProductDrawer({
             name: values.name.trim(),
             category: values.category.trim(),
             unit: values.unit.trim(),
+            basicRate: Number(values.basicRate) || 0,
+            gstRate: Number(values.gstRate) || 0,
             description: values.description.trim() || undefined,
             image: coverImage,
             images: allImages,
@@ -134,6 +161,8 @@ export function ProductDrawer({
             name: values.name.trim(),
             category: values.category.trim(),
             unit: values.unit.trim(),
+            basicRate: Number(values.basicRate) || 0,
+            gstRate: Number(values.gstRate) || 0,
             description: values.description.trim() || undefined,
             image: coverImage,
             images: allImages,
@@ -244,8 +273,6 @@ export function ProductDrawer({
               <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                 Product Photos ({imageCount}/6)
               </label>
-
-              {/* Status indicator */}
               <span
                 className={`text-[11px] font-medium px-2 py-0.5 rounded-full flex items-center gap-1 ${
                   isImageCountValid
@@ -254,18 +281,13 @@ export function ProductDrawer({
                 }`}
               >
                 {isImageCountValid ? (
-                  <>
-                    <Check className="size-3" /> Valid ({imageCount}/6 photos)
-                  </>
+                  <><Check className="size-3" /> Valid ({imageCount}/6 photos)</>
                 ) : (
-                  <>
-                    <AlertCircle className="size-3" /> At least 1 photo required
-                  </>
+                  <><AlertCircle className="size-3" /> At least 1 photo required</>
                 )}
               </span>
             </div>
 
-            {/* Upload loading state */}
             {uploadMutation.isPending && (
               <div className="flex items-center gap-2 rounded-md bg-primary/10 px-3 py-2 text-xs text-primary">
                 <Loader2 className="size-3.5 animate-spin" />
@@ -280,9 +302,7 @@ export function ProductDrawer({
                   key={`${index}-${src}`}
                   className="group relative aspect-square overflow-hidden rounded-lg border-2 border-border bg-muted/30 shadow-sm transition-all hover:border-primary/50"
                 >
-                  <img src={src} alt={`Product ${index + 1}`} className="size-full object-cover" />
-
-                  {/* Main / Cover Photo Badge */}
+                  <SafeImage src={src} alt={`Product ${index + 1}`} className="size-full object-cover" />
                   {index === 0 ? (
                     <span className="absolute inset-x-0 bottom-0 bg-primary/95 py-0.5 text-center text-[10px] font-bold uppercase tracking-wider text-primary-foreground shadow">
                       Cover Photo
@@ -297,8 +317,6 @@ export function ProductDrawer({
                       <Star className="size-3" /> Set Main
                     </button>
                   )}
-
-                  {/* Remove Photo Button */}
                   <button
                     type="button"
                     onClick={() => handleRemovePhoto(index)}
@@ -310,7 +328,6 @@ export function ProductDrawer({
                 </div>
               ))}
 
-              {/* Add Photo Button (Dashed box when under 6 photos) */}
               {imageCount < 6 && (
                 <button
                   type="button"
@@ -325,7 +342,6 @@ export function ProductDrawer({
               )}
             </div>
 
-            {/* Hidden multi-file input */}
             <input
               ref={fileInputRef}
               type="file"
@@ -336,7 +352,6 @@ export function ProductDrawer({
               id="multi-product-images-upload"
             />
 
-            {/* Upload Button */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <Button
                 type="button"
@@ -385,7 +400,12 @@ export function ProductDrawer({
                 <DropdownSelect
                   name="category"
                   value={formik.values.category}
-                  onChange={(val) => formik.setFieldValue("category", val)}
+                  onChange={(val) => {
+                    formik.setFieldValue("category", val);
+                    if (!isEditing) {
+                      formik.setFieldValue("gstRate", getDefaultGstRateForCategory(val));
+                    }
+                  }}
                   onBlur={() => formik.setFieldTouched("category", true)}
                   options={categories}
                   placeholder="Select or type category..."
@@ -413,6 +433,71 @@ export function ProductDrawer({
               {formik.touched.unit && formik.errors.unit && (
                 <p className="mt-1 text-xs text-destructive">{formik.errors.unit}</p>
               )}
+            </div>
+          </div>
+
+          {/* Basic Rate & GST Rate (Rule 1 & Rule 9) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* Basic Rate */}
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Basic Rate (₹) <span className="text-destructive">*</span>
+              </label>
+              <div className="relative mt-1.5">
+                <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-muted-foreground text-sm font-semibold">
+                  ₹
+                </span>
+                <Input
+                  name="basicRate"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={formik.values.basicRate}
+                  onChange={formik.handleChange}
+                  onBlur={formik.handleBlur}
+                  className="pl-8 h-10 font-mono"
+                />
+              </div>
+              {formik.touched.basicRate && formik.errors.basicRate && (
+                <p className="mt-1 text-xs text-destructive">{formik.errors.basicRate}</p>
+              )}
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Base price excluding taxes
+                {Number(formik.values.basicRate) > 0 && (
+                  <span className="font-semibold text-foreground ml-1 font-mono">
+                    (₹{(Number(formik.values.basicRate) * (1 + (Number(formik.values.gstRate) || 0) / 100)).toFixed(2)} with GST)
+                  </span>
+                )}
+              </p>
+            </div>
+
+            {/* GST Rate */}
+            <div>
+              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                GST Rate (%) <span className="text-destructive">*</span>
+              </label>
+              <div className="relative mt-1.5">
+                <Input
+                  name="gstRate"
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  max="100"
+                  placeholder="12"
+                  value={formik.values.gstRate}
+                  onChange={formik.handleChange}
+                  onBlur={formik.handleBlur}
+                  className="pr-8 h-10 font-mono"
+                />
+                <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-muted-foreground text-sm font-semibold">
+                  %
+                </span>
+              </div>
+              {formik.touched.gstRate && formik.errors.gstRate && (
+                <p className="mt-1 text-xs text-destructive">{formik.errors.gstRate}</p>
+              )}
+              <p className="mt-1 text-[11px] text-muted-foreground">Applicable tax percentage</p>
             </div>
           </div>
 

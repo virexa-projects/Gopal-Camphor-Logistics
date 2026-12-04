@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRequireStaff } from "@/components/field-session";
 import { useOrderStoreSelection } from "@/hooks/useOrderStoreSelection";
-import { FieldBottomNav } from "@/components/field-bottom-nav";
 import { FieldHeader } from "@/components/field-header";
 import { todayIso, couponDiscount, eligibleCoupons, isCouponEligible } from "@/lib/coupons";
 import { useOrderCartStore } from "@/store/useOrderCartStore";
@@ -13,24 +12,21 @@ import { OrderProductDialog } from "@/components/order-product-dialog";
 import { OrderDesktopCartSidebar } from "@/components/order-desktop-cart-sidebar";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { OrderMobileBars } from "@/components/order-mobile-bars";
+import { OrderInnerHeader } from "@/components/order-inner-header";
 import { useAccurateGeolocation } from "@/lib/use-accurate-geolocation";
-import {
-  resolveProductPrice,
-  useWorkspaceData,
-  type Product,
-  type Store,
-  type RegionalPrice,
-} from "@/lib/workspace-data";
-import { useCreateOrderMutation } from "@/hooks/useOrders";
+import { resolveProductPrice, useWorkspaceData, type Product, type Store, type RegionalPrice } from "@/lib/workspace-data";
+import { resolveStoreProductPrice, matchAnyLocation } from "@/lib/price-resolver";
+import { useAuthStore } from "@/store/useAuthStore";
+import { useOrderSubmission } from "@/hooks/useOrderSubmission";
 import { useStoresQuery, useStoreFilterOptionsQuery } from "@/hooks/useStores";
 import { useProductsQuery, useProductCategoriesQuery } from "@/hooks/useProducts";
-import { usePricesQuery } from "@/hooks/usePrices";
 import { useCouponsQuery } from "@/hooks/useCoupons";
-import { buildWhatsappOrderUrl, buildOrderApiPayload } from "@/lib/order-whatsapp";
+import { calculateStoreOrderDiscounts } from "@/lib/order-whatsapp";
 import { useOrderDeskSync, invalidateOrderDeskQueries } from "@/hooks/useOrderDeskSync";
+import { OrderCouponsPage } from "@/components/order-coupons-page";
 
 type OrderSearch = {
-  step?: "details" | "products" | "send";
+  step?: "details" | "products" | "send" | "coupons";
   storeId?: string;
 };
 
@@ -39,7 +35,7 @@ export const Route = createFileRoute("/")({
     const rawStep = search["step"];
     const rawStoreId = search["storeId"];
     return {
-      ...(rawStep === "products" || rawStep === "send" ? { step: rawStep } : {}),
+      ...(rawStep === "products" || rawStep === "send" || rawStep === "coupons" ? { step: rawStep } : {}),
       ...(typeof rawStoreId === "string" && rawStoreId.trim() ? { storeId: rawStoreId.trim() } : {}),
     };
   },
@@ -57,24 +53,35 @@ export const Route = createFileRoute("/")({
   component: OrderDesk,
 });
 
-type Step = "details" | "products" | "send";
+type Step = "details" | "products" | "send" | "coupons";
 
 function OrderDesk() {
   const staffMember = useRequireStaff();
-  if (!staffMember) return <main className="min-h-screen bg-background" aria-busy="true" />;
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!mounted || !staffMember) {
+    return <main className="min-h-screen bg-background" aria-busy="true" />;
+  }
   return <OrderDeskScreen staffName={staffMember.name} />;
 }
 
 function OrderDeskScreen({ staffName }: { staffName: string }) {
+  const navigate = Route.useNavigate();
+  const searchParams = Route.useSearch();
+  const step: Step = searchParams.step || "details";
   const { isSyncing, syncNow } = useOrderDeskSync();
-  const remark = useOrderCartStore((s) => s.remark);
-  const setRemark = useOrderCartStore((s) => s.setRemark);
   const [savedOrderNumber, setSavedOrderNumber] = useState("");
   const { products, prices, coupons, currentStaff, addOrder, stores: localStores } = useWorkspaceData();
+  const { user } = useAuthStore();
+  const assignedState = (user?.state || "").trim();
+  const assignedDistrict = (user?.district || "").trim();
 
-  // TanStack Query: Live products & regional prices & categories from backend API (Rule 7 & Rule 10 - Pure Live API)
+  // TanStack Query: Live products & categories from backend API (Rule 7 & Rule 10 - Pure Live API)
   const productsQuery = useProductsQuery({ limit: 1000, status: "active" });
-  const pricesQuery = usePricesQuery({ limit: 1000 });
   const categoriesQuery = useProductCategoriesQuery();
 
   const availableProducts: Product[] = useMemo(() => {
@@ -87,6 +94,9 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         description: item.description,
         category: item.category,
         unit: item.unit,
+        pack: item.pack,
+        basicRate: item.basicRate,
+        gstRate: item.gstRate,
         image: item.image,
         active: item.active,
         ...(item.images ? { images: item.images } : {}),
@@ -95,81 +105,55 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     return products.filter((product) => product.active);
   }, [productsQuery.data?.data, products]);
 
-  const livePrices: RegionalPrice[] = useMemo(() => {
-    const list = pricesQuery.data?.data;
-    if (!list || !Array.isArray(list) || !list.length) return prices;
-    return list.map((item) => ({
-      id: item.id,
-      productId: item.productId,
-      state: item.state,
-      district: item.district,
-      agency: item.agency,
-      amount: item.amount,
-      gstRate: item.gstRate,
-    }));
-  }, [pricesQuery.data?.data, prices]);
-
   // TanStack Query: Fetch live stores & filter options directly from backend API (Rule 7 & Rule 10 - No Mock Data)
   const storesQuery = useStoresQuery({ limit: 1000, status: "active" });
   const filterOptionsQuery = useStoreFilterOptionsQuery();
 
   // Pure live API stores directory directly from Store DB (Rule 7 & Rule 10)
+  // Scoped to staff member's assigned territory if configured
   const stores: Store[] = useMemo(() => {
-    const list = storesQuery.data?.data;
-    if (storesQuery.isSuccess) {
-      return (list || []).map((item) => ({
-        id: item.id || (item as any)._id,
-        name: item.name,
-        state: item.state,
-        district: item.district,
-        city: item.city,
-        area: item.area || "",
-        address: item.address || `${item.area}, ${item.city}`,
-        type: item.type,
-      }));
+    if (!storesQuery.isSuccess || !storesQuery.data?.data) return [];
+    let list = storesQuery.data.data;
+    if (assignedState) {
+      list = list.filter((s) => matchAnyLocation(s.state, assignedState));
     }
-    return [];
-  }, [storesQuery.data?.data, storesQuery.isSuccess]);
-
-  const navigate = Route.useNavigate();
-  const searchParams = Route.useSearch();
-  const step: Step = searchParams.step || "details";
+    if (assignedDistrict) {
+      list = list.filter((s) => matchAnyLocation(s.district, assignedDistrict));
+    }
+    // Always guarantee store from URL is present in stores list
+    if (searchParams.storeId) {
+      const urlStore = storesQuery.data.data.find(
+        (s: any) => (s.id || s._id) === searchParams.storeId
+      );
+      if (urlStore && !list.some((s: any) => (s.id || s._id) === (urlStore.id || (urlStore as any)._id))) {
+        list = [urlStore, ...list];
+      }
+    }
+    return list.map((item) => ({
+      id: item.id || (item as any)._id, code: item.code, name: item.name,
+      state: item.state, district: item.district, city: item.city,
+      area: item.area || "", address: item.address || `${item.area}, ${item.city}`,
+      type: item.type, contactPhone: item.contactPhone, gst: item.gst, status: item.status,
+      camphorDiscount: (item as any).camphorDiscount ?? 0,
+      otherDiscount: (item as any).otherDiscount ?? (item as any).otherProductDiscount ?? 0,
+    }));
+  }, [storesQuery.data?.data, storesQuery.isSuccess, assignedState, assignedDistrict, searchParams.storeId]);
 
   const {
-    state,
-    district,
-    city,
-    storeName,
-    storeId,
-    agency,
-    states,
-    districts,
-    cities,
-    storeNames,
-    storeOutlets,
-    selectedStore,
-    agencies,
-    onStateChange,
-    onDistrictChange,
-    onCityChange,
-    onStoreNameChange,
-    onStoreIdChange,
-    onAgencyChange,
-    resetSelection,
+    state, district, city, storeName, storeId, agency,
+    states, districts, cities, storeNames, storeOutlets,
+    selectedStore, agencies, onStateChange, onDistrictChange,
+    onCityChange, onStoreNameChange, onStoreIdChange, onAgencyChange, resetSelection,
   } = useOrderStoreSelection({
     stores,
-    prices,
-    filterStates: filterOptionsQuery.data?.states,
+    prices: prices || [],
+    filterStates: assignedState ? assignedState.split(",").map((s) => s.trim()).filter(Boolean) : filterOptionsQuery.data?.states,
     urlStoreId: searchParams.storeId,
+    assignedState,
+    assignedDistrict,
     onSyncStoreId: (newStoreId) => {
       navigate({
-        search: (prev) => {
-          if (prev.storeId === newStoreId) return prev;
-          const next: { step?: Step; storeId?: string } = {};
-          if (prev.step) next.step = prev.step;
-          if (newStoreId) next.storeId = newStoreId;
-          return next;
-        },
+        search: (prev) => prev.storeId === newStoreId ? prev : { ...(prev.step ? { step: prev.step } : {}), ...(newStoreId ? { storeId: newStoreId } : {}) },
         replace: true,
       });
     },
@@ -177,11 +161,12 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   const setStep = (nextStep: Step) => {
     navigate({
-      search: (prev) => {
-        const next: { step?: Step; storeId?: string } = {};
+      to: "/",
+      search: (): OrderSearch => {
+        const next: OrderSearch = {};
         if (nextStep !== "details") next.step = nextStep;
-        const activeStoreId = storeId || prev.storeId;
-        if (activeStoreId && nextStep !== "details") next.storeId = activeStoreId;
+        const activeStoreId = storeId || searchParams.storeId;
+        if (activeStoreId) next.storeId = activeStoreId;
         return next;
       },
     });
@@ -189,76 +174,94 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All items");
-  const cart = useOrderCartStore((s) => s.cart);
-  const updateQuantity = useOrderCartStore((s) => s.updateQuantity);
-  const clearCart = useOrderCartStore((s) => s.clearCart);
-  const appliedCode = useOrderCartStore((s) => s.appliedCode);
-  const setAppliedCode = useOrderCartStore((s) => s.setAppliedCode);
-  const setActiveStoreId = useOrderCartStore((s) => s.setActiveStoreId);
+  const { cart, updateQuantity, clearCart, appliedCode, setAppliedCode, couponDismissed, setActiveStoreId, remark, setRemark } = useOrderCartStore();
   const [shareNote, setShareNote] = useState("");
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [sheetQuantity, setSheetQuantity] = useState(1);
+  const hasAutoAppliedRef = useRef(false);
 
   function handleStartNextOrder() {
     clearCart();
+    hasAutoAppliedRef.current = false;
     setSavedOrderNumber("");
     setShareNote("");
     resetSelection();
-    navigate({
-      search: () => ({}),
-      replace: true,
-    });
+    navigate({ search: () => ({}), replace: true });
     window.scrollTo({ top: 0 });
   }
 
   // Sync current storeId to cart store (resets cart if store changed)
   useEffect(() => {
-    if (storeId) {
-      setActiveStoreId(storeId);
-    }
+    if (storeId) setActiveStoreId(storeId);
   }, [storeId, setActiveStoreId]);
 
   // High-accuracy GPS location hook (Strictly authentic device GPS, Rule 1 & Rule 9)
-  const {
-    location: accurateLocation,
-    locating,
-    error: locationError,
-    captureLocation,
-  } = useAccurateGeolocation();
+  const { location: accurateLocation, locating, error: locationError, captureLocation } = useAccurateGeolocation();
 
 
   const visitLocation = accurateLocation?.address || "";
   const categories = useMemo(() => {
+    const dynamicCats = Array.from(
+      new Set(
+        availableProducts
+          .map((p) => p.category?.trim())
+          .filter((c): c is string => Boolean(c && c.length > 0))
+      )
+    ).sort((a, b) => a.localeCompare(b));
+
+    if (dynamicCats.length > 0) return dynamicCats;
+
     const apiCategories = categoriesQuery.data?.data;
     if (apiCategories && Array.isArray(apiCategories) && apiCategories.length > 0) {
-      return apiCategories;
+      return apiCategories
+        .map((c) => c?.trim())
+        .filter((c): c is string => Boolean(c && c.length > 0));
     }
-    return ["Camphor", "Incense", "Pooja essentials", "Dhoop", "Oils"];
-  }, [categoriesQuery.data?.data]);
-  function priceFor(product: Product, outlet: Store | undefined) {
-    if (outlet?.state) {
-      const targetAgency = agency || (outlet.type?.toLowerCase() === "store" ? "Store" : "Retail");
-      const match = resolveProductPrice(livePrices, product.id, outlet.state, outlet.district, targetAgency);
-      if (match) return match;
-      const stateMatch = resolveProductPrice(livePrices, product.id, outlet.state, undefined, "All agencies");
-      if (stateMatch) return stateMatch;
+    return [
+      "Camphor",
+      "Borneal",
+      "Pooja Powder",
+      "Pooja Tablets",
+      "Kumkum",
+      "Rose Water",
+      "Vibuthi",
+      "Sambrani",
+    ];
+  }, [availableProducts, categoriesQuery.data?.data]);
+
+  const activeStore = selectedStore || stores.find((s) => s.id === searchParams.storeId);
+  function priceFor(product: Product, _store?: any): RegionalPrice | undefined {
+    if (product && typeof product.basicRate === "number") {
+      return {
+        id: product.id,
+        productId: product.id,
+        state: "All states",
+        district: "All districts",
+        agency: "All agencies",
+        amount: product.basicRate,
+        gstRate: typeof product.gstRate === "number" ? product.gstRate : 0,
+      };
     }
-    const fallback = state ? resolveProductPrice(livePrices, product.id, state, undefined, "All agencies") : undefined;
-    return fallback;
+    return undefined;
   }
 
-  // Only list products if a valid price is configured for the selected outlet/region (Rule 1 & Rule 3)
+  // Filter products by category and search query (Rule 1 & Rule 6)
   const filteredProducts = useMemo(() => {
-    return availableProducts.filter((product) => {
-      const price = priceFor(product, selectedStore);
-      if (!price || !price.amount || price.amount <= 0) return false;
+    const selected = (category || "").trim().toLowerCase();
+    const isAll = !selected || selected === "all items" || selected === "all" || selected === "all categories";
+    const q = search.trim().toLowerCase();
 
-      const searchMatch = `${product.name} ${product.description} ${product.category}`
-        .toLowerCase()
-        .includes(search.toLowerCase());
-      return searchMatch && (category === "All items" || product.category === category);
+    return availableProducts.filter((product) => {
+      const prodCat = (product.category || "").trim().toLowerCase();
+      if (!isAll && prodCat !== selected) return false;
+
+      if (!q) return true;
+      const name = (product.name || "").toLowerCase();
+      const code = (product.code || "").toLowerCase();
+      const desc = (product.description || "").toLowerCase();
+      return name.includes(q) || code.includes(q) || desc.includes(q) || prodCat.includes(q);
     });
-  }, [availableProducts, selectedStore, agency, livePrices, state, search, category]);
+  }, [availableProducts, search, category]);
 
   const activeProduct = availableProducts.find((product) => product.id === activeProductId) ?? null;
 
@@ -268,11 +271,11 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         .map((line) => {
           const product = availableProducts.find((item) => item.id === line.productId);
           if (!product) return null;
-          const price = priceFor(product, selectedStore);
+          const price = priceFor(product);
           return { ...line, product, price, lineTotal: (price?.amount ?? 0) * line.quantity };
         })
         .filter((line): line is NonNullable<typeof line> => line !== null),
-    [cart, availableProducts, livePrices, selectedStore, agency],
+    [cart, availableProducts],
   );
 
   // TanStack Query: Fetch active coupons and offers from MongoDB API (Rule 7 & Rule 10)
@@ -282,18 +285,9 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     const apiData = couponsQuery.data?.data;
     if (apiData && Array.isArray(apiData) && apiData.length > 0) {
       return apiData.map((c) => ({
-        id: c.id,
-        code: c.code,
-        title: c.title,
-        minOrder: c.minOrder,
-        maxOrder: c.maxOrder ?? null,
-        type: c.type,
-        value: c.value,
-        maxDiscount: c.maxDiscount ?? null,
-        validFrom: c.validFrom,
-        validTill: c.validTill,
-        agencies: c.agencies || [],
-        active: c.active,
+        id: c.id, code: c.code, title: c.title, minOrder: c.minOrder, maxOrder: c.maxOrder ?? null,
+        type: c.type, value: c.value, maxDiscount: c.maxDiscount ?? null, validFrom: c.validFrom,
+        validTill: c.validTill, agencies: c.agencies || [], active: c.active,
       }));
     }
     return coupons;
@@ -305,9 +299,13 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const [offerNote, setOfferNote] = useState("");
   const appliedCoupon = liveCoupons.find((c) => c.code.toUpperCase() === appliedCode.trim().toUpperCase()) || null;
   const isCouponValid = appliedCoupon ? isCouponEligible(appliedCoupon, subtotal, agency) : false;
-  const discount = appliedCoupon && isCouponValid ? couponDiscount(appliedCoupon, subtotal) : 0;
-  const gstAfterDiscount = subtotal > 0 ? gst * (1 - discount / subtotal) : 0;
-  const total = subtotal - discount + gstAfterDiscount;
+
+  const discounts = useMemo(
+    () => calculateStoreOrderDiscounts({ cartDetails, store: activeStore, subtotal, gst, appliedCoupon, isCouponValid }),
+    [cartDetails, activeStore, subtotal, gst, appliedCoupon, isCouponValid]
+  );
+  const discount = discounts.totalDiscount;
+  const total = discounts.finalTotal;
 
   useEffect(() => {
     setSavedOrderNumber("");
@@ -319,6 +317,14 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       setAppliedCode("");
     }
   }, [appliedCode, appliedCoupon, isCouponValid, setAppliedCode]);
+
+  // Auto-apply best available coupon when first eligible, unless dismissed by user (Rule 1 & Rule 7)
+  useEffect(() => {
+    if (!appliedCode && !couponDismissed && !hasAutoAppliedRef.current && offers.length > 0 && offers[0]) {
+      hasAutoAppliedRef.current = true;
+      setAppliedCode(offers[0].code);
+    }
+  }, [appliedCode, couponDismissed, offers, setAppliedCode]);
 
   const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -334,97 +340,77 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     setActiveProductId(null);
   }
 
-  // TanStack Query Mutation for Backend Orders API & Zod validation (Rule 7, Rule 8, Rule 10)
-  const createOrderMutation = useCreateOrderMutation();
-
-  async function openWhatsapp() {
-    let orderNum = savedOrderNumber;
-    if (!savedOrderNumber && selectedStore && cartDetails.length > 0) {
-      let resolvedPayload: ReturnType<typeof buildOrderApiPayload> | null = null;
-      try {
-        const payload = buildOrderApiPayload({
-          selectedStore,
-          state,
-          district,
-          city,
-          agency,
-          cartDetails,
-          discount,
-          appliedCoupon,
-          remark,
-          accurateLocation,
-          visitLocation,
-        });
-        resolvedPayload = payload;
-
-        const res = await createOrderMutation.mutateAsync(payload);
-        orderNum = res.data.orderNumber;
-      } catch (err) {
-        console.warn("Backend order API submission notice (falling back gracefully to local workspace):", err);
-      }
-
-      // Synchronize into local workspace state with guaranteed coordinates
-      const saved = addOrder({
-        staffId: currentStaff?.id || "marketing-staff",
-        staffName,
-        date: todayIso(),
-        storeId: selectedStore.id,
-        storeName: selectedStore.name,
-        area: selectedStore.area,
-        city,
-        agency,
-        visitLocation: resolvedPayload?.visitLocation || accurateLocation?.address || visitLocation || "Not captured",
-        latitude: resolvedPayload?.latitude ?? accurateLocation?.latitude,
-        longitude: resolvedPayload?.longitude ?? accurateLocation?.longitude,
-        accuracy: resolvedPayload?.accuracy ?? accurateLocation?.accuracy,
-        mapsUrl: resolvedPayload?.mapsUrl || accurateLocation?.mapsUrl,
-        lines: cartDetails.map((l) => ({
-          productId: l.product.id,
-          code: l.product.code,
-          name: l.product.name,
-          unit: l.product.unit,
-          quantity: l.quantity,
-          unitPrice: l.price?.amount ?? 0,
-          gstRate: l.price?.gstRate ?? 0,
-        })),
-        ...(appliedCoupon ? { couponCode: appliedCoupon.code, couponTitle: appliedCoupon.title } : {}),
-        discount,
-        ...(remark.trim() ? { remark: remark.trim() } : {}),
-      });
-
-      setSavedOrderNumber(orderNum || saved.number);
-    }
-
-    const effectiveOrderNum = orderNum || savedOrderNumber || "GK-0001";
-    const whatsappUrl = buildWhatsappOrderUrl({
-      orderNumber: effectiveOrderNum,
-      selectedStore,
-      city,
-      agency,
-      staffName,
-      accurateLocation,
-      visitLocation,
-      cartDetails,
-      subtotal,
-      discount,
-      gstAfterDiscount,
-      total,
-      appliedCoupon: appliedCoupon ? { code: appliedCoupon.code, title: appliedCoupon.title } : undefined,
-      remark,
-    });
-
-    window.open(whatsappUrl, "_blank", "noopener,noreferrer");
-    setShareNote(`Order ${effectiveOrderNum} saved to database. WhatsApp opened for +91 99449 43245 with invoice link & GPS location.`);
-  }
+  // Order submission hook (handles Backend API submission, local fallback, and WhatsApp dispatch, Rule 1)
+  const { openWhatsapp } = useOrderSubmission({
+    savedOrderNumber,
+    setSavedOrderNumber,
+    setShareNote,
+    selectedStore,
+    state,
+    district,
+    city,
+    agency,
+    cartDetails,
+    discounts,
+    appliedCoupon,
+    remark,
+    accurateLocation,
+    visitLocation,
+    staffName,
+    currentStaff,
+    addOrder,
+    subtotal,
+    discount,
+    gst,
+    total,
+  });
 
   const hasPinnedLocation = Boolean(accurateLocation?.latitude && accurateLocation?.longitude);
   const detailsReady = Boolean(selectedStore) && hasPinnedLocation && (agencies.length === 0 || agencies.includes(agency));
 
+  if (step === "coupons") {
+    return (
+      <main className="min-h-screen bg-[#f4f6fa] dark:bg-background text-foreground w-full">
+        <OrderCouponsPage
+          allCoupons={liveCoupons}
+          offers={offers}
+          subtotal={subtotal}
+          appliedCode={appliedCode}
+          agency={agency}
+          onApplyCoupon={(code) => {
+            setAppliedCode(code);
+            setStep("send");
+            window.scrollTo({ top: 0 });
+          }}
+          onBack={() => {
+            setStep("send");
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      </main>
+    );
+  }
+
   return (
-    <main className="min-h-screen bg-background text-foreground pb-24 lg:flex lg:items-start lg:pb-0 w-full max-w-full overflow-x-hidden">
+    <main
+      className="min-h-screen bg-background text-foreground lg:flex lg:items-start lg:pb-0 w-full max-w-full overflow-x-clip pb-12"
+    >
       <OrderDesktopSidebar />
-      <div className="min-w-0 flex-1 w-full max-w-full overflow-x-hidden">
-        <FieldHeader currentSection="New order" onRefresh={syncNow} isRefreshing={isSyncing} />
+      <div className="min-w-0 flex-1 w-full max-w-full overflow-x-clip">
+        {step === "details" ? (
+          <FieldHeader currentSection="New order" onRefresh={syncNow} isRefreshing={isSyncing} />
+        ) : (
+          <OrderInnerHeader
+            title={step === "products" ? "Add products" : "Review order"}
+            onBack={() => {
+              setStep(step === "products" ? "details" : "products");
+              window.scrollTo({ top: 0 });
+            }}
+            selectedStore={activeStore}
+            onRefresh={syncNow}
+            isRefreshing={isSyncing}
+          />
+        )}
         <div className="mx-auto max-w-3xl px-2 pb-48 pt-4 sm:px-4 sm:pb-32 sm:pt-6 lg:max-w-[1440px] lg:px-6 xl:px-8">
           <div
             className={
@@ -475,6 +461,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 category={category}
                 search={search}
                 cart={cart}
+                selectedStore={activeStore}
                 onSetSearch={setSearch}
                 onSetCategory={setCategory}
                 onBackToDetails={() => {
@@ -484,14 +471,14 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 onOpenProductSheet={openProductSheet}
                 onUpdateQuantity={updateQuantity}
                 onClearCart={clearCart}
-                priceFor={(product) => priceFor(product, selectedStore)}
+                priceFor={(product) => priceFor(product, activeStore)}
               />
             )}
 
             {/* Step 3: Review & Send Step (Extracted Component, Rule 1) */}
             {step === "send" && (
               <OrderSendStep
-                selectedStore={selectedStore}
+                selectedStore={activeStore}
                 city={city}
                 agency={agency}
                 location={accurateLocation}
@@ -501,10 +488,16 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 offers={offers}
                 allCoupons={liveCoupons}
                 appliedCoupon={appliedCoupon ?? null}
+                appliedCode={appliedCode}
                 offerNote={offerNote}
                 subtotal={subtotal}
                 discount={discount}
-                gstAfterDiscount={gstAfterDiscount}
+                camphorDiscount={discounts.camphorDiscountAmount}
+                camphorDiscountRate={discounts.camphorDiscountRate}
+                otherDiscount={discounts.otherDiscountAmount}
+                otherDiscountRate={discounts.otherDiscountRate}
+                couponDiscount={discounts.couponDiscountAmount}
+                gstAfterDiscount={gst}
                 total={total}
                 remark={remark}
                 shareNote={shareNote}
@@ -525,21 +518,30 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                   window.scrollTo({ top: 0 });
                 }}
                 onSendWhatsapp={openWhatsapp}
+                onViewAllCoupons={() => {
+                  setStep("coupons");
+                  window.scrollTo({ top: 0 });
+                }}
               />
             )}
 
             {/* Desktop Sticky Cart / Outlet Summary Sidebar (Extracted Component, Rule 1) */}
             <OrderDesktopCartSidebar
               step={step}
-              selectedStore={selectedStore}
+              selectedStore={activeStore}
               city={city}
               accurateLocation={accurateLocation}
               cartDetails={cartDetails}
               itemCount={itemCount}
               subtotal={subtotal}
-              gstAfterDiscount={gstAfterDiscount}
+              gstAfterDiscount={gst}
               total={total}
               discount={discount}
+              camphorDiscount={discounts.camphorDiscountAmount}
+              camphorDiscountRate={discounts.camphorDiscountRate}
+              otherDiscount={discounts.otherDiscountAmount}
+              otherDiscountRate={discounts.otherDiscountRate}
+              couponDiscount={discounts.couponDiscountAmount}
               couponCode={appliedCoupon?.code}
               onUpdateQuantity={updateQuantity}
               onClearCart={clearCart}
@@ -579,9 +581,6 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
           onClose={() => setActiveProductId(null)}
         />
       </div>
-
-      {/* Mobile-first Field Bottom Navigation Tab Bar (Rule 1 & Rule 3) */}
-      <FieldBottomNav />
     </main>
   );
 }
