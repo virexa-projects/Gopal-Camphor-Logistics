@@ -358,23 +358,23 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
       return;
     }
 
+    let store = null;
+    if (order.storeId) {
+      const isStoreObjectId = /^[0-9a-fA-F]{24}$/.test(order.storeId);
+      store = await Store.findOne({
+        $or: isStoreObjectId
+          ? [{ _id: order.storeId }, { code: order.storeId }, { name: order.storeName }]
+          : [{ code: order.storeId }, { name: order.storeName }],
+      }).lean();
+    }
+    if (!store && order.storeName) {
+      store = await Store.findOne({
+        name: new RegExp(`^${order.storeName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+      }).lean();
+    }
+
     // Direct download as Excel if requested via format=excel
     if (req.query.format === "excel" || req.query.download === "excel") {
-      let store = null;
-      if (order.storeId) {
-        const isStoreObjectId = /^[0-9a-fA-F]{24}$/.test(order.storeId);
-        store = await Store.findOne({
-          $or: isStoreObjectId
-            ? [{ _id: order.storeId }, { code: order.storeId }, { name: order.storeName }]
-            : [{ code: order.storeId }, { name: order.storeName }],
-        }).lean();
-      }
-      if (!store && order.storeName) {
-        store = await Store.findOne({
-          name: new RegExp(`^${order.storeName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
-        }).lean();
-      }
-
       const excelBuffer = await generateOrderExcelBuffer(order, store);
       const fileName = `Order_${order.orderNumber}.xlsx`;
       res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -384,7 +384,7 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
       return;
     }
 
-    const html = renderInvoiceHtml(order.toObject() as any);
+    const html = renderInvoiceHtml(order.toObject() as any, store as any);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(html);
   } catch (error) {

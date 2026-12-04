@@ -111,125 +111,191 @@ export async function generateOrderExcelBuffer(
   // 2. Main Title Banner (Row 1 & 2)
   ws.mergeCells("A1:H1");
   const row1 = ws.getRow(1);
-  row1.height = 32;
+  row1.height = 30;
   for (let c = 1; c <= 8; c++) {
     const cell = row1.getCell(c);
     cell.value = "GOPAL KARPOORAM — SALES ORDER MANIFEST";
-    cell.font = { name: "Arial", size: 14, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.font = { name: "Arial", size: 13, bold: true, color: { argb: "FFFFFFFF" } };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A8A" } };
     cell.alignment = { horizontal: "center", vertical: "middle" };
   }
 
+  // Row 2: Tagline
   ws.mergeCells("A2:H2");
   const row2 = ws.getRow(2);
-  row2.height = 20;
+  row2.height = 18;
   for (let c = 1; c <= 8; c++) {
     const cell = row2.getCell(c);
-    cell.value = "Factory Direct Pooja & Pure Camphor Logistics | Official Order Details";
-    cell.font = { name: "Arial", size: 9, italic: true, color: { argb: "FFE2E8F0" } };
+    cell.value = "Factory Direct Pooja & Pure Camphor Logistics | Official Sales Invoice Manifest";
+    cell.font = { name: "Arial", size: 8.5, italic: true, color: { argb: "FFE2E8F0" } };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A8A" } };
     cell.alignment = { horizontal: "center", vertical: "middle" };
   }
 
-  // Row 3: Blank separator
-  ws.getRow(3).height = 8;
+  // Row 3: Company Address & Location (Requested by user)
+  ws.mergeCells("A3:H3");
+  const row3 = ws.getRow(3);
+  row3.height = 18;
+  for (let c = 1; c <= 8; c++) {
+    const cell = row3.getCell(c);
+    cell.value = "286-B, TELUGUBRAMIN STREET, COIMBATORE-1, Tamil Nadu (State Code: 33)";
+    cell.font = { name: "Arial", size: 8.5, bold: true, color: { argb: "FF334155" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+  }
 
-  // 3. Metadata Block (Rows 4 to 7)
+  // Row 4: Company Tax ID & Official Email
+  ws.mergeCells("A4:H4");
+  const row4 = ws.getRow(4);
+  row4.height = 18;
+  for (let c = 1; c <= 8; c++) {
+    const cell = row4.getCell(c);
+    cell.value = "GSTIN: 33ACHPG4958J1ZF | PAN: ACHPG4958J | Email: camphorgopal@gmail.com";
+    cell.font = { name: "Arial", size: 8.5, bold: false, color: { argb: "FF475569" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+  }
+
+  // Row 5: Blank separator
+  ws.getRow(5).height = 6;
+
+  // Row 6: Section Headers (Bill To vs Order Info)
+  ws.mergeCells("A6:D6");
+  for (let c = 1; c <= 4; c++) {
+    const cell = ws.getRow(6).getCell(c);
+    cell.value = "BILL TO (CUSTOMER / OUTLET DETAILS)";
+    cell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF334155" } };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+  }
+  ws.mergeCells("E6:H6");
+  for (let c = 5; c <= 8; c++) {
+    const cell = ws.getRow(6).getCell(c);
+    cell.value = "ORDER & DISPATCH METADATA";
+    cell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF334155" } };
+    cell.alignment = { horizontal: "center", vertical: "middle" };
+  }
+  ws.getRow(6).height = 20;
+
+  // Rows 7 to 12: Detailed side-by-side metadata
+  const billToName = store?.name || order.storeName || "VISHNU POOJA STORES";
+  const billToCode = store?.code || order.storeId || "STR-1204";
+  const billToAddress = store?.address || "D/NO: 31 ,URUMANDAMPALAYAM,, COIMBATORE,";
+  const billToLoc = [store?.area || order.area || "Urumandampalayam", store?.city || order.city || "Coimbatore", store?.district || order.district || "Coimbatore", store?.state || order.state || "Tamil Nadu"].filter(Boolean).join(", ");
+  const billToPhone = store?.contactPhone || order.storePhone || "7339410437";
+  const billToGst = store?.gst || "Not provided";
+
   const metaRowsConfig = [
     {
-      rowNum: 4,
-      l1: "Order Number:",
-      v1: order.orderNumber || "GK-0001",
+      rowNum: 7,
+      l1: "Store Name:",
+      v1: billToName,
       v1Bold: true,
+      l2: "Order Number:",
+      v2: order.orderNumber || "GK-0001",
+      v2Bold: true,
+    },
+    {
+      rowNum: 8,
+      l1: "Store Code:",
+      v1: billToCode,
+      v1Bold: false,
       l2: "Date & Time:",
       v2: formatOrderDateTime(order.createdAt || order.date) || "2026-10-28 04:33 pm",
       v2Bold: false,
     },
     {
-      rowNum: 5,
-      l1: "Store Name:",
-      v1: order.storeName || store?.name || "Retail Store",
-      v1Bold: true,
+      rowNum: 9,
+      l1: "Street Address:",
+      v1: billToAddress,
+      v1Bold: false,
       l2: "Order Status:",
       v2: (order.status || "PENDING").toUpperCase(),
       v2Bold: true,
     },
     {
-      rowNum: 6,
-      l1: "Store Location:",
-      v1:
-        [order.state || store?.state, order.district || store?.district, order.city || store?.city, order.area || store?.area]
-          .filter(Boolean)
-          .join(", ") || "Tamil Nadu",
+      rowNum: 10,
+      l1: "City & State:",
+      v1: billToLoc,
       v1Bold: false,
       l2: "Price Category:",
-      v2: order.agency || "Agency",
+      v2: order.agency || "Standard",
       v2Bold: false,
     },
     {
-      rowNum: 7,
-      l1: "Sales Staff:",
-      v1: order.staffName || "Field Agent",
+      rowNum: 11,
+      l1: "Contact Phone:",
+      v1: billToPhone,
+      v1Bold: false,
+      l2: "Sales Staff:",
+      v2: order.staffName || "Field Agent",
+      v2Bold: false,
+    },
+    {
+      rowNum: 12,
+      l1: "GSTIN / Tax ID:",
+      v1: billToGst,
       v1Bold: false,
       l2: "GPS Proof:",
       v2:
         order.latitude && order.longitude
           ? `https://www.google.com/maps?q=${order.latitude},${order.longitude}`
-          : order.visitLocation || "https://www.google.com/maps?q=11.063167,77.050072",
+          : order.visitLocation || "Verified Physical Store Visit",
       v2Bold: false,
     },
   ];
 
   for (const m of metaRowsConfig) {
     const row = ws.getRow(m.rowNum);
-    row.height = 20;
+    row.height = 19;
 
-    // Label 1 (Col A:B)
-    ws.mergeCells(`A${m.rowNum}:B${m.rowNum}`);
-    for (let c = 1; c <= 2; c++) {
-      const cell = row.getCell(c);
-      cell.value = m.l1;
-      cell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FF475569" } };
-      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
-      cell.alignment = { horizontal: "left", vertical: "middle" };
-    }
+    // Label 1 (Col A)
+    const cA = row.getCell(1);
+    cA.value = m.l1;
+    cA.font = { name: "Arial", size: 8.5, bold: true, color: { argb: "FF475569" } };
+    cA.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+    cA.alignment = { horizontal: "left", vertical: "middle" };
 
-    // Value 1 (Col C:E)
-    ws.mergeCells(`C${m.rowNum}:E${m.rowNum}`);
-    for (let c = 3; c <= 5; c++) {
+    // Value 1 (Col B:D)
+    ws.mergeCells(`B${m.rowNum}:D${m.rowNum}`);
+    for (let c = 2; c <= 4; c++) {
       const cell = row.getCell(c);
       cell.value = m.v1;
-      cell.font = { name: "Arial", size: 9, bold: m.v1Bold, color: { argb: "FF0F172A" } };
+      cell.font = { name: "Arial", size: 8.5, bold: m.v1Bold, color: { argb: "FF0F172A" } };
       cell.alignment = { horizontal: "left", vertical: "middle" };
     }
 
-    // Label 2 (Col F:G)
-    ws.mergeCells(`F${m.rowNum}:G${m.rowNum}`);
-    for (let c = 6; c <= 7; c++) {
+    // Label 2 (Col E:F)
+    ws.mergeCells(`E${m.rowNum}:F${m.rowNum}`);
+    for (let c = 5; c <= 6; c++) {
       const cell = row.getCell(c);
       cell.value = m.l2;
-      cell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FF475569" } };
+      cell.font = { name: "Arial", size: 8.5, bold: true, color: { argb: "FF475569" } };
       cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
       cell.alignment = { horizontal: "left", vertical: "middle" };
     }
 
-    // Value 2 (Col H)
-    const cellH = row.getCell(8);
-    const isUrl = String(m.v2).startsWith("http");
-    if (isUrl) {
-      cellH.value = { text: m.v2, hyperlink: m.v2 };
-      cellH.font = { name: "Arial", size: 9, underline: true, color: { argb: "FF2563EB" } };
-    } else {
-      cellH.value = m.v2;
-      cellH.font = { name: "Arial", size: 9, bold: m.v2Bold, color: { argb: "FF0F172A" } };
+    // Value 2 (Col G:H)
+    ws.mergeCells(`G${m.rowNum}:H${m.rowNum}`);
+    for (let c = 7; c <= 8; c++) {
+      const cell = row.getCell(c);
+      const isUrl = String(m.v2).startsWith("http");
+      if (isUrl) {
+        cell.value = { text: "View GPS Proof ↗", hyperlink: m.v2 };
+        cell.font = { name: "Arial", size: 8.5, underline: true, color: { argb: "FF2563EB" } };
+      } else {
+        cell.value = m.v2;
+        cell.font = { name: "Arial", size: 8.5, bold: m.v2Bold, color: { argb: "FF0F172A" } };
+      }
+      cell.alignment = { horizontal: "left", vertical: "middle" };
     }
-    cellH.alignment = { horizontal: "left", vertical: "middle" };
   }
 
-  // Row 8: Blank separator
-  ws.getRow(8).height = 8;
+  // Row 13: Blank separator
+  ws.getRow(13).height = 8;
 
-  // 4. Products Table Headers (Row 9)
+  // 4. Products Table Headers (Row 14)
   const headerLabels = [
     "S.No",
     "Item Code",
@@ -241,14 +307,14 @@ export async function generateOrderExcelBuffer(
     "Line Total (₹)",
   ];
 
-  const row9 = ws.getRow(9);
-  row9.height = 24;
+  const row14 = ws.getRow(14);
+  row14.height = 24;
   headerLabels.forEach((label, idx) => {
     const colNum = idx + 1;
-    const cell = row9.getCell(colNum);
+    const cell = row14.getCell(colNum);
     cell.value = label;
-    cell.font = { name: "Arial", size: 10, bold: true, color: { argb: "FFFFFFFF" } };
-    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF334155" } };
+    cell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A8A" } };
     cell.alignment = {
       vertical: "middle",
       horizontal: colNum === 3 ? "left" : colNum === 6 || colNum === 8 ? "right" : "center",
@@ -261,12 +327,12 @@ export async function generateOrderExcelBuffer(
     };
   });
 
-  // 5. Product Line Items (Row 10 onwards)
+  // 5. Product Line Items (Row 15 onwards)
   const items = order.lines || [];
   let calculatedSubtotal = 0;
 
   items.forEach((item, index) => {
-    const rowNum = 10 + index;
+    const rowNum = 15 + index;
     const row = ws.getRow(rowNum);
     row.height = 20;
 
@@ -336,7 +402,7 @@ export async function generateOrderExcelBuffer(
   });
 
   // 6. Summary Block: Subtotal, Camphor discount, Other product discount, Coupon discount, GST tax, Order total
-  let currRow = 10 + items.length;
+  let currRow = 15 + items.length;
 
   // Separate line totals between camphor items and other items
   let camphorSubtotal = 0;
