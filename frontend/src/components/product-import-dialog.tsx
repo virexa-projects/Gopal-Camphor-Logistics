@@ -29,23 +29,50 @@ interface ProductImportDialogProps {
  * Generates and downloads a pre-formatted sample CSV template (Rule 1 & Rule 9).
  * Outputs standard catalog headers: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE, GST.
  */
+// Quote-aware CSV line parser preserving empty columns (e.g., optional PRODUCT NO)
+function splitCsvLine(line: string): string[] {
+  const cells: string[] = [];
+  let current = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === "," && !inQuotes) {
+      cells.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
 function downloadSampleTemplate() {
   const headers = [
     "CODE",
     "CATEGORY",
     "PRODUCT",
+    "PRODUCT NO",
     "PACK",
     "BASIC RATE",
     "GST",
   ];
 
   const sampleRows = [
-    ["G0", "Camphor", "NO.0. GOPAL CAMPHOR", "Box", "35.00", "18"],
-    ["G39/100", "Camphor", "No.39/100 GOPAL CAMPHOR", "100 Pcs Slab", "66.10", "18"],
-    ["NO.25 PL", "Camphor", "NO. 25 GOPAL CAMPHOR PL", "25g Jar (PL)", "240.00", "18"],
-    ["KBSM", "Borneal", "GOPAL BORNEAL SAMPLE PACK", "Sample Pack", "570.00", "18"],
-    ["KS 5 Gr POU", "Kumkum", "GOPAL POOJA KUMKUM 5 Gr POUCH", "5g Pouch", "39.00", "0"],
-    ["GGMS 25 Gr", "Sambrani", "GOPAL GOLDEN MIST SAMBRANI 50 GR", "50g Pouch", "285.00", "5"],
+    ["G0", "Camphor", "NO.0. GOPAL CAMPHOR", "NO.0", "Box", "35.00", "18"],
+    ["G39/100", "Camphor", "No.39/100 GOPAL CAMPHOR", "NO.39/100", "100 Pcs Slab", "66.10", "18"],
+    ["NO.25 PL", "Camphor", "NO. 25 GOPAL CAMPHOR PL", "No.25 PL", "25g Jar (PL)", "240.00", "18"],
+    ["KBSM", "Borneal", "GOPAL BORNEAL SAMPLE PACK", "Boreneal Samp Pck", "Sample Pack", "570.00", "18"],
+    ["KS 5 Gr POU", "Kumkum", "GOPAL POOJA KUMKUM 5 Gr POUCH", "", "5g Pouch", "39.00", "0"],
+    ["GGMS 25 Gr", "Sambrani", "GOPAL GOLDEN MIST SAMBRANI 50 GR", "", "50g Pouch", "285.00", "5"],
   ];
 
   const csvContent = [
@@ -116,13 +143,7 @@ export function ProductImportDialog({
           .map((l) => l.trim())
           .filter(Boolean)
           .slice(0, 5); // Preview first 5 rows
-        const parsed = lines.map((line) => {
-          // Basic CSV quote-aware split
-          const matches = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g);
-          return matches
-            ? matches.map((m) => m.replace(/^"|"$/g, "").trim())
-            : line.split(",").map((c) => c.trim());
-        });
+        const parsed = lines.map((line) => splitCsvLine(line));
         setPreviewRows(parsed);
       };
       reader.readAsText(file.slice(0, 1024 * 32)); // Read first 32KB for preview
@@ -182,7 +203,7 @@ export function ProductImportDialog({
               <Download className="size-4 text-primary shrink-0" />
               <div>
                 <p className="font-semibold text-foreground">Need standard column headers?</p>
-                <p className="text-muted-foreground text-[11px]">Download template formatted with CODE, CATEGORY, PRODUCT, PACK, BASIC RATE &amp; GST.</p>
+                <p className="text-muted-foreground text-[11px]">Download template formatted with CODE, CATEGORY, PRODUCT, PRODUCT NO, PACK, BASIC RATE &amp; GST.</p>
               </div>
             </div>
             <Button

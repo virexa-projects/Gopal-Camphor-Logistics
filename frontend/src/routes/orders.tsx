@@ -9,6 +9,7 @@ import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { OrderDetailDialog } from "@/components/order-detail-dialog";
 import { OrdersFilterDialog } from "@/components/orders-filter-dialog";
 import { useRequireStaff } from "@/components/field-session";
+import { redirectAdminFromFieldRoute } from "@/lib/field-route-guard";
 import { todayIso } from "@/lib/coupons";
 import { filterOrders, formatOrderDate, groupOrdersByDay, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
@@ -19,6 +20,7 @@ import { useIsMarketing } from "@/hooks/useAuth";
 import { useAuthStore } from "@/store/useAuthStore";
 
 export const Route = createFileRoute("/orders")({
+  beforeLoad: ({ context }: any) => redirectAdminFromFieldRoute(context),
   head: () => ({
     meta: [
       { title: "Order history | Gopal Karpooram field sales" },
@@ -77,10 +79,13 @@ function OrdersPage() {
   useRealtimeOrders();
 
   // Query server orders via TanStack Query (Rule 7 & Rule 10)
-  const ordersQuery = useOrdersQuery({
-    staffId: me?.id,
-    limit: 1000,
-  });
+  const ordersQuery = useOrdersQuery(
+    {
+      staffId: me?.id,
+      limit: 1000,
+    },
+    { enabled: Boolean(me) }
+  );
 
   const [page, setPage] = useState(1);
   const [dateCustom, setDateCustom] = useState(false);

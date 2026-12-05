@@ -6,7 +6,7 @@ import type { ProductItem } from "@/lib/product-api";
  */
 export function exportCatalogCsv(products: ProductItem[]): void {
   const rows = [
-    ["CODE", "CATEGORY", "PRODUCT", "PACK", "BASIC RATE", "GST"],
+    ["CODE", "CATEGORY", "PRODUCT", "PRODUCT NO", "PACK", "BASIC RATE", "GST"],
     ...products.map((product) => {
       const basicRate = typeof product.basicRate === "number" ? product.basicRate.toFixed(2) : "0.00";
       const gstRate = typeof product.gstRate === "number" ? product.gstRate.toString() : "0";
@@ -15,6 +15,7 @@ export function exportCatalogCsv(products: ProductItem[]): void {
         product.code || "",
         product.category || "",
         product.name || "",
+        product.productNo || "",
         product.pack || product.unit || "",
         basicRate,
         gstRate,

@@ -135,7 +135,7 @@ export function Sidebar({
       {isMobile ? (
         <div className="flex items-center justify-between pb-4 border-b border-sidebar-border">
           <Link
-            to="/"
+            to="/admin"
             onClick={onCloseMobile}
             className="flex items-center gap-2.5 rounded-lg transition-colors hover:bg-muted/60"
           >
@@ -164,7 +164,7 @@ export function Sidebar({
           </button>
         </div>
       ) : (
-        <Link to="/" className="flex items-center gap-3 rounded-lg px-2 py-1 transition-colors hover:bg-muted/60">
+        <Link to="/admin" className="flex items-center gap-3 rounded-lg px-2 py-1 transition-colors hover:bg-muted/60">
           <SafeImage
             src={companyLogo}
             alt={companyTitle}

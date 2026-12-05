@@ -1,4 +1,4 @@
-import { ArrowRight, PlusCircle, Send, ShoppingCart, TicketPercent } from "lucide-react";
+import { ArrowRight, Loader2, PlusCircle, Send, ShoppingCart, TicketPercent } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatRupees, type Store } from "@/lib/workspace-data";
 import type { Coupon } from "@/lib/coupons";
@@ -11,6 +11,7 @@ interface OrderMobileBarsProps {
   hasItems: boolean;
   selectedStore: Store | undefined;
   isSaved?: boolean;
+  isSubmitting?: boolean | undefined;
   onContinueToSend: () => void;
   onSendWhatsapp: () => void;
   onStartNextOrder?: () => void;
@@ -28,6 +29,7 @@ export function OrderMobileBars({
   hasItems,
   selectedStore,
   isSaved,
+  isSubmitting = false,
   onContinueToSend,
   onSendWhatsapp,
   onStartNextOrder,
@@ -75,10 +77,18 @@ export function OrderMobileBars({
             <Button
               className={`h-11 sm:h-12 gap-1.5 text-xs sm:text-sm font-semibold cursor-pointer shadow-md ${isSaved && onStartNextOrder ? "flex-1" : "w-full"}`}
               variant={isSaved ? "outline" : "default"}
-              disabled={!hasItems || !selectedStore}
+              disabled={isSubmitting || !hasItems || !selectedStore}
               onClick={onSendWhatsapp}
             >
-              <Send className="size-4" /> {isSaved ? "WhatsApp Again" : "Send in WhatsApp"}
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" /> Saving order...
+                </>
+              ) : (
+                <>
+                  <Send className="size-4" /> {isSaved ? "WhatsApp Again" : "Send in WhatsApp"}
+                </>
+              )}
             </Button>
           </div>
         </div>

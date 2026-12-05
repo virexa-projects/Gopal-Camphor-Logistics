@@ -183,6 +183,14 @@ export function OrderProductDialog({
                 </span>
               )}
             </div>
+            {product.productNo && (
+              <span
+                title={product.productNo}
+                className="pointer-events-none absolute right-14 top-3 sm:right-3 sm:top-3 z-10 max-w-[42%] truncate rounded-full border border-border/80 bg-background/90 px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-tight text-foreground shadow-sm backdrop-blur-sm"
+              >
+                {product.productNo}
+              </span>
+            )}
           </div>
 
           {/* Right Column / Product Information & Form */}
@@ -211,6 +219,11 @@ export function OrderProductDialog({
                 {product.code && (
                   <span className="rounded-full border border-border/60 bg-muted/60 px-2.5 py-0.5 text-[10px] font-mono font-bold text-foreground">
                     {product.code}
+                  </span>
+                )}
+                {product.productNo && (
+                  <span className="rounded-full border border-border/70 bg-background px-2.5 py-0.5 text-[10px] font-mono font-bold text-foreground">
+                    {product.productNo}
                   </span>
                 )}
               </div>

@@ -159,8 +159,11 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
     visitLocation,
   } = params;
 
+  const resolvedCity =
+    city || selectedStore.city || selectedStore.district || selectedStore.state || "Coimbatore";
+
   // Resolve authentic GPS or accurate city-level store coordinates so MongoDB always saves valid lat/lng
-  const cityKey = (city || selectedStore.city || "").toLowerCase().trim();
+  const cityKey = resolvedCity.toLowerCase().trim();
   const fallbackCoords = STORE_CITY_COORDINATES[cityKey] || { lat: 11.016844, lng: 76.955832 };
 
   const latitude = accurateLocation?.latitude ?? fallbackCoords.lat;
@@ -172,14 +175,14 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
   const address =
     accurateLocation?.address ||
     (visitLocation && visitLocation !== "Not captured" ? visitLocation : "") ||
-    `${selectedStore.name}, ${selectedStore.area ? `${selectedStore.area}, ` : ""}${city || selectedStore.city}`;
+    `${selectedStore.name}, ${selectedStore.area ? `${selectedStore.area}, ` : ""}${resolvedCity}`;
 
   return {
     storeId: selectedStore.id,
     storeName: selectedStore.name,
     state: selectedStore.state || state,
     district: selectedStore.district || district,
-    city: city || selectedStore.city,
+    city: resolvedCity,
     area: selectedStore.area || "",
     agency,
     lines: cartDetails.map((l) => ({

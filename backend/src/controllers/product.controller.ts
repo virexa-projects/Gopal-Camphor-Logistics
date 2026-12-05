@@ -66,6 +66,7 @@ export async function getProducts(req: Request, res: Response) {
       query.$or = [
         { name: searchRegex },
         { code: searchRegex },
+        { productNo: searchRegex },
         { category: searchRegex },
         { description: searchRegex },
       ];
@@ -76,7 +77,7 @@ export async function getProducts(req: Request, res: Response) {
     // Execute query with projection and limit (Rule 10)
     let [products, total] = await Promise.all([
       Product.find(query)
-        .select("name code description category unit pack basicRate gstRate image images active createdAt updatedAt")
+        .select("name code productNo description category unit pack basicRate gstRate image images active createdAt updatedAt")
         .sort({ createdAt: 1 })
         .skip(skip)
         .limit(limit)
@@ -89,6 +90,7 @@ export async function getProducts(req: Request, res: Response) {
       id: p._id.toString(),
       name: p.name,
       code: p.code || "",
+      productNo: p.productNo || "",
       description: p.description || "",
       category: p.category,
       unit: p.unit,
@@ -186,6 +188,7 @@ export async function getProductById(req: Request, res: Response) {
         id: product._id.toString(),
         name: product.name,
         code: product.code,
+        productNo: product.productNo || "",
         description: product.description,
         category: product.category,
         unit: product.unit,
@@ -221,6 +224,7 @@ export async function createProduct(req: Request, res: Response) {
       product = await Product.create({
         name: body.name.trim(),
         code,
+        productNo: body.productNo?.trim() || "",
         description: body.description?.trim() || "",
         category: body.category.trim(),
         unit: body.unit.trim(),
@@ -237,6 +241,7 @@ export async function createProduct(req: Request, res: Response) {
         product = await Product.create({
           name: body.name.trim(),
           code: retryCode,
+          productNo: body.productNo?.trim() || "",
           description: body.description?.trim() || "",
           category: body.category.trim(),
           unit: body.unit.trim(),
@@ -258,6 +263,7 @@ export async function createProduct(req: Request, res: Response) {
         id: product._id.toString(),
         name: product.name,
         code: product.code,
+        productNo: product.productNo || "",
         description: product.description,
         category: product.category,
         unit: product.unit,
@@ -308,6 +314,7 @@ export async function updateProduct(req: Request, res: Response) {
     }
 
     if (body.name !== undefined) product.name = body.name.trim();
+    if (body.productNo !== undefined) product.productNo = body.productNo.trim();
     if (body.description !== undefined) product.description = body.description.trim();
     if (body.category !== undefined) product.category = body.category.trim();
     if (body.unit !== undefined) product.unit = body.unit.trim();
@@ -326,6 +333,7 @@ export async function updateProduct(req: Request, res: Response) {
         id: product._id.toString(),
         name: product.name,
         code: product.code,
+        productNo: product.productNo || "",
         description: product.description,
         category: product.category,
         unit: product.unit,

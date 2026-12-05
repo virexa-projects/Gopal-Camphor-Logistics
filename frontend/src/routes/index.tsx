@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRequireStaff } from "@/components/field-session";
+import { redirectAdminFromFieldRoute } from "@/lib/field-route-guard";
 import { useOrderStoreSelection } from "@/hooks/useOrderStoreSelection";
 import { FieldHeader } from "@/components/field-header";
 import { todayIso, couponDiscount, eligibleCoupons, isCouponEligible } from "@/lib/coupons";
@@ -45,6 +46,7 @@ export const Route = createFileRoute("/")({
       { name: "description", content: "Select a store, add products and quantities, then send your field order." },
     ],
   }),
+  beforeLoad: ({ context }: any) => redirectAdminFromFieldRoute(context),
   loader: async ({ context }: any) => {
     if (context?.queryClient) {
       await invalidateOrderDeskQueries(context.queryClient);
@@ -91,6 +93,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         id: item.id,
         name: item.name,
         code: item.code,
+        productNo: item.productNo,
         description: item.description,
         category: item.category,
         unit: item.unit,
@@ -183,8 +186,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   function handleStartNextOrder() {
     clearCart();
     hasAutoAppliedRef.current = false;
-    setSavedOrderNumber("");
-    setShareNote("");
+    clearSavedReceipt();
     resetSelection();
     navigate({ search: () => ({}), replace: true });
     window.scrollTo({ top: 0 });
@@ -217,16 +219,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         .map((c) => c?.trim())
         .filter((c): c is string => Boolean(c && c.length > 0));
     }
-    return [
-      "Camphor",
-      "Borneal",
-      "Pooja Powder",
-      "Pooja Tablets",
-      "Kumkum",
-      "Rose Water",
-      "Vibuthi",
-      "Sambrani",
-    ];
+    return ["Camphor", "Borneal", "Pooja Powder", "Pooja Tablets", "Kumkum", "Rose Water", "Vibuthi", "Sambrani"];
   }, [availableProducts, categoriesQuery.data?.data]);
 
   const activeStore = selectedStore || stores.find((s) => s.id === searchParams.storeId);
@@ -258,8 +251,15 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       if (!q) return true;
       const name = (product.name || "").toLowerCase();
       const code = (product.code || "").toLowerCase();
+      const productNo = (product.productNo || "").toLowerCase();
       const desc = (product.description || "").toLowerCase();
-      return name.includes(q) || code.includes(q) || desc.includes(q) || prodCat.includes(q);
+      return (
+        name.includes(q) ||
+        code.includes(q) ||
+        productNo.includes(q) ||
+        desc.includes(q) ||
+        prodCat.includes(q)
+      );
     });
   }, [availableProducts, search, category]);
 
@@ -340,12 +340,12 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     setActiveProductId(null);
   }
 
-  // Order submission hook (handles Backend API submission, local fallback, and WhatsApp dispatch, Rule 1)
-  const { openWhatsapp } = useOrderSubmission({
+  // Order submission hook (handles Backend API submission first, then WhatsApp dispatch, Rule 1)
+  const { openWhatsapp, clearSavedReceipt, isSubmitting, submitError } = useOrderSubmission({
     savedOrderNumber,
     setSavedOrderNumber,
     setShareNote,
-    selectedStore,
+    selectedStore: activeStore,
     state,
     district,
     city,
@@ -503,6 +503,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 shareNote={shareNote}
                 savedOrderNumber={savedOrderNumber}
                 isSaved={Boolean(savedOrderNumber || shareNote)}
+                isSubmitting={isSubmitting}
+                submitError={submitError}
                 onSetRemark={setRemark}
                 onApplyCoupon={(code) => setAppliedCode(code)}
                 onSetOfferNote={setOfferNote}
@@ -560,8 +562,9 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
           itemCount={itemCount}
           total={total}
           hasItems={cartDetails.length > 0}
-          selectedStore={selectedStore}
+          selectedStore={activeStore}
           isSaved={Boolean(savedOrderNumber || shareNote)}
+          isSubmitting={isSubmitting}
           onContinueToSend={() => {
             setStep("send");
             window.scrollTo({ top: 0 });

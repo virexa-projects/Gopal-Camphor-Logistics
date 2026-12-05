@@ -6,30 +6,40 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
 
-/** Returns the signed-in staff member, supporting both real backend auth and workspace sessions. */
+/** Returns the signed-in non-admin field staff member, blocking Admin accounts back to /admin. */
 export function useRequireStaff(): StaffMember | null {
   const { sessionReady, currentStaff } = useWorkspaceData();
   const { user, isAuthenticated, isLoading } = useAuthStore();
   const navigate = useNavigate();
   useCurrentUser();
 
+  const isAdminSession =
+    user?.role === "admin" || (!user && currentStaff?.role === "Admin");
+
   useEffect(() => {
+    if (isAdminSession) {
+      navigate({ to: "/admin", replace: true });
+      return;
+    }
     if (!isLoading && sessionReady && !isAuthenticated && !currentStaff) {
       navigate({ to: "/login", replace: true });
     }
-  }, [isLoading, sessionReady, isAuthenticated, currentStaff, navigate]);
+  }, [isAdminSession, isLoading, sessionReady, isAuthenticated, currentStaff, navigate]);
+
+  // Never grant a field-sales session handle to an Admin user
+  if (isAdminSession) {
+    return null;
+  }
 
   if (isAuthenticated && user) {
     const roleTitle =
-      user.role === "admin"
-        ? "Admin"
-        : user.role === "marketing"
-          ? "Marketing person"
-          : (user.role || "Marketing person");
+      user.role === "marketing"
+        ? "Marketing person"
+        : (user.role || "Marketing person");
 
     return {
       id: user.id || "staff-user",
-      name: user.name || (user.role === "admin" ? "Admin" : "Field Marketing"),
+      name: user.name || "Field Marketing",
       email: user.email || `${user.phone}@gk.com`,
       phone: user.phone,
       password: "",
