@@ -2,6 +2,7 @@ import type { Coupon } from "@/lib/coupons";
 import { nextOrderNumber, type Order } from "@/lib/orders";
 import { createContext, useContext, useEffect, useMemo, useState, type Context, type ReactNode } from "react";
 import { matchLocationName } from "@/lib/price-resolver";
+import { resolveApiUrl } from "@/lib/config";
 
 export type Product = {
   id: string;
@@ -309,7 +310,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setHydrated(true);
 
     // Live backend store sync via API (Rule 10)
-    fetch("/api/stores?limit=1000", { credentials: "include" })
+    fetch(resolveApiUrl("/api/stores?limit=1000"), { credentials: "include" })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
         if (json?.data && Array.isArray(json.data)) {

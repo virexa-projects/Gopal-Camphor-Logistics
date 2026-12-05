@@ -28,6 +28,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ProductDrawer, getDefaultGstRateForCategory } from "@/components/product-drawer";
 import { ProductDetailsDrawer } from "@/components/product-details-drawer";
+import { resolveApiUrl } from "@/lib/config";
 import { ProductDeleteDialog } from "@/components/product-delete-dialog";
 import { ProductImportDialog } from "@/components/product-import-dialog";
 import {
@@ -141,7 +142,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
       return;
     }
     try {
-      const res = await fetch("/api/products/export", { credentials: "include" });
+      const res = await fetch(resolveApiUrl("/api/products/export"), { credentials: "include" });
       if (res.ok) {
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);

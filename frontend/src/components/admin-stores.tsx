@@ -17,6 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { StoreDrawer } from "@/components/store-drawer";
 import { StoreImportDialog } from "@/components/store-import-export-dialog";
+import { resolveApiUrl } from "@/lib/config";
 import {
   useStoresQuery,
   useStoreFilterOptionsQuery,
@@ -244,7 +245,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             className="h-9 px-3 text-xs font-semibold gap-1.5 rounded-lg border-border cursor-pointer"
             asChild
           >
-            <a href="/api/stores/export" download="Stores_Export.xlsx">
+            <a href={resolveApiUrl("/api/stores/export")} download="Stores_Export.xlsx">
               <Download className="size-3.5" /> Export
             </a>
           </Button>

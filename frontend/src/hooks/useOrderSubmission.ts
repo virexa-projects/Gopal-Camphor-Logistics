@@ -1,4 +1,5 @@
 import { useCreateOrderMutation } from "@/hooks/useOrders";
+import { APP_CONFIG } from "@/lib/config";
 import { todayIso } from "@/lib/coupons";
 import {
   buildWhatsappOrderUrl,
@@ -135,7 +136,7 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
 
     window.open(whatsappUrl, "_blank", "noopener,noreferrer");
     params.setShareNote(
-      `Order ${effectiveOrderNum} saved to database. WhatsApp opened for +91 99449 43245 with Excel download link & GPS location.`
+      `Order ${effectiveOrderNum} saved to database. WhatsApp opened for +${APP_CONFIG.whatsappTargetPhone} with Excel download link & GPS location.`
     );
   }
 

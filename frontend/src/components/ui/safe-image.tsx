@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ImageOff, User } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { resolveUploadUrl } from "@/lib/config";
 
 export interface SafeImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   fallback?: React.ReactNode;
@@ -25,13 +26,14 @@ export function SafeImage({
   ...props
 }: SafeImageProps) {
   const [hasError, setHasError] = React.useState(false);
+  const resolvedSrc = typeof src === "string" ? resolveUploadUrl(src) : src;
 
   React.useEffect(() => {
     setHasError(false);
-  }, [src]);
+  }, [resolvedSrc]);
 
   // If no source or failed to load
-  if (!src || hasError) {
+  if (!resolvedSrc || hasError) {
     if (fallback !== undefined) {
       return <>{fallback}</>;
     }
@@ -66,7 +68,7 @@ export function SafeImage({
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       onError={(e) => {
         setHasError(true);

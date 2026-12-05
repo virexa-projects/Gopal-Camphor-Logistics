@@ -127,7 +127,8 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
       ? window.location.origin
       : "");
 
-  const excelUrl = `${origin}/api/orders/${o.number}/excel`;
+  const excelBase = APP_CONFIG.apiUrl.replace(/\/+$/, "") || origin;
+  const excelUrl = `${excelBase}/api/orders/${o.number}/excel`;
   const locationUrl =
     o.mapsUrl ||
     (o.latitude && o.longitude ? `https://www.google.com/maps?q=${o.latitude},${o.longitude}` : "");

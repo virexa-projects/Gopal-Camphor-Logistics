@@ -244,7 +244,8 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
       ? window.location.origin
       : "");
 
-  const excelUrl = `${origin}/api/orders/${orderNumber}/excel`;
+  const excelBase = APP_CONFIG.apiUrl.replace(/\/+$/, "") || origin;
+  const excelUrl = `${excelBase}/api/orders/${orderNumber}/excel`;
   const cityKey = (city || selectedStore?.city || "").toLowerCase().trim();
   const fallbackCoords = STORE_CITY_COORDINATES[cityKey] || { lat: 11.016844, lng: 76.955832 };
   const effectiveLat = accurateLocation?.latitude ?? fallbackCoords.lat;
