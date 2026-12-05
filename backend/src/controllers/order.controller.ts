@@ -7,6 +7,7 @@ import { CreateOrderInput, OrderQueryInput, orderQuerySchema, UpdateOrderStatusI
 import { broadcastNewOrder, broadcastOrderStatusUpdated } from "../websocket.js";
 import { renderInvoiceHtml } from "../utils/invoice-template.js";
 import { generateOrderExcelBuffer } from "../utils/order-excel.js";
+import { normalizeOrderDiscounts } from "../utils/order-totals.js";
 
 // Standardized regional store GPS coordinates across Tamil Nadu (Rule 1 & Rule 9)
 const CITY_FALLBACK_COORDINATES: Record<string, { lat: number; lng: number }> = {
@@ -110,11 +111,16 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
         const rawDiscount = couponDoc.type === "percent" ? (subtotal * couponDoc.value) / 100 : couponDoc.value;
         const cappedDiscount = couponDoc.type === "percent" && couponDoc.maxDiscount ? Math.min(rawDiscount, couponDoc.maxDiscount) : rawDiscount;
         couponDiscount = Math.min(cappedDiscount, subtotal);
-      } else if (input.couponDiscount || input.discount) {
-        couponDiscount = Math.min(input.couponDiscount || input.discount || 0, subtotal);
+      } else if (input.couponDiscount && input.couponDiscount > 0) {
+        couponDiscount = Math.min(input.couponDiscount, subtotal);
+      } else if (camphorDiscount === 0 && otherDiscount === 0 && input.discount) {
+        couponDiscount = Math.min(input.discount, subtotal);
       }
-    } else if (input.couponDiscount || input.discount) {
-      couponDiscount = Math.min(input.couponDiscount || input.discount || 0, subtotal);
+    } else if (input.couponDiscount && input.couponDiscount > 0) {
+      couponDiscount = Math.min(input.couponDiscount, subtotal);
+    } else if (camphorDiscount === 0 && otherDiscount === 0 && input.discount) {
+      // Legacy fallback only when no itemized store discounts are supplied
+      couponDiscount = Math.min(input.discount, subtotal);
     }
 
     couponDiscount = Math.round(couponDiscount * 100) / 100;
@@ -290,7 +296,7 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
 
     res.json({
       success: true,
-      data: orders,
+      data: orders.map((order) => normalizeOrderDiscounts(order)),
       pagination: {
         page,
         limit,
@@ -324,7 +330,7 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    res.json({ success: true, data: order });
+    res.json({ success: true, data: normalizeOrderDiscounts(order) });
   } catch (error) {
     console.error("[Order Controller] getOrderById error:", error);
     res.status(500).json({ success: false, message: "Failed to retrieve order" });
@@ -373,9 +379,11 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
       }).lean();
     }
 
+    const normalizedOrder = normalizeOrderDiscounts(order.toObject() as any);
+
     // Direct download as Excel if requested via format=excel
     if (req.query.format === "excel" || req.query.download === "excel") {
-      const excelBuffer = await generateOrderExcelBuffer(order, store);
+      const excelBuffer = await generateOrderExcelBuffer(normalizedOrder, store);
       const fileName = `Order_${order.orderNumber}.xlsx`;
       res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
@@ -384,7 +392,7 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
       return;
     }
 
-    const html = renderInvoiceHtml(order.toObject() as any, store as any);
+    const html = renderInvoiceHtml(normalizedOrder as any, store as any);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(html);
   } catch (error) {
@@ -424,7 +432,8 @@ export async function getOrderExcel(req: Request, res: Response): Promise<void> 
         name: new RegExp(`^${order.storeName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
       }).lean();
     }
-    const excelBuffer = await generateOrderExcelBuffer(order, store);
+    const normalizedOrder = normalizeOrderDiscounts(order.toObject() as any);
+    const excelBuffer = await generateOrderExcelBuffer(normalizedOrder, store);
     const fileName = `Order_${order.orderNumber}.xlsx`;
 
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");

@@ -188,7 +188,7 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                   </div>
                   <div className="flex justify-between font-medium text-emerald-600 dark:text-emerald-400">
                     <span>Coupon discount{order.couponCode ? ` (${order.couponCode})` : ""}</span>
-                    <span>{order.couponDiscount && order.couponDiscount > 0 ? `−${formatRupees(order.couponDiscount)}` : (order.couponCode && t.discount > 0 && !order.camphorDiscount && !order.otherDiscount ? `−${formatRupees(t.discount)}` : "₹0.00")}</span>
+                    <span>{t.couponDiscount > 0 ? `−${formatRupees(t.couponDiscount)}` : (order.couponCode && t.discount > 0 && !order.camphorDiscount && !order.otherDiscount ? `−${formatRupees(t.discount)}` : "₹0.00")}</span>
                   </div>
                   <div className="flex justify-between text-muted-foreground">
                     <span>GST</span>

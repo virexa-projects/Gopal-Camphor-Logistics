@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { normalizeOrderDiscounts } from "./order-totals.js";
 
 export interface OrderItemMeta {
   productId?: string | undefined;
@@ -84,9 +85,10 @@ function formatOrderDateTime(d: string | Date | undefined): string {
  * matching the exact structure, typography, palette, and borders of Order_GK-0004.xlsx (Rule 1 & Rule 9).
  */
 export async function generateOrderExcelBuffer(
-  order: OrderExcelData,
+  rawOrder: OrderExcelData,
   store?: StoreMeta | null
 ): Promise<Buffer> {
+  const order = normalizeOrderDiscounts(rawOrder);
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Gopal Karpooram Logistics";
   workbook.created = new Date();
