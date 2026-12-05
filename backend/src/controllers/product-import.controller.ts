@@ -7,10 +7,12 @@ import { broadcastCatalogUpdate } from "../websocket.js";
 
 /**
  * Standardize column names to standard product properties:
- * CODE, CATEGORY, PRODUCT, PACK, BASIC RATE, GST (Rule 1 & Rule 9).
+ * CODE, CATEGORY, PRODUCT, PRODUCT NO, PACK, BASIC RATE, GST (Rule 1 & Rule 9).
  */
 function normalizeHeaderKey(header: string): string {
   const clean = header.toLowerCase().replace(/[^a-z0-9]/g, "");
+  // Match PRODUCT NO before PRODUCT so "PRODUCT NO" is not treated as product name
+  if (clean === "productno" || clean === "prodno" || clean === "itemno" || clean.includes("productno")) return "productNo";
   if (clean === "code" || clean.includes("code") || clean === "sku") return "code";
   if (clean.includes("cat")) return "category";
   if (clean === "product" || clean.includes("product") || clean.includes("name") || clean === "item") return "name";
@@ -29,6 +31,7 @@ interface ParsedProductRow {
   code: string;
   category: string;
   name: string;
+  productNo: string;
   pack: string;
   basicRate: number;
   gstRate: number;
@@ -37,7 +40,7 @@ interface ParsedProductRow {
 /**
  * POST /api/products/import
  * High-performance spreadsheet importer for CSV and Excel (.xlsx, .xls) catalogs.
- * Strictly accepts 5 standard columns: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE.
+ * Supports: CODE, CATEGORY, PRODUCT, PRODUCT NO, PACK, BASIC RATE, GST.
  */
 export async function importProducts(req: Request, res: Response) {
   try {
@@ -106,6 +109,7 @@ export async function importProducts(req: Request, res: Response) {
       if (!code || !name) return;
 
       const category = (rowData["category"] || "Camphor").trim();
+      const productNo = (rowData["productNo"] || "").trim();
       const pack = (rowData["pack"] || "Box").trim();
       const rawBasic = parseFloat(rowData["basicRate"] || "0");
       const basicRate = !isNaN(rawBasic) && rawBasic >= 0 ? rawBasic : 0;
@@ -117,6 +121,7 @@ export async function importProducts(req: Request, res: Response) {
         code,
         category,
         name,
+        productNo,
         pack,
         basicRate,
         gstRate,
@@ -135,6 +140,8 @@ export async function importProducts(req: Request, res: Response) {
     const processedProducts: Array<{ id: string; name: string; code: string; isNew: boolean }> = [];
     const DEFAULT_IMAGE = "/uploads/products/gopal-camphor-original.webp";
 
+    const hasProductNoColumn = Object.values(headerMap).includes("productNo");
+
     for (const item of parsedRows) {
       // Check existing product strictly by unique code (avoid overwriting products that share a display name)
       const existing = await Product.findOne({ code: item.code });
@@ -143,6 +150,10 @@ export async function importProducts(req: Request, res: Response) {
       if (existing) {
         existing.code = item.code;
         existing.name = item.name;
+        // Clear/update productNo only when the uploaded sheet actually includes a PRODUCT NO column
+        if (hasProductNoColumn) {
+          existing.productNo = item.productNo;
+        }
         existing.category = item.category || existing.category;
         existing.unit = item.pack || existing.unit;
         existing.pack = item.pack || existing.pack || item.pack;
@@ -162,6 +173,7 @@ export async function importProducts(req: Request, res: Response) {
         productDoc = await Product.create({
           name: item.name,
           code: item.code,
+          productNo: item.productNo,
           category: item.category,
           unit: item.pack,
           pack: item.pack,
@@ -209,22 +221,23 @@ export async function importProducts(req: Request, res: Response) {
 
 /**
  * GET /api/products/export
- * Exports all products with standard catalog columns: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE, GST.
+ * Exports all products with standard catalog columns: CODE, CATEGORY, PRODUCT, PRODUCT NO, PACK, BASIC RATE, GST.
  */
 export async function exportProductsCsv(_req: Request, res: Response) {
   try {
     const products = await Product.find({}).sort({ code: 1, name: 1 }).lean();
 
-    const lines: string[] = ["CODE,CATEGORY,PRODUCT,PACK,BASIC RATE,GST"];
+    const lines: string[] = ["CODE,CATEGORY,PRODUCT,PRODUCT NO,PACK,BASIC RATE,GST"];
     for (const prod of products) {
       const code = prod.code || "";
       const cat = prod.category || "Camphor";
       const name = prod.name || "";
+      const productNo = prod.productNo || "";
       const pack = prod.pack || prod.unit || "Box";
       const rate = typeof prod.basicRate === "number" ? prod.basicRate : 0;
       const gst = typeof prod.gstRate === "number" ? prod.gstRate : 0;
       const escape = (s: string) => `"${s.replace(/"/g, '""')}"`;
-      lines.push(`${escape(code)},${escape(cat)},${escape(name)},${escape(pack)},${rate.toFixed(2)},${gst}`);
+      lines.push(`${escape(code)},${escape(cat)},${escape(name)},${escape(productNo)},${escape(pack)},${rate.toFixed(2)},${gst}`);
     }
 
     res.setHeader("Content-Type", "text/csv; charset=utf-8");

@@ -17,6 +17,7 @@ export interface CsvProductRow {
   code: string;
   category: string;
   product: string;
+  productNo: string;
   pack: string;
   basicRate: number;
   gstRate: number;
@@ -73,10 +74,13 @@ export function readPricingCsv(filePath: string): CsvProductRow[] {
   const headerLine = lines[0];
   const headers = parseCsvLine(headerLine).map((h) => h.toUpperCase().replace(/[^A-Z0-9 ]/g, "").trim());
 
-  // Map expected header positions: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE, GST
+  // Map expected header positions: CODE, CATEGORY, PRODUCT, PRODUCT NO, PACK, BASIC RATE, GST
   const codeIdx = headers.findIndex((h) => h === "CODE" || h.includes("CODE"));
   const catIdx = headers.findIndex((h) => h.includes("CAT"));
-  const prodIdx = headers.findIndex((h) => h === "PRODUCT" || h.includes("PRODUCT") || h.includes("NAME"));
+  const prodNoIdx = headers.findIndex((h) => h === "PRODUCT NO" || h === "PRODUCTNO" || h.includes("PRODUCT NO"));
+  const prodIdx = headers.findIndex(
+    (h) => h === "PRODUCT" || h === "PRODUCT NAME" || ((h.includes("PRODUCT") || h.includes("NAME")) && !h.includes("NO"))
+  );
   const packIdx = headers.findIndex((h) => h === "PACK" || h.includes("PACK") || h.includes("UNIT"));
   const rateIdx = headers.findIndex((h) => h.includes("BASIC") || h === "RATE" || h === "PRICE");
   const gstIdx = headers.findIndex((h) => h === "GST" || h.includes("GST") || h.includes("TAX"));
@@ -96,6 +100,7 @@ export function readPricingCsv(filePath: string): CsvProductRow[] {
     if (!product || !code) continue;
 
     const category = (catIdx !== -1 && cols[catIdx] ? cols[catIdx].replace(/^"|"$/g, "").trim() : "") || "Camphor";
+    const productNo = prodNoIdx !== -1 && cols[prodNoIdx] ? cols[prodNoIdx].replace(/^"|"$/g, "").trim() : "";
     const pack = (packIdx !== -1 && cols[packIdx] ? cols[packIdx].replace(/^"|"$/g, "").trim() : "") || "Box";
     const rawRate = rateIdx !== -1 && cols[rateIdx] ? parseFloat(cols[rateIdx].replace(/[^0-9.]/g, "")) : 0;
     const basicRate = !isNaN(rawRate) ? rawRate : 0;
@@ -106,6 +111,7 @@ export function readPricingCsv(filePath: string): CsvProductRow[] {
       code,
       category,
       product,
+      productNo,
       pack,
       basicRate,
       gstRate,
@@ -153,6 +159,7 @@ export async function seedProductsFromCsv(csvPath?: string) {
     if (existing) {
       existing.name = item.product;
       existing.code = item.code;
+      existing.productNo = item.productNo;
       existing.category = item.category;
       existing.unit = item.pack;
       existing.pack = item.pack;
@@ -168,6 +175,7 @@ export async function seedProductsFromCsv(csvPath?: string) {
       await Product.create({
         name: item.product,
         code: item.code,
+        productNo: item.productNo,
         category: item.category,
         unit: item.pack,
         pack: item.pack,

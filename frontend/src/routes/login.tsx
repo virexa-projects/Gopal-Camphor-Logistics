@@ -4,6 +4,7 @@ import { RegisterForm } from "@/components/auth/RegisterForm";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { useAuthStatus, useCurrentUser } from "@/hooks/useAuth";
 import { useAuthStore } from "@/store/useAuthStore";
+import { isFieldSalesPath } from "@/lib/field-route-guard";
 
 import { AuthLayout } from "@/components/layout/auth-layout";
 
@@ -42,7 +43,11 @@ function LoginPage() {
     if (isAuthenticated && user) {
       if (user.role === "marketing" || user.role !== "admin") {
         navigate({ to: "/", replace: true });
-      } else if (search.redirect && !search.redirect.startsWith("/login")) {
+      } else if (
+        search.redirect &&
+        !search.redirect.startsWith("/login") &&
+        !isFieldSalesPath(search.redirect)
+      ) {
         navigate({ to: search.redirect as any, replace: true });
       } else {
         navigate({ to: "/admin", replace: true });

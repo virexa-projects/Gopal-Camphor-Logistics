@@ -10,6 +10,8 @@ import {
   PlusCircle,
   CheckCircle2,
   Download,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/ui/safe-image";
@@ -56,6 +58,8 @@ interface OrderSendStepProps {
   shareNote: string;
   savedOrderNumber?: string | undefined;
   isSaved?: boolean | undefined;
+  isSubmitting?: boolean | undefined;
+  submitError?: string | null | undefined;
   onSetRemark: (remark: string) => void;
   onApplyCoupon: (code: string) => void;
   onSetOfferNote: (note: string) => void;
@@ -99,6 +103,8 @@ export function OrderSendStep({
   shareNote,
   savedOrderNumber,
   isSaved,
+  isSubmitting = false,
+  submitError,
   onSetRemark,
   onApplyCoupon,
   onSetOfferNote,
@@ -128,6 +134,20 @@ export function OrderSendStep({
       </div>
 
       <div className="min-w-0 space-y-3.5 sm:space-y-4">
+        {/* Database Save Failure Alert */}
+        {submitError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-destructive"
+          >
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            <div className="min-w-0 text-xs">
+              <p className="font-semibold">Order not saved to database</p>
+              <p className="mt-0.5 opacity-90">{submitError}</p>
+            </div>
+          </div>
+        )}
+
         {/* Order Saved Success Banner with Start Next Order */}
         {isOrderSaved && (
           <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-foreground">
@@ -432,10 +452,18 @@ export function OrderSendStep({
             <Button
               variant={isOrderSaved ? "outline" : "default"}
               className="h-11 sm:h-12 w-full gap-2 text-xs sm:text-sm font-semibold cursor-pointer shadow-xs"
-              disabled={!cartDetails.length || !selectedStore}
+              disabled={isSubmitting || !cartDetails.length || !selectedStore}
               onClick={onSendWhatsapp}
             >
-              <Send className="size-4" /> {isOrderSaved ? "Send again in WhatsApp" : "Send order in WhatsApp"}
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" /> Saving order...
+                </>
+              ) : (
+                <>
+                  <Send className="size-4" /> {isOrderSaved ? "Send again in WhatsApp" : "Send order in WhatsApp"}
+                </>
+              )}
             </Button>
           </div>
         </div>

@@ -2,11 +2,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, Check, LogOut } from "lucide-react";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { useRequireStaff, useSignOut } from "@/components/field-session";
+import { redirectAdminFromFieldRoute } from "@/lib/field-route-guard";
 import { staffInitials } from "@/components/profile-menu";
 import { StatusBadge } from "@/components/admin-table";
 import { FieldProfileDropdown } from "@/components/field-header";
 
 export const Route = createFileRoute("/account")({
+  beforeLoad: ({ context }: any) => redirectAdminFromFieldRoute(context),
   head: () => ({
     meta: [
       { title: "Account details | Gopal Karpooram field sales" },

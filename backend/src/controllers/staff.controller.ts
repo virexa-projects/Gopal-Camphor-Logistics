@@ -7,45 +7,7 @@ import {
   ResetStaffPasswordInput,
   ResetStaffPhoneInput,
 } from "../schemas/staff.schema.js";
-
-/**
- * Generates the next sequential unique Employee Code (EMP-001, EMP-002, etc.).
- * Strictly starts at EMP-001 with 3-digit zero-padding format and collision prevention (Rule 10).
- */
-async function generateNextStaffId(): Promise<string> {
-  const users = await User.find({ staffId: { $regex: /^EMP-\d+$/i } })
-    .select("staffId")
-    .lean();
-
-  const existingNums = new Set<number>();
-  let maxBelow1000 = 0;
-
-  for (const u of users) {
-    if (u.staffId) {
-      const match = u.staffId.match(/^EMP-(\d+)$/i);
-      if (match && match[1]) {
-        const num = parseInt(match[1], 10);
-        if (!isNaN(num)) {
-          existingNums.add(num);
-          if (num < 1000 && num > maxBelow1000) {
-            maxBelow1000 = num;
-          }
-        }
-      }
-    }
-  }
-
-  // Strictly start from EMP-001 or increment sequentially
-  let candidateNum = maxBelow1000 > 0 ? maxBelow1000 + 1 : 1;
-  while (
-    existingNums.has(candidateNum) ||
-    (await User.exists({ staffId: `EMP-${String(candidateNum).padStart(3, "0")}` }))
-  ) {
-    candidateNum++;
-  }
-
-  return `EMP-${String(candidateNum).padStart(3, "0")}`;
-}
+import { ensureUserStaffId, generateNextStaffId } from "../utils/staff-id.js";
 
 /**
  * GET /api/staff
@@ -95,9 +57,18 @@ export async function getStaffList(req: Request, res: Response) {
 
     const totalPages = Math.ceil(total / limit) || 1;
 
+    // Backfill missing Employee Codes (e.g., initial registered admin account) oldest-first within page
+    const enrichedStaff = [...staff];
+    for (let i = enrichedStaff.length - 1; i >= 0; i--) {
+      const member = enrichedStaff[i];
+      if (member && !member.staffId) {
+        member.staffId = await ensureUserStaffId(member._id.toString(), member.staffId);
+      }
+    }
+
     res.json({
       success: true,
-      data: staff.map((s) => ({
+      data: enrichedStaff.map((s) => ({
         ...s,
         id: s._id.toString(),
       })),
@@ -134,11 +105,14 @@ export async function getStaffById(req: Request, res: Response) {
       });
     }
 
+    const staffId = await ensureUserStaffId(staff._id.toString(), staff.staffId);
+
     res.json({
       success: true,
       data: {
         ...staff,
         id: staff._id.toString(),
+        staffId,
       },
     });
   } catch (error: any) {

@@ -23,11 +23,13 @@ export function useOrdersQuery(params: {
   status?: string | undefined;
   from?: string | undefined;
   to?: string | undefined;
-} = {}) {
+} = {}, options?: { enabled?: boolean | undefined }) {
   return useQuery({
     queryKey: [...ORDERS_QUERY_KEY, params],
     queryFn: () => getOrders(params),
-    staleTime: 1000 * 30, // 30 seconds fresh cache
+    enabled: options?.enabled ?? true,
+    staleTime: 1000 * 10, // 10 seconds fresh cache
+    refetchOnMount: "always",
   });
 }
 

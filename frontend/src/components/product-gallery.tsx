@@ -40,7 +40,7 @@ export function ProductGallery({ images, name }: { images: string[]; name: strin
               alt={`${name} · photo ${index + 1}`}
               width={1024}
               height={1024}
-              className="aspect-square max-h-[35dvh] w-full shrink-0 snap-center object-contain p-3 sm:max-h-[380px]"
+              className="aspect-square max-h-[35dvh] w-full shrink-0 snap-center object-cover p-0 sm:max-h-[380px] sm:object-contain sm:p-3"
             />
           ))}
         </div>

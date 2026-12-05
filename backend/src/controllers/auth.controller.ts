@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { User, UserRole } from "../models/user.model.js";
 import { RegisterInput, LoginInput, UpdateProfileInput, ChangePasswordInput } from "../schemas/auth.schema.js";
 import { ENV } from "../config/env.js";
+import { ensureUserStaffId, generateNextStaffId } from "../utils/staff-id.js";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -154,8 +155,12 @@ export async function register(req: Request<{}, {}, RegisterInput>, res: Respons
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
+    // Assign sequential Employee Code (EMP-001, EMP-002, ...) for first/registered account
+    const staffId = await generateNextStaffId();
+
     // Create user record
     const newUser = await User.create({
+      staffId,
       phone,
       password: hashedPassword,
       name: name || (assignedRole === "admin" ? "System Admin" : "Field Executive"),
@@ -182,6 +187,7 @@ export async function register(req: Request<{}, {}, RegisterInput>, res: Respons
         phone: newUser.phone,
         name: newUser.name,
         role: newUser.role,
+        staffId: newUser.staffId || staffId,
       },
     });
   } catch (error) {
@@ -232,6 +238,9 @@ export async function login(req: Request<{}, {}, LoginInput>, res: Response): Pr
 
     setAuthCookie(res, token);
 
+    // Backfill Employee Code automatically for existing accounts registered without one
+    const staffId = await ensureUserStaffId(user.id, user.staffId);
+
     res.json({
       success: true,
       message: `Welcome back, ${user.name || user.phone}!`,
@@ -240,7 +249,7 @@ export async function login(req: Request<{}, {}, LoginInput>, res: Response): Pr
         phone: user.phone,
         name: user.name,
         role: user.role,
-        staffId: user.staffId || "",
+        staffId,
         state: user.state || "",
         district: user.district || "",
       },
@@ -299,6 +308,9 @@ export async function getMe(req: Request, res: Response): Promise<void> {
       return;
     }
 
+    // Backfill Employee Code automatically for existing accounts registered without one
+    const staffId = await ensureUserStaffId(user._id.toString(), user.staffId);
+
     res.json({
       success: true,
       user: {
@@ -316,7 +328,7 @@ export async function getMe(req: Request, res: Response): Promise<void> {
         stateCode: (user as any).stateCode || "33",
         pan: (user as any).pan || "ACHPG4958J",
         photo: user.photo || "",
-        staffId: user.staffId || "",
+        staffId,
         district: user.district || "",
         createdAt: user.createdAt,
       },

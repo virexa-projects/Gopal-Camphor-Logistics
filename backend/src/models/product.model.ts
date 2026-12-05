@@ -3,6 +3,7 @@ import mongoose, { Schema, Document } from "mongoose";
 export interface IProduct extends Document {
   name: string;
   code: string;
+  productNo?: string;
   description: string;
   category: string;
   unit: string;
@@ -30,6 +31,11 @@ const productSchema = new Schema<IProduct>(
       unique: true,
       trim: true,
       uppercase: true,
+    },
+    productNo: {
+      type: String,
+      trim: true,
+      default: "",
     },
     description: {
       type: String,
@@ -104,6 +110,7 @@ productSchema.index({
   category: "text",
   description: "text",
   code: "text",
+  productNo: "text",
 });
 
 export const Product = mongoose.model<IProduct>("Product", productSchema);

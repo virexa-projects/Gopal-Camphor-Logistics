@@ -25,7 +25,7 @@ export function AdminOrders() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(0);
-  const [viewing, setViewing] = useState<Order | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(null);
 
   // Merge live database orders from backend with realtime WebSocket updates (Rule 7 & Rule 10)
   const orders: Order[] = useMemo(() => {
@@ -71,6 +71,11 @@ export function AdminOrders() {
     }
     return localOrders;
   }, [ordersQuery.data?.data, localOrders]);
+
+  const viewing = useMemo(
+    () => (viewingId ? orders.find((o) => o.id === viewingId || o.number === viewingId) ?? null : null),
+    [orders, viewingId]
+  );
 
   const staffOptions = useMemo(() => [...new Map(orders.map((o) => [o.staffId, o.staffName])).entries()].sort((a, b) => a[1].localeCompare(b[1])), [orders]);
   const cities = useMemo(() => [...new Set(orders.map((o) => o.city))].sort(), [orders]);
@@ -181,11 +186,11 @@ export function AdminOrders() {
                 key={o.id}
                 role="row"
                 tabIndex={0}
-                onClick={() => setViewing(o)}
+                onClick={() => setViewingId(o.id)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    setViewing(o);
+                    setViewingId(o.id);
                   }
                 }}
                 className={`${ROW_CLASS} ${ROW_INTERACTIVE} cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary/40`}
@@ -206,7 +211,7 @@ export function AdminOrders() {
                     className="h-8 px-2.5 text-xs text-primary hover:bg-primary/10 cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setViewing(o);
+                      setViewingId(o.id);
                     }}
                   >
                     View details
@@ -221,7 +226,7 @@ export function AdminOrders() {
       {viewing && (
         <OrderPanel
           order={viewing}
-          onClose={() => setViewing(null)}
+          onClose={() => setViewingId(null)}
         />
       )}
     </section>

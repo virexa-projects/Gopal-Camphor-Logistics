@@ -8,6 +8,7 @@ export type Product = {
   id: string;
   name: string;
   code?: string | undefined;
+  productNo?: string | undefined;
   description: string;
   category: string;
   unit: string;

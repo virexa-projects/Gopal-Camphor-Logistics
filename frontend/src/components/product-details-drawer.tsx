@@ -226,6 +226,15 @@ export function ProductDetailsDrawer({
 
               <div className="space-y-1">
                 <span className="text-muted-foreground flex items-center gap-1 font-medium">
+                  <Tag className="size-3.5" /> Product No
+                </span>
+                <span className="font-mono font-semibold text-foreground block">
+                  {product.productNo || "—"}
+                </span>
+              </div>
+
+              <div className="space-y-1">
+                <span className="text-muted-foreground flex items-center gap-1 font-medium">
                   <Box className="size-3.5" /> Packaging / Unit
                 </span>
                 <span className="font-medium text-foreground block">

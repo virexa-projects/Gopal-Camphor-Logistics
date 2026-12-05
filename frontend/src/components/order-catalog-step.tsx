@@ -140,13 +140,21 @@ export function OrderCatalogStep({
                 key={product.id}
                 className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-sm"
               >
-                {/* Product Image Tile with Full Packaging Visibility (Rule 1, Rule 6 - aspect-square & object-contain) */}
+                {/* Product Image Tile — full-bleed on mobile (no padding), framed padding on sm+ */}
                 <button
                   type="button"
-                  className="relative aspect-square h-auto w-full overflow-hidden bg-muted/20 p-2 sm:p-3 hover:bg-muted/40 cursor-pointer text-left flex items-center justify-center border-b border-border/40"
+                  className="relative aspect-square h-auto w-full overflow-hidden bg-muted/20 p-0 sm:p-3 hover:bg-muted/40 cursor-pointer text-left flex items-center justify-center border-b border-border/40"
                   onClick={() => onOpenProductSheet(product.id)}
                   aria-label={`View ${product.name} details`}
                 >
+                  {product.productNo && (
+                    <span
+                      title={product.productNo}
+                      className="pointer-events-none absolute right-1.5 top-1.5 sm:right-2 sm:top-2 z-10 max-w-[calc(100%-0.75rem)] sm:max-w-[calc(100%-1rem)] truncate rounded-full border border-border/80 bg-background/90 px-2 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold tracking-tight text-foreground shadow-sm backdrop-blur-sm"
+                    >
+                      {product.productNo}
+                    </span>
+                  )}
                   <SafeImage
                     src={product.image}
                     alt={product.name}
@@ -154,7 +162,7 @@ export function OrderCatalogStep({
                     width={1024}
                     height={1024}
                     fallbackText="No image"
-                    className="size-full object-contain transition-transform duration-300 group-hover:scale-105"
+                    className="size-full object-cover sm:object-contain transition-transform duration-300 group-hover:scale-105"
                   />
                 </button>
 

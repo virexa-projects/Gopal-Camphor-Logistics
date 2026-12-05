@@ -2,6 +2,7 @@ export interface ProductItem {
   id: string;
   name: string;
   code?: string | undefined;
+  productNo?: string | undefined;
   description: string;
   category: string;
   unit: string;
@@ -33,6 +34,7 @@ export interface ProductCategoriesResponse {
 
 export interface CreateProductPayload {
   name: string;
+  productNo?: string | undefined;
   category: string;
   unit: string;
   description?: string | undefined;
@@ -45,6 +47,7 @@ export interface CreateProductPayload {
 
 export interface UpdateProductPayload {
   name?: string | undefined;
+  productNo?: string | undefined;
   category?: string | undefined;
   unit?: string | undefined;
   description?: string | undefined;

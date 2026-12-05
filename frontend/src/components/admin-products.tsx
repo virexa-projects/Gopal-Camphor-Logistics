@@ -47,7 +47,7 @@ import type { ProductItem, CreateProductPayload, UpdateProductPayload } from "@/
 import { exportCatalogCsv } from "@/lib/catalog-export";
 import { toast } from "sonner";
 
-const PRODUCT_COLS = "90px minmax(0,1.8fr) 1fr 0.8fr 110px 85px 85px 110px";
+const PRODUCT_COLS = "90px 115px minmax(0,1.6fr) 1fr 0.8fr 110px 85px 85px 110px";
 const PAGE_SIZE = 12;
 
 interface AdminProductsProps {
@@ -110,6 +110,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
       id: p.id,
       name: p.name,
       code: p.code || "PRD-MOCK",
+      productNo: p.productNo || "",
       description: p.description,
       category: p.category,
       unit: p.unit,
@@ -165,6 +166,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
     // Sync with local workspace data for offline compatibility
     ws.addProduct({
       name: payload.name,
+      productNo: payload.productNo || "",
       category: payload.category,
       unit: payload.unit,
       pack: payload.unit,
@@ -185,6 +187,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
     ws.updateProduct({
       id,
       name: payload.name || editingProduct?.name || "",
+      productNo: payload.productNo !== undefined ? payload.productNo : (editingProduct?.productNo || ""),
       category: payload.category || editingProduct?.category || "",
       unit: payload.unit || editingProduct?.unit || "",
       pack: payload.unit || editingProduct?.pack || editingProduct?.unit || "",
@@ -348,8 +351,9 @@ export function AdminProducts(props: AdminProductsProps = {}) {
         <TableSummary shown={products.length} total={totalCount} noun="products" />
 
         <TableScroll>
-          <TableHead cols={PRODUCT_COLS} minWidth="920px">
+          <TableHead cols={PRODUCT_COLS} minWidth="1035px">
             <span>Item Code</span>
+            <span>Product No</span>
             <span>Product</span>
             <span>Category</span>
             <span>Pack</span>
@@ -364,13 +368,24 @@ export function AdminProducts(props: AdminProductsProps = {}) {
               <div
                 key={product.id}
                 className={ROW_CLASS}
-                style={{ gridTemplateColumns: PRODUCT_COLS, minWidth: "920px" }}
+                style={{ gridTemplateColumns: PRODUCT_COLS, minWidth: "1035px" }}
               >
                 {/* Item Code */}
                 <div className="flex items-center">
                   <span className="inline-block text-xs font-bold text-primary ">
                     {product.code || "—"}
                   </span>
+                </div>
+
+                {/* Product No */}
+                <div className="flex min-w-0 items-center">
+                  {product.productNo ? (
+                    <span className="inline-block max-w-full truncate rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                      {product.productNo}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
                 </div>
 
                 {/* Product Name, Image & Description */}
