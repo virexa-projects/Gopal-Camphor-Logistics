@@ -1,4 +1,5 @@
 import type { IOrder } from "../models/order.model.js";
+import { normalizeOrderDiscounts } from "./order-totals.js";
 
 function formatMoney(amount: number): string {
   return new Intl.NumberFormat("en-IN", {
@@ -8,7 +9,8 @@ function formatMoney(amount: number): string {
   }).format(amount);
 }
 
-export function renderInvoiceHtml(order: IOrder, store?: any): string {
+export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
+  const order = normalizeOrderDiscounts(rawOrder);
   const invoiceDate = order.date || new Date(order.createdAt).toISOString().slice(0, 10);
   const formattedTime = new Date(order.createdAt).toLocaleTimeString("en-IN", {
     hour: "2-digit",

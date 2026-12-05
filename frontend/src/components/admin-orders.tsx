@@ -371,7 +371,7 @@ function OrderPanel({
               </div>
               <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
                 <dt>Coupon discount{o.couponCode ? ` (${o.couponCode})` : ""}</dt>
-                <dd className="tabular-nums">{o.couponDiscount && o.couponDiscount > 0 ? `−${formatRupees(o.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `−${formatRupees(t.discount)}` : "₹0.00")}</dd>
+                <dd className="tabular-nums">{t.couponDiscount > 0 ? `−${formatRupees(t.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `−${formatRupees(t.discount)}` : "₹0.00")}</dd>
               </div>
               <div className="flex justify-between"><dt className="text-muted-foreground">GST</dt><dd className="tabular-nums">{formatRupees(t.gst)}</dd></div>
               <div className="flex justify-between border-t border-border pt-2 text-base font-semibold"><dt>Order total</dt><dd className="tabular-nums">{formatRupees(t.total)}</dd></div>

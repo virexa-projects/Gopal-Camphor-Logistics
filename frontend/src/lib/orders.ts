@@ -61,11 +61,26 @@ export function nextOrderNumber(orders: Pick<Order, "number">[]) {
 }
 
 /** Totals from stored line prices. Statutory GST is calculated directly on items. */
-export function orderTotals(order: Pick<Order, "lines" | "discount">) {
+export function orderTotals(
+  order: Pick<Order, "lines" | "discount"> &
+    Partial<Pick<Order, "camphorDiscount" | "otherDiscount" | "couponDiscount" | "couponCode">>
+) {
   const subtotal = order.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
   const gst = order.lines.reduce((s, l) => s + l.unitPrice * l.quantity * (l.gstRate / 100), 0);
-  const discount = Math.min(Math.max(order.discount || 0, 0), subtotal);
-  return { subtotal, discount, gst, total: subtotal - discount + gst, items: order.lines.reduce((s, l) => s + l.quantity, 0) };
+  const camphor = order.camphorDiscount || 0;
+  const other = order.otherDiscount || 0;
+  let coupon = order.couponDiscount || 0;
+  const storeDiscountSum = camphor + other;
+
+  // Guard against orders saved prior to backend fix where store discount was copied into couponDiscount
+  if (!order.couponCode && storeDiscountSum > 0 && Math.abs(coupon - storeDiscountSum) < 0.01) {
+    coupon = 0;
+  }
+
+  const effectiveDiscount =
+    camphor > 0 || other > 0 || coupon > 0 ? camphor + other + coupon : order.discount || 0;
+  const discount = Math.min(Math.max(effectiveDiscount, 0), subtotal);
+  return { subtotal, discount, gst, total: subtotal - discount + gst, items: order.lines.reduce((s, l) => s + l.quantity, 0), couponDiscount: coupon };
 }
 
 export type OrderFilters = {
@@ -160,7 +175,7 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
     `Subtotal: ${r(t.subtotal)}`,
     `Camphor Discount${(storeDetails as any)?.camphorDiscount ? ` (${(storeDetails as any).camphorDiscount}%)` : ""}: ${o.camphorDiscount && o.camphorDiscount > 0 ? `-${r(o.camphorDiscount)}` : "₹0.00"}`,
     `Other Product Discount${(storeDetails as any)?.otherDiscount ? ` (${(storeDetails as any).otherDiscount}%)` : ""}: ${o.otherDiscount && o.otherDiscount > 0 ? `-${r(o.otherDiscount)}` : "₹0.00"}`,
-    `Coupon Discount${o.couponCode ? ` (${o.couponCode})` : ""}: ${o.couponDiscount && o.couponDiscount > 0 ? `-${r(o.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `-${r(t.discount)}` : "₹0.00")}`,
+    `Coupon Discount${o.couponCode ? ` (${o.couponCode})` : ""}: ${t.couponDiscount > 0 ? `-${r(t.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `-${r(t.discount)}` : "₹0.00")}`,
     `GST Tax: ${r(t.gst)}`,
     `*TOTAL AMOUNT: ${r(t.total)}*`,
     ...(o.remark?.trim() ? ["", `*Remark:* ${o.remark.trim()}`] : []),

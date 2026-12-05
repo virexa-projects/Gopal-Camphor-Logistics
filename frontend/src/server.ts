@@ -1,5 +1,6 @@
 import "./lib/error-capture";
 
+import { APP_CONFIG, resolveApiUrl } from "./lib/config";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 
@@ -47,6 +48,18 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      // Redirect direct GET/HEAD hits on /api/* or /uploads/* (e.g. legacy WhatsApp links)
+      // to the configured backend origin instead of returning a frontend 404.
+      if ((request.method === "GET" || request.method === "HEAD") && APP_CONFIG.apiUrl) {
+        const reqUrl = new URL(request.url);
+        if (reqUrl.pathname.startsWith("/api/") || reqUrl.pathname.startsWith("/uploads/")) {
+          const targetUrl = resolveApiUrl(`${reqUrl.pathname}${reqUrl.search}`);
+          if (/^https?:\/\//i.test(targetUrl) && new URL(targetUrl).origin !== reqUrl.origin) {
+            return Response.redirect(targetUrl, 302);
+          }
+        }
+      }
+
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response);
