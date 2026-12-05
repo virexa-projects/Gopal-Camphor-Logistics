@@ -7,6 +7,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ExternalLink, MapPin, Smartphone } from "lucide-react";
 import { SafeImage } from "@/components/ui/safe-image";
+import { resolveUploadUrl } from "@/lib/config";
 import type { StaffItem } from "@/lib/staff-api";
 
 interface StaffPhotoModalProps {
@@ -122,7 +123,7 @@ export function StaffPhotoModal({ open, staff, onClose }: StaffPhotoModalProps) 
                 className="h-8 gap-1.5 text-xs font-semibold cursor-pointer"
                 asChild
               >
-                <a href={staff.photo} target="_blank" rel="noopener noreferrer">
+                <a href={resolveUploadUrl(staff.photo)} target="_blank" rel="noopener noreferrer">
                   <ExternalLink className="size-3.5" />
                   <span>Open Full Size</span>
                 </a>

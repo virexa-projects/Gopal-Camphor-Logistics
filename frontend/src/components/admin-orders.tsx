@@ -10,6 +10,7 @@ import { useOrdersQuery } from "@/hooks/useOrders";
 import { useProductsQuery } from "@/hooks/useProducts";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { downloadOrdersCsv } from "@/lib/order-export";
+import { resolveApiUrl } from "@/lib/config";
 
 /** View-only list of all orders sent by field staff, with CSV download. */
 export function AdminOrders() {
@@ -379,7 +380,7 @@ function OrderPanel({
           </div>
           <div className="border-t border-border px-6 py-4 flex flex-col sm:flex-row gap-3">
             <a
-              href={`/api/orders/${o.number}/excel`}
+              href={resolveApiUrl(`/api/orders/${o.number}/excel`)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
@@ -387,7 +388,7 @@ function OrderPanel({
               <Download className="size-3.5" /> Download Excel (.xlsx) <ExternalLink className="size-3" />
             </a>
             <a
-              href={`/api/orders/${o.number}/invoice`}
+              href={resolveApiUrl(`/api/orders/${o.number}/invoice`)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-xs font-semibold text-foreground hover:bg-muted transition-colors"
