@@ -57,6 +57,7 @@ interface OrderSendStepProps {
   remark: string;
   shareNote: string;
   savedOrderNumber?: string | undefined;
+  savedShareToken?: string | undefined;
   isSaved?: boolean | undefined;
   isSubmitting?: boolean | undefined;
   submitError?: string | null | undefined;
@@ -102,6 +103,7 @@ export function OrderSendStep({
   remark,
   shareNote,
   savedOrderNumber,
+  savedShareToken,
   isSaved,
   isSubmitting = false,
   submitError,
@@ -166,7 +168,7 @@ export function OrderSendStep({
               <div className="flex items-center gap-2">
                 {savedOrderNumber && (
                   <a
-                    href={resolveApiUrl(`/api/orders/${savedOrderNumber}/excel`)}
+                    href={resolveApiUrl(`/api/orders/${savedOrderNumber}/excel${savedShareToken ? `?token=${encodeURIComponent(savedShareToken)}` : ""}`)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-600/40 bg-white dark:bg-card px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors shadow-xs"
@@ -441,7 +443,7 @@ export function OrderSendStep({
             )}
             {isOrderSaved && savedOrderNumber && (
               <a
-                href={resolveApiUrl(`/api/orders/${savedOrderNumber}/excel`)}
+                href={resolveApiUrl(`/api/orders/${savedOrderNumber}/excel${savedShareToken ? `?token=${encodeURIComponent(savedShareToken)}` : ""}`)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-emerald-700 transition-colors shadow-xs"

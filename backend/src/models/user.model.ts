@@ -146,6 +146,7 @@ const userSchema = new Schema<IUser>(
 
 // Compound indexes for high-speed indexed pagination and filtered queries (Rule 10)
 userSchema.index({ role: 1, status: 1, createdAt: -1 });
+userSchema.index({ status: 1, createdAt: -1 });
 userSchema.index({ name: "text", phone: "text", staffId: "text" });
 
 export const User = model<IUser>("User", userSchema);

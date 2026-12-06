@@ -7,6 +7,7 @@ import { ORDER_STATUSES } from "../models/order.model.js";
 export const orderLineSchema = z.object({
   productId: z.string({ required_error: "Product ID is required" }).trim().min(1),
   code: z.string().trim().optional(),
+  category: z.string().trim().max(80).optional(),
   name: z.string({ required_error: "Product name is required" }).trim().min(1),
   unit: z.string().trim().default("pack"),
   quantity: z
@@ -45,7 +46,12 @@ export const createOrderSchema = z.object({
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
   accuracy: z.number().nonnegative().optional(),
-  mapsUrl: z.string().trim().optional(),
+  mapsUrl: z
+    .string()
+    .trim()
+    .regex(/^https?:\/\//i, "Maps URL must be an http/https link")
+    .or(z.literal(""))
+    .optional(),
 });
 
 /**
@@ -53,10 +59,11 @@ export const createOrderSchema = z.object({
  */
 export const orderQuerySchema = z.object({
   page: z.coerce.number().int().positive().default(1),
-  limit: z.coerce.number().int().positive().max(100).default(20),
+  limit: z.coerce.number().int().positive().max(200).default(20),
   search: z.string().trim().optional(),
   storeId: z.string().trim().optional(),
   staffId: z.string().trim().optional(),
+  status: z.enum(ORDER_STATUSES).optional(),
   city: z.string().trim().optional(),
   agency: z.string().trim().optional(),
   from: z.string().trim().optional(),

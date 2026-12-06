@@ -14,7 +14,6 @@ import { todayIso } from "@/lib/coupons";
 import { filterOrders, formatOrderDate, groupOrdersByDay, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { useOrdersQuery } from "@/hooks/useOrders";
-import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { FieldProfileDropdown } from "@/components/field-header";
 import { useIsMarketing } from "@/hooks/useAuth";
 import { useAuthStore } from "@/store/useAuthStore";
@@ -75,14 +74,11 @@ function OrdersPage() {
   const isMarketingHook = useIsMarketing();
   const isMarketing = user?.role === "admin" ? false : (isMarketingHook || Boolean(me?.role?.toLowerCase().includes("marketing")));
 
-  // Listen to realtime WebSocket updates for order approval/rejection broadcasts (Rule 7 & 8)
-  useRealtimeOrders();
-
   // Query server orders via TanStack Query (Rule 7 & Rule 10)
   const ordersQuery = useOrdersQuery(
     {
       staffId: me?.id,
-      limit: 1000,
+      limit: 200,
     },
     { enabled: Boolean(me) }
   );
@@ -97,14 +93,14 @@ function OrdersPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
-  // Merge live API data with local workspace fallback
+  // Merge live API data without falling back to stale local data when server legitimately returns []
   const mine: Order[] = useMemo(() => {
     if (!me) return [];
-    const apiData = ordersQuery.data?.data;
-    if (apiData && Array.isArray(apiData) && apiData.length > 0) {
-      return apiData.map((o) => ({
-        id: o.id || o._id || "",
+    if (ordersQuery.isSuccess && Array.isArray(ordersQuery.data?.data)) {
+      return ordersQuery.data.data.map((o) => ({
+        id: o.id || o._id || o.orderNumber,
         number: o.orderNumber,
+        shareToken: o.shareToken,
         staffId: o.staffId,
         staffName: o.staffName,
         createdAt: o.createdAt || new Date().toISOString(),
@@ -141,8 +137,8 @@ function OrdersPage() {
         rejectionReason: o.rejectionReason,
       }));
     }
-    return orders.filter((o) => o.staffId === me.id);
-  }, [ordersQuery.data, orders, me]);
+    return ordersQuery.isError ? orders.filter((o) => o.staffId === me.id) : [];
+  }, [ordersQuery.isSuccess, ordersQuery.isError, ordersQuery.data?.data, orders, me]);
 
   // Hook rules strictly respected: all hooks called unconditionally above
   if (!me) return <main className="min-h-screen bg-background" aria-busy="true" />;
@@ -308,7 +304,7 @@ function OrdersPage() {
           {/* Mobile toolbar + list */}
           <div className="lg:hidden">
             {mine.length > 0 && (
-              <div className="sticky top-14 z-20 -mx-4 mb-5 space-y-3 border-b border-border bg-background/95 px-4 py-3 backdrop-blur">
+              <div className="sticky top-14 z-20 -mx-3 sm:-mx-4 mb-5 space-y-3 border-b border-border bg-background/95 px-3 sm:px-4 py-3 backdrop-blur">
                 <div className="flex gap-2">
                   {searchBox}
                   <Button variant="outline" className="h-10 shrink-0 gap-2 shadow-none" onClick={() => setFiltersOpen(true)}>
@@ -334,7 +330,13 @@ function OrdersPage() {
               </div>
             )}
 
-            {shown.length === 0 ? (
+            {ordersQuery.isLoading && mine.length === 0 ? (
+              <div className="py-12 text-center text-xs text-muted-foreground">Loading orders...</div>
+            ) : ordersQuery.isError && mine.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-destructive/40 px-6 py-10 text-center text-xs text-destructive">
+                Unable to load orders from server. Please check your connection and try refreshing.
+              </div>
+            ) : shown.length === 0 ? (
               <OrderEmptyState hasOrders={mine.length > 0} onClear={clearFilters} />
             ) : (
               <div className="space-y-4">
@@ -518,13 +520,25 @@ function OrdersPage() {
         open={filtersOpen}
         onOpenChange={setFiltersOpen}
         store={store}
-        setStore={setStore}
+        setStore={(val) => {
+          setStore(val);
+          setPage(1);
+        }}
         city={city}
-        setCity={setCity}
+        setCity={(val) => {
+          setCity(val);
+          setPage(1);
+        }}
         from={from}
-        setFrom={setFrom}
+        setFrom={(val) => {
+          setFrom(val);
+          setPage(1);
+        }}
         to={to}
-        setTo={setTo}
+        setTo={(val) => {
+          setTo(val);
+          setPage(1);
+        }}
         stores={stores}
         cities={cities}
         shownCount={shown.length}
@@ -533,6 +547,7 @@ function OrdersPage() {
           setCity("All");
           setFrom("");
           setTo("");
+          setPage(1);
         }}
         quick={quick}
         today={today}

@@ -13,6 +13,7 @@ export type OrderLine = {
 export type Order = {
   id: string;
   number: string;
+  shareToken?: string | undefined;
   staffId: string;
   staffName: string;
   createdAt: string;
@@ -65,12 +66,13 @@ export function orderTotals(
   order: Pick<Order, "lines" | "discount"> &
     Partial<Pick<Order, "camphorDiscount" | "otherDiscount" | "couponDiscount" | "couponCode">>
 ) {
-  const subtotal = order.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
-  const gst = order.lines.reduce((s, l) => s + l.unitPrice * l.quantity * (l.gstRate / 100), 0);
-  const camphor = order.camphorDiscount || 0;
-  const other = order.otherDiscount || 0;
-  let coupon = order.couponDiscount || 0;
-  const storeDiscountSum = camphor + other;
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const subtotal = round2(order.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0));
+  const gst = round2(order.lines.reduce((s, l) => s + l.unitPrice * l.quantity * (l.gstRate / 100), 0));
+  const camphor = round2(order.camphorDiscount || 0);
+  const other = round2(order.otherDiscount || 0);
+  let coupon = round2(order.couponDiscount || 0);
+  const storeDiscountSum = round2(camphor + other);
 
   // Guard against orders saved prior to backend fix where store discount was copied into couponDiscount
   if (!order.couponCode && storeDiscountSum > 0 && Math.abs(coupon - storeDiscountSum) < 0.01) {
@@ -79,8 +81,9 @@ export function orderTotals(
 
   const effectiveDiscount =
     camphor > 0 || other > 0 || coupon > 0 ? camphor + other + coupon : order.discount || 0;
-  const discount = Math.min(Math.max(effectiveDiscount, 0), subtotal);
-  return { subtotal, discount, gst, total: subtotal - discount + gst, items: order.lines.reduce((s, l) => s + l.quantity, 0), couponDiscount: coupon };
+  const discount = round2(Math.min(Math.max(effectiveDiscount, 0), subtotal));
+  const total = Math.max(0, round2(subtotal - discount + gst));
+  return { subtotal, discount, gst, total, items: order.lines.reduce((s, l) => s + l.quantity, 0), couponDiscount: coupon };
 }
 
 export type OrderFilters = {

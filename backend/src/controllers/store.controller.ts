@@ -9,6 +9,8 @@ import type { CreateStoreInput, UpdateStoreInput } from "../schemas/store.schema
  */
 async function generateNextStoreCode(): Promise<string> {
   const stores = await Store.find({ code: { $regex: /^STR-\d+$/ } })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(500)
     .select("code")
     .lean();
 
@@ -40,28 +42,6 @@ async function generateNextStoreCode(): Promise<string> {
  */
 export async function getStores(req: Request, res: Response) {
   try {
-    // Normalization of legacy store state/district/city records (Rule 10)
-    try {
-      await Store.updateMany(
-        { state: { $regex: /^tamil\s*nadu$/i, $ne: "Tamil Nadu" } },
-        { $set: { state: "Tamil Nadu" } }
-      );
-      await Store.updateMany(
-        { state: "TAMILNADU" },
-        { $set: { state: "Tamil Nadu" } }
-      );
-      await Store.updateMany(
-        { district: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
-        { $set: { district: "Coimbatore" } }
-      );
-      await Store.updateMany(
-        { city: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
-        { $set: { city: "Coimbatore" } }
-      );
-    } catch {
-      // Non-blocking
-    }
-
     const page = Math.max(1, parseInt(req.query.page as string) || 1);
     const limit = Math.min(1000, Math.max(1, parseInt(req.query.limit as string) || 50));
     const search = ((req.query.search as string) || "").trim();
@@ -73,9 +53,9 @@ export async function getStores(req: Request, res: Response) {
 
     const andClauses: any[] = [];
 
-    // State filter: case-insensitive & space-insensitive regex (Rule 10)
+    // State filter: case-insensitive & space-insensitive regex with full escaping (Rule 8 & Rule 10)
     if (state && state !== "All" && state !== "All states") {
-      const cleanState = state.replace(/[\s_-]+/g, "");
+      const cleanState = state.replace(/[\s_-]+/g, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const isTN = cleanState.toLowerCase() === "tamilnadu";
       const statePattern = isTN
         ? "^\\s*tamil\\s*nadu\\s*$"
@@ -113,11 +93,13 @@ export async function getStores(req: Request, res: Response) {
     }
 
     if (status && status !== "All" && status.toLowerCase() !== "all") {
-      andClauses.push({ status: { $regex: new RegExp(`^\\s*${status.trim()}\\s*$`, "i") } });
+      const statusEscaped = status.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      andClauses.push({ status: { $regex: new RegExp(`^\\s*${statusEscaped}\\s*$`, "i") } });
     }
 
     if (type && type !== "All" && type.toLowerCase() !== "all" && type.toLowerCase() !== "all types") {
-      andClauses.push({ type: { $regex: new RegExp(`^\\s*${type.trim()}\\s*$`, "i") } });
+      const typeEscaped = type.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      andClauses.push({ type: { $regex: new RegExp(`^\\s*${typeEscaped}\\s*$`, "i") } });
     }
 
     if (search) {
@@ -220,24 +202,6 @@ function dedupeCaseInsensitive(arr: string[]): string[] {
  */
 export async function getStoreFilterOptions(_req: Request, res: Response) {
   try {
-    // Perform background normalization of legacy all-caps store records
-    try {
-      await Store.updateMany(
-        { state: { $regex: /^tamil\s*nadu$/i, $ne: "Tamil Nadu" } },
-        { $set: { state: "Tamil Nadu" } }
-      );
-      await Store.updateMany(
-        { district: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
-        { $set: { district: "Coimbatore" } }
-      );
-      await Store.updateMany(
-        { city: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
-        { $set: { city: "Coimbatore" } }
-      );
-    } catch {
-      // Non-blocking
-    }
-
     const [cities, states, districts, storeDocs] = await Promise.all([
       Store.distinct("city"),
       Store.distinct("state"),
@@ -437,46 +401,9 @@ export async function updateStore(req: Request, res: Response) {
     }
 
     if (!store) {
-      // If store is a legacy mock ID or not found in DB, persist it now
-      const code = await generateNextStoreCode();
-      const created = await Store.create({
-        name: body.name?.trim() || "Store",
-        code,
-        city: body.city?.trim() || "",
-        state: body.state?.trim() || "",
-        area: body.area?.trim() || "",
-        district: body.district?.trim() || "",
-        address: body.address?.trim() || "",
-        contactPhone: body.contactPhone?.trim() || "",
-        gst: body.gst?.trim().toUpperCase() || "",
-        type: body.type || "store",
-        status: body.status || "active",
-        camphorDiscount: body.camphorDiscount ?? 0,
-        otherDiscount: body.otherDiscount ?? body.otherProductDiscount ?? 0,
-      });
-
-      return res.json({
-        success: true,
-        message: `Store ${created.name} (${created.code}) saved successfully`,
-        data: {
-          id: created._id.toString(),
-          name: created.name,
-          code: created.code,
-          city: created.city,
-          state: created.state,
-          area: created.area,
-          district: created.district,
-          address: created.address,
-          contactPhone: created.contactPhone,
-          gst: created.gst,
-          type: created.type,
-          status: created.status,
-          camphorDiscount: created.camphorDiscount ?? 0,
-          otherDiscount: created.otherDiscount ?? 0,
-          otherProductDiscount: created.otherDiscount ?? 0,
-          createdAt: created.createdAt,
-          updatedAt: created.updatedAt,
-        },
+      return res.status(404).json({
+        success: false,
+        message: "Store outlet not found",
       });
     }
 
@@ -548,10 +475,9 @@ export async function deleteStore(req: Request, res: Response) {
     }
 
     if (!deleted) {
-      // Return 200 so mock items or already deleted items succeed cleanly on frontend
-      return res.json({
-        success: true,
-        message: "Store removed successfully",
+      return res.status(404).json({
+        success: false,
+        message: "Store outlet not found",
       });
     }
 

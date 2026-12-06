@@ -8,15 +8,13 @@ import { filterOrders, formatOrderDate, orderTotals, type Order } from "@/lib/or
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { useOrdersQuery } from "@/hooks/useOrders";
 import { useProductsQuery } from "@/hooks/useProducts";
-import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
 import { downloadOrdersCsv } from "@/lib/order-export";
 import { resolveApiUrl } from "@/lib/config";
 
 /** View-only list of all orders sent by field staff, with CSV download. */
 export function AdminOrders() {
   const { orders: localOrders } = useWorkspaceData();
-  useRealtimeOrders();
-  const ordersQuery = useOrdersQuery({ limit: 1000 });
+  const ordersQuery = useOrdersQuery({ limit: 200 });
 
   const [query, setQuery] = useState("");
   const [staffId, setStaffId] = useState("All");
@@ -29,11 +27,11 @@ export function AdminOrders() {
 
   // Merge live database orders from backend with realtime WebSocket updates (Rule 7 & Rule 10)
   const orders: Order[] = useMemo(() => {
-    const apiData = ordersQuery.data?.data;
-    if (apiData && Array.isArray(apiData) && apiData.length > 0) {
-      return apiData.map((o) => ({
+    if (ordersQuery.isSuccess && Array.isArray(ordersQuery.data?.data)) {
+      return ordersQuery.data.data.map((o) => ({
         id: o.id || (o as any)._id || o.orderNumber,
         number: o.orderNumber,
+        shareToken: o.shareToken,
         staffId: o.staffId,
         staffName: o.staffName,
         createdAt: (o as any).createdAt || o.date,
@@ -69,8 +67,8 @@ export function AdminOrders() {
         remark: (o as any).remark,
       }));
     }
-    return localOrders;
-  }, [ordersQuery.data?.data, localOrders]);
+    return ordersQuery.isError ? localOrders : [];
+  }, [ordersQuery.isSuccess, ordersQuery.isError, ordersQuery.data?.data, localOrders]);
 
   const viewing = useMemo(
     () => (viewingId ? orders.find((o) => o.id === viewingId || o.number === viewingId) ?? null : null),
@@ -177,7 +175,11 @@ export function AdminOrders() {
             <span className="text-right">Total</span>
             <span className="text-right">Action</span>
           </TableHead>
-          {visible.length === 0 ? (
+          {ordersQuery.isLoading && !orders.length ? (
+            <div className="py-12 text-center text-xs text-muted-foreground">Loading orders...</div>
+          ) : ordersQuery.isError && !orders.length ? (
+            <TableEmpty icon={ClipboardList} title="Unable to load orders" hint="Check your connection or sign-in session and refresh." />
+          ) : visible.length === 0 ? (
             <TableEmpty icon={ClipboardList} title={orders.length ? "No orders match these filters" : "No orders yet"} hint="Orders sent by marketing staff appear here." />
           ) : visible.map((o) => {
             const t = orderTotals(o);
@@ -385,7 +387,7 @@ function OrderPanel({
           </div>
           <div className="border-t border-border px-6 py-4 flex flex-col sm:flex-row gap-3">
             <a
-              href={resolveApiUrl(`/api/orders/${o.number}/excel`)}
+              href={resolveApiUrl(`/api/orders/${o.number}/excel${o.shareToken ? `?token=${encodeURIComponent(o.shareToken)}` : ""}`)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 transition-colors"
@@ -393,7 +395,7 @@ function OrderPanel({
               <Download className="size-3.5" /> Download Excel (.xlsx) <ExternalLink className="size-3" />
             </a>
             <a
-              href={resolveApiUrl(`/api/orders/${o.number}/invoice`)}
+              href={resolveApiUrl(`/api/orders/${o.number}/invoice${o.shareToken ? `?token=${encodeURIComponent(o.shareToken)}` : ""}`)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-xs font-semibold text-foreground hover:bg-muted transition-colors"

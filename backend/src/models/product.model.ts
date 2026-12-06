@@ -102,6 +102,7 @@ const productSchema = new Schema<IProduct>(
 // Compound index for category filtering and active status
 productSchema.index({ category: 1, active: 1 });
 productSchema.index({ active: 1, createdAt: -1 });
+productSchema.index({ active: 1, createdAt: 1 });
 productSchema.index({ basicRate: 1 });
 
 // Full-text search index for blazingly fast catalog search

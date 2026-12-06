@@ -12,12 +12,12 @@ import {
 
 const router = Router();
 
-// Location tree and master list accessible to order desk and admin
-router.get("/tree", getLocationTree);
+// Location tree and master list accessible to authenticated order desk and admin
+router.get("/tree", authenticate, getLocationTree);
 router.get("/", authenticate, getLocations);
 
-// Quick-add for creatable dropdowns across product pricing and store setup
-router.post("/quick-add", authenticate, quickAddLocation);
+// Quick-add restricted to Admin master setup (Rule 8)
+router.post("/quick-add", authenticate, requireRole("admin"), quickAddLocation);
 
 // Admin-only Master Location management (Rule 8)
 router.post("/bulk", authenticate, requireRole("admin"), bulkCreateLocations);

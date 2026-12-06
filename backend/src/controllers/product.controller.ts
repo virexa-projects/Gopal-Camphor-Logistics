@@ -9,6 +9,8 @@ import type { CreateProductInput, UpdateProductInput } from "../schemas/product.
  */
 async function generateNextProductCode(): Promise<string> {
   const products = await Product.find({ code: { $regex: /^PRD-\d+$/ } })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(500)
     .select("code")
     .lean();
 
@@ -54,7 +56,10 @@ export async function getProducts(req: Request, res: Response) {
       query.category = { $regex: new RegExp(`^${sanitized}$`, "i") };
     }
 
-    if (status === "active") {
+    if (req.user?.role !== "admin") {
+      // Non-admin callers must only ever see active catalog products (Rule 8)
+      query.active = true;
+    } else if (status === "active") {
       query.active = true;
     } else if (status === "hidden" || status === "inactive") {
       query.active = false;
@@ -175,7 +180,7 @@ export async function getProductById(req: Request, res: Response) {
       product = await Product.findOne({ code: id }).lean();
     }
 
-    if (!product) {
+    if (!product || (req.user?.role !== "admin" && product.active === false)) {
       return res.status(404).json({
         success: false,
         message: "Product not found",
@@ -228,6 +233,7 @@ export async function createProduct(req: Request, res: Response) {
         description: body.description?.trim() || "",
         category: body.category.trim(),
         unit: body.unit.trim(),
+        pack: (body.pack || body.unit).trim(),
         basicRate: typeof body.basicRate === "number" ? body.basicRate : 0,
         gstRate: typeof body.gstRate === "number" ? body.gstRate : 0,
         image: body.image?.trim() || "/uploads/products/gopal-camphor-original.webp",
@@ -245,6 +251,7 @@ export async function createProduct(req: Request, res: Response) {
           description: body.description?.trim() || "",
           category: body.category.trim(),
           unit: body.unit.trim(),
+          pack: (body.pack || body.unit).trim(),
           basicRate: typeof body.basicRate === "number" ? body.basicRate : 0,
           gstRate: typeof body.gstRate === "number" ? body.gstRate : 0,
           image: body.image?.trim() || "/uploads/products/gopal-camphor-original.webp",
@@ -306,7 +313,7 @@ export async function updateProduct(req: Request, res: Response) {
       product = await Product.findOne({ code: id });
     }
 
-    if (!product) {
+    if (!product || (req.user?.role !== "admin" && product.active === false)) {
       return res.status(404).json({
         success: false,
         message: "Product not found",
@@ -317,7 +324,11 @@ export async function updateProduct(req: Request, res: Response) {
     if (body.productNo !== undefined) product.productNo = body.productNo.trim();
     if (body.description !== undefined) product.description = body.description.trim();
     if (body.category !== undefined) product.category = body.category.trim();
-    if (body.unit !== undefined) product.unit = body.unit.trim();
+    if (body.unit !== undefined) {
+      product.unit = body.unit.trim();
+      if (body.pack === undefined) product.pack = body.unit.trim();
+    }
+    if (body.pack !== undefined) product.pack = body.pack.trim();
     if (body.basicRate !== undefined) product.basicRate = body.basicRate;
     if (body.gstRate !== undefined) product.gstRate = body.gstRate;
     if (body.image !== undefined) product.image = body.image.trim();
@@ -374,7 +385,7 @@ export async function toggleProductActive(req: Request, res: Response) {
       product = await Product.findOne({ code: id });
     }
 
-    if (!product) {
+    if (!product || (req.user?.role !== "admin" && product.active === false)) {
       return res.status(404).json({
         success: false,
         message: "Product not found",
@@ -422,9 +433,9 @@ export async function deleteProduct(req: Request, res: Response) {
     }
 
     if (!deleted) {
-      return res.json({
-        success: true,
-        message: "Product removed successfully",
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
       });
     }
 

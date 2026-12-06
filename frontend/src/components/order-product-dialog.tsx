@@ -12,7 +12,7 @@ interface OrderProductDialogProps {
   quantity: number;
   inCart: boolean;
   onQuantityChange: (qty: number) => void;
-  onConfirm: () => void;
+  onConfirm: (quantity?: number) => void;
   onClose: () => void;
 }
 
@@ -129,7 +129,7 @@ export function OrderProductDialog({
       document.activeElement.blur();
     }
 
-    onConfirm();
+    onConfirm(finalQty);
   };
 
   const unitPrice = price?.amount ?? 0;

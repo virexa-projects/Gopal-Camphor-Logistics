@@ -18,7 +18,11 @@ export const createStaffSchema = z.object({
     .trim()
     .min(10, "Phone number must be at least 10 digits")
     .max(15, "Phone number cannot exceed 15 digits")
-    .regex(/^[0-9+\-\s()]+$/, "Phone number must contain valid digits"),
+    .regex(/^[0-9+\-\s()]+$/, "Phone number must contain valid digits")
+    .refine((val) => {
+      const digits = val.replace(/\D/g, "");
+      return digits.length >= 10 && digits.length <= 15;
+    }, "Phone number must contain 10 to 15 numeric digits"),
   password: z
     .string()
     .min(6, "Password must be at least 6 characters")
@@ -106,7 +110,11 @@ export const resetStaffPhoneSchema = z.object({
     .trim()
     .min(10, "Phone number must be at least 10 digits")
     .max(15, "Phone number cannot exceed 15 digits")
-    .regex(/^[0-9+\-\s()]+$/, "Phone number must contain valid digits"),
+    .regex(/^[0-9+\-\s()]+$/, "Phone number must contain valid digits")
+    .refine((val) => {
+      const digits = val.replace(/\D/g, "");
+      return digits.length >= 10 && digits.length <= 15;
+    }, "Phone number must contain 10 to 15 numeric digits"),
 });
 
 export type ResetStaffPhoneInput = z.infer<typeof resetStaffPhoneSchema>;

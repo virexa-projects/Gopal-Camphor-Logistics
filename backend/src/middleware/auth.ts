@@ -17,69 +17,103 @@ declare global {
   }
 }
 
+export function clearAuthCookieHeader(res: Response): void {
+  const clearOptions: Record<string, unknown> = {
+    httpOnly: true,
+    secure: ENV.COOKIE_SECURE,
+    sameSite: ENV.COOKIE_SAME_SITE,
+    path: "/",
+  };
+  if (ENV.COOKIE_DOMAIN) {
+    clearOptions["domain"] = ENV.COOKIE_DOMAIN;
+  }
+  res.clearCookie(ENV.COOKIE_NAME, clearOptions);
+}
+
 /**
- * Authenticate incoming requests via HTTP-only cookie.
- * Does not read or depend on client-side localStorage (Rule 8 hardened security).
+ * Extracts raw JWT from request cookies or Authorization Bearer header.
+ */
+export function extractTokenFromRequest(req: Request): string | undefined {
+  return (
+    req.cookies?.[ENV.COOKIE_NAME] ||
+    req.headers.authorization?.replace(/^Bearer\s+/i, "")
+  );
+}
+
+/**
+ * Verifies JWT signature and confirms user still exists with active status in MongoDB.
+ */
+export async function verifyActiveUserToken(
+  token: string
+): Promise<{ user?: AuthUserPayload; reason?: "inactive" | "missing" | "invalid" }> {
+  try {
+    const decoded = jwt.verify(token, ENV.JWT_SECRET) as AuthUserPayload;
+    const user = await User.findById(decoded.id).select("role phone status").lean();
+    if (!user) {
+      return { reason: "missing" };
+    }
+    if (user.status !== "active") {
+      return { reason: "inactive" };
+    }
+    return {
+      user: {
+        id: decoded.id,
+        phone: user.phone,
+        role: user.role,
+      },
+    };
+  } catch {
+    return { reason: "invalid" };
+  }
+}
+
+/**
+ * Authenticate incoming requests via HTTP-only cookie or Bearer header (Rule 8).
  */
 export async function authenticate(req: Request, res: Response, next: NextFunction): Promise<void> {
-  try {
-    const token =
-      req.cookies?.[ENV.COOKIE_NAME] ||
-      req.headers.authorization?.replace(/^Bearer\s+/i, "");
-
-    if (!token) {
-      res.status(401).json({
-        success: false,
-        message: "Authentication required. Please sign in to continue.",
-      });
-      return;
-    }
-
-    const decoded = jwt.verify(token, ENV.JWT_SECRET) as AuthUserPayload;
-
-    // Fast check: verify user still exists in database
-    const user = await User.findById(decoded.id).select("role phone").lean();
-    if (!user) {
-      const clearOptions: Record<string, unknown> = {
-        httpOnly: true,
-        secure: ENV.COOKIE_SECURE,
-        sameSite: ENV.COOKIE_SAME_SITE,
-        path: "/",
-      };
-      if (ENV.COOKIE_DOMAIN) {
-        clearOptions["domain"] = ENV.COOKIE_DOMAIN;
-      }
-      res.clearCookie(ENV.COOKIE_NAME, clearOptions);
-      res.status(401).json({
-        success: false,
-        message: "User account no longer exists. Please sign in again.",
-      });
-      return;
-    }
-
-    req.user = {
-      id: decoded.id,
-      phone: user.phone,
-      role: user.role,
-    };
-
-    next();
-  } catch (error) {
-    const clearOptions: Record<string, unknown> = {
-      httpOnly: true,
-      secure: ENV.COOKIE_SECURE,
-      sameSite: ENV.COOKIE_SAME_SITE,
-      path: "/",
-    };
-    if (ENV.COOKIE_DOMAIN) {
-      clearOptions["domain"] = ENV.COOKIE_DOMAIN;
-    }
-    res.clearCookie(ENV.COOKIE_NAME, clearOptions);
+  const token = extractTokenFromRequest(req);
+  if (!token) {
     res.status(401).json({
       success: false,
-      message: "Session expired or invalid token. Please sign in again.",
+      message: "Authentication required. Please sign in to continue.",
     });
+    return;
   }
+
+  const verified = await verifyActiveUserToken(token);
+  if (!verified.user) {
+    clearAuthCookieHeader(res);
+    if (verified.reason === "inactive") {
+      res.status(403).json({
+        success: false,
+        message: "Your account is inactive. Please contact your administrator.",
+      });
+      return;
+    }
+    const message =
+      verified.reason === "missing"
+        ? "User account no longer exists. Please sign in again."
+        : "Session expired or invalid token. Please sign in again.";
+    res.status(401).json({ success: false, message });
+    return;
+  }
+
+  req.user = verified.user;
+  next();
+}
+
+/**
+ * Populates `req.user` when a valid active session exists, without failing anonymous callers.
+ */
+export async function optionalAuthenticate(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  const token = extractTokenFromRequest(req);
+  if (token) {
+    const verified = await verifyActiveUserToken(token);
+    if (verified.user) {
+      req.user = verified.user;
+    }
+  }
+  next();
 }
 
 /**

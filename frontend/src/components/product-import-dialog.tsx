@@ -17,42 +17,19 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { useImportProductsMutation } from "@/hooks/useProducts";
+import {
+  SPREADSHEET_ACCEPT,
+  VALID_SPREADSHEET_EXTS,
+  formatFileSize,
+  getFileExtension,
+  readCsvPreview,
+} from "@/lib/csv-preview";
 import { toast } from "sonner";
 
 interface ProductImportDialogProps {
   open: boolean;
   onClose: () => void;
   onSuccess?: () => void;
-}
-
-/**
- * Generates and downloads a pre-formatted sample CSV template (Rule 1 & Rule 9).
- * Outputs standard catalog headers: CODE, CATEGORY, PRODUCT, PACK, BASIC RATE, GST.
- */
-// Quote-aware CSV line parser preserving empty columns (e.g., optional PRODUCT NO)
-function splitCsvLine(line: string): string[] {
-  const cells: string[] = [];
-  let current = "";
-  let inQuotes = false;
-
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        current += '"';
-        i += 1;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (ch === "," && !inQuotes) {
-      cells.push(current.trim());
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  cells.push(current.trim());
-  return cells;
 }
 
 function downloadSampleTemplate() {
@@ -90,16 +67,7 @@ function downloadSampleTemplate() {
 }
 
 /**
- * Format bytes to readable string (e.g. 45.2 KB)
- */
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-/**
- * Product Import Dialog for CSV & Excel files (Rule 1, Rule 3, Rule 7, Rule 8).
+ * Product Import Dialog for CSV & Excel (.xlsx) files (Rule 1, Rule 3, Rule 7, Rule 8).
  */
 export function ProductImportDialog({
   open,
@@ -119,34 +87,23 @@ export function ProductImportDialog({
       setSelectedFile(null);
       setPreviewRows([]);
       setDragOver(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }, [open]);
 
   // Parse first few rows if file is CSV
-  const handleFileSelect = (file: File) => {
-    const ext = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
-    const valid = [".csv", ".xlsx", ".xls"];
-    if (!valid.includes(ext)) {
-      toast.error("Please upload a CSV (.csv) or Excel (.xlsx, .xls) spreadsheet file.");
+  const handleFileSelect = async (file: File) => {
+    const ext = getFileExtension(file.name);
+    if (!VALID_SPREADSHEET_EXTS.includes(ext as (typeof VALID_SPREADSHEET_EXTS)[number])) {
+      toast.error("Please upload a .csv or .xlsx spreadsheet file (legacy .xls is not supported).");
       return;
     }
 
     setSelectedFile(file);
 
     if (ext === ".csv") {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const text = e.target?.result as string;
-        if (!text) return;
-        const lines = text
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter(Boolean)
-          .slice(0, 5); // Preview first 5 rows
-        const parsed = lines.map((line) => splitCsvLine(line));
-        setPreviewRows(parsed);
-      };
-      reader.readAsText(file.slice(0, 1024 * 32)); // Read first 32KB for preview
+      const parsed = await readCsvPreview(file, 5);
+      setPreviewRows(parsed);
     } else {
       setPreviewRows([]);
     }
@@ -192,13 +149,13 @@ export function ProductImportDialog({
           </div>
           <DialogTitle className="text-lg font-semibold">Import Products Spreadsheet</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground mt-1">
-            Upload your CSV or Excel (.xlsx / .xls) spreadsheet. Products will be automatically added or updated in your master inventory.
+            Upload your CSV (.csv) or Excel (.xlsx) spreadsheet. Products will be automatically added or updated in your master inventory.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           {/* Download sample template banner */}
-          <div className="flex items-center justify-between rounded-lg border border-border/80 bg-muted/40 p-3 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/40 p-3 text-xs">
             <div className="flex items-center gap-2">
               <Download className="size-4 text-primary shrink-0" />
               <div>
@@ -211,7 +168,7 @@ export function ProductImportDialog({
               variant="outline"
               size="sm"
               onClick={downloadSampleTemplate}
-              className="h-8 gap-1.5 text-xs shrink-0 cursor-pointer"
+              className="h-8 gap-1.5 text-xs shrink-0 self-start sm:self-auto cursor-pointer"
             >
               <Download className="size-3.5" /> Template (.csv)
             </Button>
@@ -227,25 +184,25 @@ export function ProductImportDialog({
               dragOver
                 ? "border-primary bg-primary/5"
                 : selectedFile
-                ? "border-emerald-500/50 bg-emerald-500/5"
+                ? "border-primary/50 bg-primary/5"
                 : "border-border hover:border-primary/50 hover:bg-muted/30"
             }`}
           >
             <input
               ref={fileInputRef}
               type="file"
-              accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel, text/csv"
+              accept={SPREADSHEET_ACCEPT}
               className="hidden"
               onChange={(e) => {
                 if (e.target.files && e.target.files[0]) {
-                  handleFileSelect(e.target.files[0]);
+                  void handleFileSelect(e.target.files[0]);
                 }
               }}
             />
 
             {selectedFile ? (
               <div className="flex flex-col items-center gap-2">
-                <div className="flex size-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                <div className="flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary">
                   <FileCheck className="size-6" />
                 </div>
                 <div>
@@ -264,8 +221,9 @@ export function ProductImportDialog({
                     ev.stopPropagation();
                     setSelectedFile(null);
                     setPreviewRows([]);
+                    if (fileInputRef.current) fileInputRef.current.value = "";
                   }}
-                  className="mt-1 h-7 text-xs text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 cursor-pointer"
+                  className="mt-1 h-7 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
                 >
                   <X className="size-3.5 mr-1" /> Remove file
                 </Button>
@@ -280,7 +238,7 @@ export function ProductImportDialog({
                     Click to browse or drag & drop spreadsheet
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Supports Microsoft Excel (.xlsx, .xls) and Comma-Separated (.csv) up to 15MB
+                    Supports Microsoft Excel (.xlsx) and Comma-Separated (.csv) up to 15MB
                   </p>
                 </div>
               </div>

@@ -19,12 +19,12 @@ import {
 
 const router = Router();
 
-// Read operations: open store directory and filter options for field sales desk (Rule 8 & Rule 10)
-router.get("/", getStores);
-router.get("/filter-options", getStoreFilterOptions);
-router.get("/template", downloadStoreTemplate);
-router.get("/export", exportStores);
-router.get("/:id", getStoreById);
+// Read operations: authenticated store directory and filter options (Rule 8 & Rule 10)
+router.get("/", authenticate, getStores);
+router.get("/filter-options", authenticate, getStoreFilterOptions);
+router.get("/template", authenticate, requireRole("admin"), downloadStoreTemplate);
+router.get("/export", authenticate, requireRole("admin"), exportStores);
+router.get("/:id", authenticate, getStoreById);
 
 // Store write/mutations: strictly admin only (Rule 8)
 router.post(

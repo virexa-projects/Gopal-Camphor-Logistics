@@ -256,11 +256,11 @@ export function DateRangePicker({
       <PopoverContent
         align={align}
         sideOffset={6}
-        className="w-auto p-0 rounded-2xl border border-border bg-card shadow-2xl z-50 overflow-hidden"
+        className="w-auto max-w-[calc(100vw-1.5rem)] max-h-[85vh] overflow-y-auto p-0 rounded-2xl border border-border bg-card shadow-2xl z-50"
       >
-        <div className="flex flex-col md:flex-row">
-          {/* Left Presets Radio List (Exact styling from user screenshot) */}
-          <div className="w-full md:w-48 border-b md:border-b-0 md:border-r border-border p-3 flex flex-col gap-0.5 bg-muted/10 shrink-0">
+        <div className="flex flex-col lg:flex-row">
+          {/* Left Presets Radio List */}
+          <div className="w-full lg:w-48 border-b lg:border-b-0 lg:border-r border-border p-3 grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-col gap-0.5 bg-muted/10 shrink-0">
             {PRESETS.map((p) => {
               const isSelected = activePreset === p.key;
               return (
@@ -284,7 +284,7 @@ export function DateRangePicker({
                         : "border-muted-foreground/40 bg-background"
                     )}
                   >
-                    {isSelected && <span className="size-1.5 rounded-full bg-white" />}
+                    {isSelected && <span className="size-1.5 rounded-full bg-primary-foreground" />}
                   </span>
                   <span className="truncate">{p.label}</span>
                 </button>
@@ -292,8 +292,8 @@ export function DateRangePicker({
             })}
           </div>
 
-          {/* Right Two-Month Calendar View (Exact styling from user screenshot) */}
-          <div className="p-4 flex flex-col sm:flex-row gap-6">
+          {/* Right Two-Month Calendar View */}
+          <div className="p-3 sm:p-4 flex flex-col md:flex-row gap-4 sm:gap-6 overflow-x-auto">
             {/* Left Month Calendar */}
             <CalendarMonth
               monthDate={leftMonth}

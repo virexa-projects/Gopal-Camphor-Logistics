@@ -17,6 +17,14 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { useImportStoresMutation } from "@/hooks/useStores";
+import {
+  SPREADSHEET_ACCEPT,
+  VALID_SPREADSHEET_EXTS,
+  formatFileSize,
+  getFileExtension,
+  readCsvPreview,
+} from "@/lib/csv-preview";
+import { downloadAuthenticatedFile } from "@/lib/file-download";
 import { toast } from "sonner";
 
 interface StoreImportDialogProps {
@@ -87,16 +95,7 @@ export function downloadStoreSampleTemplate() {
 }
 
 /**
- * Format bytes to readable string (e.g. 45.2 KB)
- */
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-/**
- * Store Import Dialog for CSV & Excel files with exact 11 columns (Rule 1, Rule 3, Rule 4, Rule 7).
+ * Store Import Dialog for CSV & Excel (.xlsx) files with exact 11 columns (Rule 1, Rule 3, Rule 4, Rule 7).
  */
 export function StoreImportDialog({
   open,
@@ -106,6 +105,7 @@ export function StoreImportDialog({
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [dragOver, setDragOver] = React.useState(false);
   const [previewRows, setPreviewRows] = React.useState<string[][]>([]);
+  const [downloadingXlsxTemplate, setDownloadingXlsxTemplate] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const importMutation = useImportStoresMutation();
@@ -115,38 +115,22 @@ export function StoreImportDialog({
       setSelectedFile(null);
       setPreviewRows([]);
       setDragOver(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }, [open]);
 
-  const handleFileSelect = (file: File) => {
-    const ext = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
-    const valid = [".csv", ".xlsx", ".xls"];
-    if (!valid.includes(ext)) {
-      toast.error("Please upload a CSV (.csv) or Excel (.xlsx, .xls) spreadsheet file.");
+  const handleFileSelect = async (file: File) => {
+    const ext = getFileExtension(file.name);
+    if (!VALID_SPREADSHEET_EXTS.includes(ext as (typeof VALID_SPREADSHEET_EXTS)[number])) {
+      toast.error("Please upload a .csv or .xlsx spreadsheet file (legacy .xls is not supported).");
       return;
     }
 
     setSelectedFile(file);
 
     if (ext === ".csv") {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const text = e.target?.result as string;
-        if (!text) return;
-        const lines = text
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter(Boolean)
-          .slice(0, 4);
-        const parsed = lines.map((line) => {
-          const matches = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g);
-          return matches
-            ? matches.map((m) => m.replace(/^"|"$/g, "").trim())
-            : line.split(",").map((c) => c.trim());
-        });
-        setPreviewRows(parsed);
-      };
-      reader.readAsText(file.slice(0, 1024 * 32));
+      const parsed = await readCsvPreview(file, 4);
+      setPreviewRows(parsed);
     } else {
       setPreviewRows([]);
     }
@@ -156,7 +140,19 @@ export function StoreImportDialog({
     e.preventDefault();
     setDragOver(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFileSelect(e.dataTransfer.files[0]);
+      void handleFileSelect(e.dataTransfer.files[0]);
+    }
+  };
+
+  const handleDownloadXlsxTemplate = async () => {
+    try {
+      setDownloadingXlsxTemplate(true);
+      await downloadAuthenticatedFile("/api/stores/template", "Store_Import_Template.xlsx");
+      toast.success("Downloaded official Store_Import_Template.xlsx");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to download Excel template");
+    } finally {
+      setDownloadingXlsxTemplate(false);
     }
   };
 
@@ -174,7 +170,13 @@ export function StoreImportDialog({
 
     try {
       const result = await importMutation.mutateAsync(selectedFile);
-      toast.success(result.message || "Stores imported successfully!");
+      if (result.errors && result.errors.length > 0) {
+        toast.warning(
+          `${result.message}. Skipped ${result.errors.length} row(s): ${result.errors[0]}`
+        );
+      } else {
+        toast.success(result.message || "Stores imported successfully!");
+      }
       if (onSuccess) onSuccess();
       onClose();
     } catch (err: any) {
@@ -192,13 +194,13 @@ export function StoreImportDialog({
           </div>
           <DialogTitle className="text-lg font-semibold">Import Stores Spreadsheet</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground mt-1">
-            Upload your CSV or Excel (.xlsx / .xls) spreadsheet. Stores will be automatically added or updated in your master inventory.
+            Upload your CSV (.csv) or Excel (.xlsx) spreadsheet. Stores will be automatically added or updated in your master inventory.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-2">
           {/* Download sample template banner */}
-          <div className="flex items-center justify-between rounded-lg border border-border/80 bg-muted/40 p-3 text-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/40 p-3 text-xs">
             <div className="flex items-center gap-2">
               <Download className="size-4 text-primary shrink-0" />
               <div>
@@ -206,7 +208,7 @@ export function StoreImportDialog({
                 <p className="text-muted-foreground text-[11px]">Download template formatted with S.No, STORE NAME, AREA, CITY, DISTRICT, STATE &amp; CONTACT.</p>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Button
                 type="button"
                 variant="outline"
@@ -214,7 +216,22 @@ export function StoreImportDialog({
                 onClick={downloadStoreSampleTemplate}
                 className="h-8 gap-1.5 text-xs shrink-0 cursor-pointer"
               >
-                <Download className="size-3.5" /> Template (.csv)
+                <Download className="size-3.5" /> CSV
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={downloadingXlsxTemplate}
+                onClick={handleDownloadXlsxTemplate}
+                className="h-8 gap-1.5 text-xs shrink-0 cursor-pointer"
+              >
+                {downloadingXlsxTemplate ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Download className="size-3.5" />
+                )}
+                Excel (.xlsx)
               </Button>
             </div>
           </div>
@@ -228,25 +245,25 @@ export function StoreImportDialog({
               dragOver
                 ? "border-primary bg-primary/5"
                 : selectedFile
-                ? "border-emerald-500/50 bg-emerald-500/5"
+                ? "border-primary/50 bg-primary/5"
                 : "border-border hover:border-primary/50 hover:bg-muted/30"
             }`}
           >
             <input
               ref={fileInputRef}
               type="file"
-              accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel, text/csv"
+              accept={SPREADSHEET_ACCEPT}
               className="hidden"
               onChange={(e) => {
                 if (e.target.files && e.target.files[0]) {
-                  handleFileSelect(e.target.files[0]);
+                  void handleFileSelect(e.target.files[0]);
                 }
               }}
             />
 
             {selectedFile ? (
               <div className="flex flex-col items-center gap-2">
-                <div className="flex size-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                <div className="flex size-12 items-center justify-center rounded-full bg-primary/15 text-primary">
                   <FileCheck className="size-6" />
                 </div>
                 <div>
@@ -267,7 +284,7 @@ export function StoreImportDialog({
                     setPreviewRows([]);
                     if (fileInputRef.current) fileInputRef.current.value = "";
                   }}
-                  className="mt-1 h-7 text-xs text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 cursor-pointer"
+                  className="mt-1 h-7 text-xs text-destructive hover:text-destructive hover:bg-destructive/10 cursor-pointer"
                 >
                   <X className="size-3.5 mr-1" /> Remove file
                 </Button>
@@ -282,7 +299,7 @@ export function StoreImportDialog({
                     Click to browse or drag & drop spreadsheet
                   </p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Supports Microsoft Excel (.xlsx, .xls) and Comma-Separated (.csv) up to 15MB
+                    Supports Microsoft Excel (.xlsx) and Comma-Separated (.csv) up to 15MB
                   </p>
                 </div>
               </div>

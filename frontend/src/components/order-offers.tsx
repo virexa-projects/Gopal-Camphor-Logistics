@@ -63,8 +63,11 @@ export function OffersCard({
   }, [validCoupons, subtotal]);
 
 
-  const appliedCouponItem = couponsPool.find(
-    (c) => c.code.toUpperCase() === appliedCode.trim().toUpperCase()
+  const appliedCouponItem = validCoupons.find(
+    (c) =>
+      c.code.toUpperCase() === appliedCode.trim().toUpperCase() &&
+      subtotal >= c.minOrder &&
+      (c.maxOrder == null || subtotal <= c.maxOrder)
   );
   const appliedDiscountAmount = appliedCouponItem ? couponDiscount(appliedCouponItem, subtotal) : 0;
   const featuredOffer = appliedCouponItem
@@ -105,7 +108,7 @@ export function OffersCard({
 
             <div className="min-w-0 flex-1 pr-1">
               <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 leading-snug">
-                <span className="text-xs sm:text-sm font-bold text-foreground whitespace-nowrap">
+                <span className="text-xs sm:text-sm font-bold text-foreground">
                   {featuredOffer && featuredOffer.savings > 0
                     ? `Save ${formatRupees(featuredOffer.savings)}`
                     : featuredOffer
@@ -113,7 +116,7 @@ export function OffersCard({
                     : "Available coupons"}
                 </span>
                 {featuredOffer && (
-                  <span className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-foreground border border-border/80 shadow-2xs whitespace-nowrap">
+                  <span className="rounded bg-background px-1.5 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-foreground border border-border/80 shadow-2xs">
                     {featuredOffer.coupon.code}
                   </span>
                 )}
@@ -122,7 +125,7 @@ export function OffersCard({
               <button
                 type="button"
                 onClick={onViewAllCoupons}
-                className="mt-0.5 inline-flex items-center gap-0.5 text-[11px] sm:text-xs font-semibold text-primary hover:underline cursor-pointer whitespace-nowrap"
+                className="mt-0.5 inline-flex items-center gap-0.5 text-[11px] sm:text-xs font-semibold text-primary hover:underline cursor-pointer"
               >
                 <span>View all coupons</span>
                 <ChevronRight className="size-3 shrink-0" />
@@ -210,7 +213,7 @@ export function PriceBreakdown({
   const effectiveCouponDiscount =
     couponDiscount > 0
       ? couponDiscount
-      : !hasStoreDiscounts
+      : !hasStoreDiscounts && Boolean(code)
       ? discount
       : 0;
   const totalSavings =

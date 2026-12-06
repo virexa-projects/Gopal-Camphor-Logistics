@@ -51,6 +51,7 @@ const locationSchema = new Schema<ILocation>(
 
 // High-performance compound indexes for 1M+ query scalability (Rule 10)
 locationSchema.index({ state: 1, district: 1, city: 1 }, { unique: true });
+locationSchema.index({ active: 1, state: 1, district: 1, city: 1 });
 locationSchema.index({ state: 1, active: 1 });
 locationSchema.index({ state: 1, district: 1, active: 1 });
 locationSchema.index({ district: 1, active: 1 });

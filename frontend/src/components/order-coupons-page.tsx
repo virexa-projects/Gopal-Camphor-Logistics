@@ -1,4 +1,4 @@
-import { useState, useMemo, useLayoutEffect } from "react";
+import { useState, useMemo, useLayoutEffect, useEffect } from "react";
 import {
   ArrowLeft,
   Info,
@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   couponDiscount,
+  isCouponEligible,
   todayIso,
   type Coupon,
 } from "@/lib/coupons";
@@ -31,14 +32,14 @@ export interface OrderCouponsPageProps {
  */
 function ZomatoRosetteBadge({ className = "size-6" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={`${className} text-primary`} fill="none" aria-hidden="true">
       <path
         d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"
-        fill="#256fe6"
+        fill="currentColor"
       />
-      <line x1="14.8" y1="9.2" x2="9.2" y2="14.8" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" />
-      <circle cx="9.2" cy="9.2" r="1.15" fill="#ffffff" />
-      <circle cx="14.8" cy="14.8" r="1.15" fill="#ffffff" />
+      <line x1="14.8" y1="9.2" x2="9.2" y2="14.8" stroke="var(--primary-foreground)" strokeWidth="1.8" strokeLinecap="round" />
+      <circle cx="9.2" cy="9.2" r="1.15" fill="var(--primary-foreground)" />
+      <circle cx="14.8" cy="14.8" r="1.15" fill="var(--primary-foreground)" />
     </svg>
   );
 }
@@ -142,41 +143,38 @@ export function OrderCouponsPage({
     appliedCode || (eligibleCoupons.length > 0 ? eligibleCoupons[0]?.coupon.code ?? "" : "")
   );
 
+  // Sync default selection once async coupons finish loading
+  useEffect(() => {
+    if (!selectedCode && !appliedCode && eligibleCoupons.length > 0) {
+      setSelectedCode(eligibleCoupons[0]?.coupon.code ?? "");
+    }
+  }, [eligibleCoupons, selectedCode, appliedCode]);
+
   const [typedCode, setTypedCode] = useState("");
   const [promoError, setPromoError] = useState("");
   const [expandedInfo, setExpandedInfo] = useState<Record<string, boolean>>({});
 
-  // Active selected coupon item
+  // Active selected coupon item (strictly from eligibleCoupons)
   const selectedCouponItem = useMemo(() => {
     if (!selectedCode) return null;
-    const match = eligibleCoupons.find((e) => e.coupon.code.toUpperCase() === selectedCode.toUpperCase());
-    if (match) return match;
-    const poolMatch = couponsPool.find((c) => c.code.toUpperCase() === selectedCode.toUpperCase());
-    if (poolMatch) {
-      return {
-        coupon: poolMatch,
-        savings: couponDiscount(poolMatch, subtotal),
-      };
-    }
-    return null;
-  }, [selectedCode, eligibleCoupons, couponsPool, subtotal]);
+    return eligibleCoupons.find((e) => e.coupon.code.toUpperCase() === selectedCode.toUpperCase()) || null;
+  }, [selectedCode, eligibleCoupons]);
 
   const handleApplySelected = () => {
     if (!selectedCode) {
       onBack();
       return;
     }
-    const match = couponsPool.find((c) => c.code.toUpperCase() === selectedCode.toUpperCase());
+    const match = eligibleCoupons.find((e) => e.coupon.code.toUpperCase() === selectedCode.toUpperCase());
     if (match) {
-      const savings = couponDiscount(match, subtotal);
-      onApplyCoupon(match.code);
-      if (savings > 0) {
-        toast.success(`Coupon "${match.code}" applied! Saved ${formatSavingsDecimal(savings)}.`);
+      onApplyCoupon(match.coupon.code);
+      if (match.savings > 0) {
+        toast.success(`Coupon "${match.coupon.code}" applied! Saved ${formatSavingsDecimal(match.savings)}.`);
       } else {
-        toast.success(`Coupon "${match.code}" applied!`);
+        toast.success(`Coupon "${match.coupon.code}" applied!`);
       }
     } else {
-      onApplyCoupon(selectedCode);
+      setPromoError(`Coupon "${selectedCode}" is not currently eligible for this order.`);
     }
   };
 
@@ -186,8 +184,20 @@ export function OrderCouponsPage({
     if (!trimmed) return;
 
     const matched = couponsPool.find((c) => c.code.toUpperCase() === trimmed);
-    if (!matched) {
+    if (!matched || !matched.active) {
       setPromoError(`Coupon "${trimmed}" not found or inactive`);
+      return;
+    }
+    if (matched.validFrom && today < matched.validFrom) {
+      setPromoError(`Code ${trimmed} is only valid starting ${matched.validFrom}.`);
+      return;
+    }
+    if (matched.validTill && today > matched.validTill) {
+      setPromoError(`Code ${trimmed} expired on ${matched.validTill}.`);
+      return;
+    }
+    if (matched.agencies?.length && (!agency || !matched.agencies.includes(agency))) {
+      setPromoError(`Code ${trimmed} is not applicable for agency "${agency}".`);
       return;
     }
     if (subtotal < matched.minOrder) {
@@ -198,6 +208,10 @@ export function OrderCouponsPage({
     }
     if (matched.maxOrder != null && subtotal > matched.maxOrder) {
       setPromoError(`Code ${trimmed} is valid only up to ${formatRupees(matched.maxOrder)}.`);
+      return;
+    }
+    if (!isCouponEligible(matched, subtotal, agency || "", today)) {
+      setPromoError(`Code ${trimmed} is not eligible for this order.`);
       return;
     }
 
@@ -212,7 +226,7 @@ export function OrderCouponsPage({
   };
 
   return (
-    <div className="min-h-screen bg-[#f4f6fa] dark:bg-background pb-56 text-foreground">
+    <div className="min-h-screen bg-muted/30 dark:bg-background pb-56 text-foreground">
       {/* 1. Header (Sticky Top, Back button + Centered Title) */}
       <header className="sticky top-0 z-50 border-b border-border/70 bg-card/95 backdrop-blur-md shadow-2xs">
         <div className="mx-auto flex h-13 sm:h-14 max-w-2xl items-center justify-between px-3 sm:px-4">
@@ -337,9 +351,9 @@ export function OrderCouponsPage({
                         </button>
                       </div>
 
-                      {/* Row 2: Royal Blue Savings Subtitle */}
+                      {/* Row 2: Primary Savings Subtitle */}
                       {savings > 0 && (
-                        <p className="mt-0.5 text-[11px] sm:text-[13px] font-semibold text-[#256fe6] dark:text-blue-400">
+                        <p className="mt-0.5 text-[11px] sm:text-[13px] font-semibold text-primary">
                           Save {formatSavingsDecimal(savings)} with this code
                         </p>
                       )}

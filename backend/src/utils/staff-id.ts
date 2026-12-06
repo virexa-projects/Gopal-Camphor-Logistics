@@ -6,6 +6,8 @@ import { User } from "../models/user.model.js";
  */
 export async function generateNextStaffId(): Promise<string> {
   const users = await User.find({ staffId: { $regex: /^EMP-\d+$/i } })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(500)
     .select("staffId")
     .lean();
 

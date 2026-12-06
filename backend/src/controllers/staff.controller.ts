@@ -206,11 +206,17 @@ export async function updateStaff(req: Request, res: Response) {
       });
     }
 
-    // Protect against self-demotion or self-deactivation if caller is the only active admin
+    // Protect against self-demotion or self-deactivation
     if (req.user?.id === id && updates.status === "inactive") {
       return res.status(400).json({
         success: false,
         message: "You cannot deactivate your own current admin account",
+      });
+    }
+    if (req.user?.id === id && updates.role !== undefined && updates.role !== "admin") {
+      return res.status(400).json({
+        success: false,
+        message: "You cannot remove your own admin role while signed in",
       });
     }
 

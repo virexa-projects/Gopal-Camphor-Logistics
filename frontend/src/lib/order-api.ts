@@ -6,6 +6,7 @@ import { z } from "zod";
 export const clientOrderLineSchema = z.object({
   productId: z.string().min(1, "Product ID is required"),
   code: z.string().optional(),
+  category: z.string().optional(),
   name: z.string().min(1, "Product name is required"),
   unit: z.string().default("pack"),
   quantity: z.number().int().positive("Quantity must be greater than 0"),
@@ -47,6 +48,7 @@ export interface OrderItem {
   id?: string;
   _id?: string;
   orderNumber: string;
+  shareToken?: string | undefined;
   staffId: string;
   staffName: string;
   date: string;

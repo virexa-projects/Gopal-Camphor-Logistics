@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
+import mongoose from "mongoose";
 import { Coupon, ICoupon } from "../models/coupon.model.js";
 import { broadcastCatalogUpdate } from "../websocket.js";
+import { getTodayIstIso, round2 } from "../utils/order-pricing.js";
 import {
   CreateCouponInput,
   UpdateCouponInput,
@@ -222,6 +224,10 @@ export async function updateCoupon(req: Request, res: Response): Promise<void> {
     }
 
     const id = Array.isArray(req.params.id) ? req.params.id[0] || "" : req.params.id || "";
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: "Invalid coupon ID" });
+      return;
+    }
     const input = req.body as UpdateCouponInput;
 
     if (input.code) {
@@ -238,7 +244,11 @@ export async function updateCoupon(req: Request, res: Response): Promise<void> {
       }
     }
 
-    const updated = (await Coupon.findByIdAndUpdate(id, { $set: input }, { new: true }).lean()) as (ICoupon & { _id: any }) | null;
+    const updated = (await Coupon.findByIdAndUpdate(
+      id,
+      { $set: input },
+      { new: true, runValidators: true }
+    ).lean()) as (ICoupon & { _id: any }) | null;
     if (!updated) {
       res.status(404).json({ success: false, message: "Coupon not found" });
       return;
@@ -286,6 +296,10 @@ export async function deleteCoupon(req: Request, res: Response): Promise<void> {
     }
 
     const id = Array.isArray(req.params.id) ? req.params.id[0] || "" : req.params.id || "";
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      res.status(400).json({ success: false, message: "Invalid coupon ID" });
+      return;
+    }
     const deleted = (await Coupon.findByIdAndDelete(id).lean()) as (ICoupon & { _id: any }) | null;
     if (!deleted) {
       res.status(404).json({ success: false, message: "Coupon not found" });
@@ -331,7 +345,7 @@ export async function validateCoupon(req: Request, res: Response): Promise<void>
       return;
     }
 
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = getTodayIstIso();
     if (coupon.validFrom && todayIso < coupon.validFrom) {
       res.status(400).json({
         success: false,
@@ -364,23 +378,23 @@ export async function validateCoupon(req: Request, res: Response): Promise<void>
       return;
     }
 
-    if (coupon.agencies?.length > 0 && agency && !coupon.agencies.includes(agency)) {
+    if (coupon.agencies?.length > 0 && (!agency || !coupon.agencies.includes(agency))) {
       res.status(400).json({
         success: false,
-        message: `Coupon '${coupon.code}' is not applicable for agency '${agency}'.`,
+        message: `Coupon '${coupon.code}' is not applicable for this agency.`,
       });
       return;
     }
 
-    // Compute discount
+    // Compute discount (matches server createOrder rounding and honors maxDiscount === 0)
     let discount = 0;
     if (coupon.type === "percent") {
       const raw = (subtotal * coupon.value) / 100;
-      discount = coupon.maxDiscount ? Math.min(raw, coupon.maxDiscount) : raw;
+      discount = coupon.maxDiscount != null ? Math.min(raw, coupon.maxDiscount) : raw;
     } else {
       discount = coupon.value;
     }
-    discount = Math.max(0, Math.min(discount, subtotal));
+    discount = round2(Math.max(0, Math.min(discount, subtotal)));
 
     res.json({
       success: true,
@@ -390,7 +404,7 @@ export async function validateCoupon(req: Request, res: Response): Promise<void>
         title: coupon.title,
         discount,
         subtotal,
-        discountedSubtotal: Math.max(0, subtotal - discount),
+        discountedSubtotal: Math.max(0, round2(subtotal - discount)),
         coupon: {
           id: (coupon as any)._id.toString(),
           code: coupon.code,

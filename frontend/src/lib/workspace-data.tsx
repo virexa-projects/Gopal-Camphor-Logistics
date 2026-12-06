@@ -284,13 +284,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    try {
-      // Clear legacy mock stores and prices from browser cache
-      window.localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // ignore
-    }
-
     const saved = readWorkspace();
     if (saved) {
       setProducts(saved.products);
@@ -309,28 +302,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setCurrentStaffId(null);
     }
     setHydrated(true);
-
-    // Live backend store sync via API (Rule 10)
-    fetch(resolveApiUrl("/api/stores?limit=1000"), { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (json?.data && Array.isArray(json.data)) {
-          const synced: Store[] = json.data.map((item: any) => ({
-            id: item.id || item._id,
-            name: item.name,
-            state: item.state,
-            district: item.district,
-            city: item.city,
-            area: item.area,
-            address: item.address || `${item.area}, ${item.city}`,
-            type: item.type,
-          }));
-          setStores(synced);
-        }
-      })
-      .catch(() => {
-        // Keep existing stores if offline or unauthenticated
-      });
   }, []);
 
   useEffect(() => {

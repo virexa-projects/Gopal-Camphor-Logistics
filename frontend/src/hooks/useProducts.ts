@@ -12,6 +12,7 @@ import {
   type CreateProductPayload,
   type UpdateProductPayload,
 } from "@/lib/product-api";
+import { toast } from "sonner";
 
 export const PRODUCTS_QUERY_KEY = ["products"] as const;
 export const PRODUCT_CATEGORIES_KEY = ["product-categories"] as const;
@@ -55,6 +56,9 @@ export function useCreateProductMutation() {
       queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: PRODUCT_CATEGORIES_KEY });
     },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to create product");
+    },
   });
 }
 
@@ -70,6 +74,9 @@ export function useUpdateProductMutation() {
       queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: PRODUCT_CATEGORIES_KEY });
     },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to update product");
+    },
   });
 }
 
@@ -82,6 +89,9 @@ export function useToggleProductActiveMutation() {
     mutationFn: (id: string) => toggleProductActive(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY });
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to update product visibility");
     },
   });
 }
@@ -96,6 +106,9 @@ export function useDeleteProductMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: PRODUCT_CATEGORIES_KEY });
+    },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to delete product");
     },
   });
 }

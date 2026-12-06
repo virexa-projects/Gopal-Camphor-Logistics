@@ -174,6 +174,7 @@ export async function importStores(file: File): Promise<{
   created: number;
   updated: number;
   total: number;
+  errors?: string[];
 }> {
   const formData = new FormData();
   formData.append("file", file);

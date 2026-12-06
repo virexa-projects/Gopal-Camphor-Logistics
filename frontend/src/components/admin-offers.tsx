@@ -1,6 +1,5 @@
 import * as React from "react";
 import { Plus, TicketPercent, Loader2, RefreshCw } from "lucide-react";
-import { toast } from "sonner";
 import {
   CELL,
   ROW_CLASS,
@@ -165,11 +164,7 @@ export function AdminOffers() {
         },
         {
           onSuccess: () => {
-            toast.success(`Offer ${draft.code} updated successfully`);
             setCouponEditorOpen(false);
-          },
-          onError: (err: any) => {
-            toast.error(err.message || "Failed to update offer");
           },
         }
       );
@@ -190,11 +185,7 @@ export function AdminOffers() {
         },
         {
           onSuccess: () => {
-            toast.success(`Offer ${draft.code} created and live for marketing staff`);
             setCouponEditorOpen(false);
-          },
-          onError: (err: any) => {
-            toast.error(err.message || "Failed to create offer");
           },
         }
       );
@@ -204,11 +195,7 @@ export function AdminOffers() {
   const handleDeleteCoupon = (id: string) => {
     deleteMutation.mutate(id, {
       onSuccess: () => {
-        toast.success("Offer deleted successfully");
         setCouponEditorOpen(false);
-      },
-      onError: (err: any) => {
-        toast.error(err.message || "Failed to delete offer");
       },
     });
   };
@@ -394,6 +381,7 @@ export function AdminOffers() {
         coupons={liveCoupons}
         agencies={couponAgencies}
         open={couponEditorOpen}
+        isSaving={createMutation.isPending || updateMutation.isPending}
         onClose={() => setCouponEditorOpen(false)}
         onSave={handleSaveCoupon}
         onDelete={handleDeleteCoupon}

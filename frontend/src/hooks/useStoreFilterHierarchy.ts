@@ -44,7 +44,10 @@ export function useStoreFilterHierarchy({
     cities: locationCities,
   } = useStoreLocations();
 
-  const allMasterStores = filterOptionsData?.stores || [];
+  const allMasterStores = React.useMemo(
+    () => filterOptionsData?.stores || [],
+    [filterOptionsData?.stores]
+  );
 
   // 1. Available States: ONLY list the states that exist in the stores table / store records (Rule 1 & Rule 9)
   const availableStates = React.useMemo(() => {
