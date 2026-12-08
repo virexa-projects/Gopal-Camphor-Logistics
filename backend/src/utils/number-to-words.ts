@@ -5,7 +5,7 @@
  * e.g. 10289.26 -> "INR Ten Thousand Two Hundred Eighty Nine and Twenty Six Paise Only"
  */
 export function numberToIndianWords(amount: number): string {
-  if (!amount || isNaN(amount) || amount === 0) {
+  if (!amount || isNaN(amount) || amount <= 0) {
     return "INR Zero Only";
   }
 

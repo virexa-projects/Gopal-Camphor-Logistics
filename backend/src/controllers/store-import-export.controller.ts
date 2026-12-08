@@ -4,6 +4,7 @@ import { Readable } from "stream";
 import path from "path";
 import { Store } from "../models/store.model.js";
 import { Location } from "../models/location.model.js";
+import { broadcastCatalogUpdate } from "../websocket.js";
 
 /**
  * Exact store import/export header columns requested by user (Rule 1 & Rule 9).
@@ -26,19 +27,29 @@ export const STORE_HEADERS = [
  * Normalizes header string to standard property key.
  */
 function normalizeHeaderKey(header: string): string {
-  const clean = header.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const clean = header
+    .replace(/^\uFEFF/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
   if (clean === "sno" || clean === "slno" || clean === "serialno") return "sno";
   if (clean.includes("storename") || clean === "name" || clean === "store") return "name";
   if (clean.includes("areaname") || clean === "area" || clean.includes("locality")) return "area";
-  if (clean === "city") return "city";
-  if (clean === "district" || clean === "dist") return "district";
-  if (clean === "state") return "state";
+  if (clean === "city" || clean === "cityname" || clean === "town") return "city";
+  if (clean === "district" || clean === "dist" || clean === "districtname") return "district";
+  if (clean === "state" || clean === "statename") return "state";
   if (clean.includes("gst") || clean.includes("tax")) return "gst";
   if (clean.includes("address") || clean === "street") return "address";
   if (clean.includes("contact") || clean.includes("phone") || clean.includes("mobile")) return "contactPhone";
   if (clean.includes("camphor") && (clean.includes("disc") || clean.includes("dis"))) return "camphorDiscount";
   if (clean.includes("other") && (clean.includes("disc") || clean.includes("dis"))) return "otherDiscount";
   return clean;
+}
+
+function stripUtf8Bom(buffer: Buffer): Buffer {
+  if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
+    return buffer.subarray(3);
+  }
+  return buffer;
 }
 
 /**
@@ -75,61 +86,18 @@ function normalizeTitleCase(val: string): string {
 }
 
 /**
- * Background cleanup for legacy uppercase duplicates in Store and Location collections (Rule 10).
- */
-async function cleanupDuplicateLocationsAndStores(): Promise<void> {
-  try {
-    await Store.updateMany(
-      { state: { $regex: /^tamil\s*nadu$/i, $ne: "Tamil Nadu" } },
-      { $set: { state: "Tamil Nadu" } }
-    );
-    await Store.updateMany(
-      { district: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
-      { $set: { district: "Coimbatore" } }
-    );
-    await Store.updateMany(
-      { city: { $regex: /^coimbatore$/i, $ne: "Coimbatore" } },
-      { $set: { city: "Coimbatore" } }
-    );
-    await Location.deleteMany({
-      $or: [
-        { state: "TAMILNADU" },
-        { district: "COIMBATORE" },
-        { city: "COIMBATORE" },
-      ],
-    });
-  } catch {
-    // Non-blocking
-  }
-}
-
-/**
  * Helper to auto-generate the next unique store code sequence (STR-1001, etc.)
  */
-async function generateNextStoreCode(): Promise<string> {
-  const stores = await Store.find({ code: { $regex: /^STR-\d+$/ } })
-    .select("code")
-    .lean();
-
-  let maxSeq = 1000;
-  for (const s of stores) {
-    if (s.code) {
-      const match = s.code.match(/^STR-(\d+)$/);
-      if (match && match[1]) {
-        const num = parseInt(match[1], 10);
-        if (num > maxSeq) {
-          maxSeq = num;
-        }
-      }
+function extractCellText(raw: any): string {
+  if (raw === undefined || raw === null) return "";
+  if (typeof raw === "object") {
+    if ("text" in raw && raw.text !== undefined) return String(raw.text).trim();
+    if ("result" in raw && raw.result !== undefined) return String(raw.result).trim();
+    if (Array.isArray(raw.richText)) {
+      return raw.richText.map((rt: any) => rt?.text || "").join("").trim();
     }
   }
-
-  let candidateSeq = maxSeq + 1;
-  while (await Store.exists({ code: `STR-${candidateSeq}` })) {
-    candidateSeq++;
-  }
-
-  return `STR-${candidateSeq}`;
+  return String(raw).trim();
 }
 
 /**
@@ -196,6 +164,7 @@ export async function downloadStoreTemplate(_req: Request, res: Response): Promi
       5,
     ]);
 
+    const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
     res.setHeader(
       "Content-Type",
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -204,9 +173,8 @@ export async function downloadStoreTemplate(_req: Request, res: Response): Promi
       "Content-Disposition",
       'attachment; filename="Store_Import_Template.xlsx"'
     );
-
-    await workbook.xlsx.write(res);
-    res.end();
+    res.setHeader("Content-Length", buffer.byteLength);
+    res.status(200).send(buffer);
   } catch (error) {
     console.error("[Store Controller] downloadStoreTemplate error:", error);
     res.status(500).json({ success: false, message: "Failed to generate template" });
@@ -219,8 +187,6 @@ export async function downloadStoreTemplate(_req: Request, res: Response): Promi
  */
 export async function exportStores(_req: Request, res: Response): Promise<void> {
   try {
-    await cleanupDuplicateLocationsAndStores();
-
     const stores = await Store.find()
       .sort({ name: 1 })
       .lean();
@@ -268,6 +234,7 @@ export async function exportStores(_req: Request, res: Response): Promise<void> 
       ]);
     });
 
+    const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
     res.setHeader(
       "Content-Type",
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -276,9 +243,8 @@ export async function exportStores(_req: Request, res: Response): Promise<void> 
       "Content-Disposition",
       'attachment; filename="Stores_Export.xlsx"'
     );
-
-    await workbook.xlsx.write(res);
-    res.end();
+    res.setHeader("Content-Length", buffer.byteLength);
+    res.status(200).send(buffer);
   } catch (error) {
     console.error("[Store Controller] exportStores error:", error);
     res.status(500).json({ success: false, message: "Failed to export stores" });
@@ -296,14 +262,11 @@ export async function importStores(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    // Clean up any legacy uppercase duplicate records in database before processing (Rule 10)
-    await cleanupDuplicateLocationsAndStores();
-
     const ext = path.extname(req.file.originalname).toLowerCase();
     const workbook = new ExcelJS.Workbook();
 
-    if (ext === ".csv" || req.file.mimetype.includes("csv")) {
-      const stream = Readable.from(req.file.buffer);
+    if (ext === ".csv" || req.file.mimetype.includes("csv") || req.file.mimetype === "text/plain") {
+      const stream = Readable.from(stripUtf8Bom(req.file.buffer));
       await workbook.csv.read(stream);
     } else {
       await workbook.xlsx.load(req.file.buffer as any);
@@ -320,7 +283,7 @@ export async function importStores(req: Request, res: Response): Promise<void> {
     const colMap: Record<string, number> = {};
 
     firstRow.eachCell((cell, colNumber) => {
-      const val = String(cell.value || "").trim();
+      const val = extractCellText(cell.value);
       if (val) {
         const key = normalizeHeaderKey(val);
         colMap[key] = colNumber;
@@ -336,124 +299,239 @@ export async function importStores(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    let createdCount = 0;
-    let updatedCount = 0;
     const errors: string[] = [];
+    const parsedRows: Array<{
+      name: string;
+      area: string;
+      hasArea: boolean;
+      city: string;
+      district: string;
+      state: string;
+      gst: string;
+      address: string;
+      contactPhone: string;
+      camphorDiscount: number;
+      otherDiscount: number;
+    }> = [];
 
     for (let r = 2; r <= sheet.rowCount; r++) {
       const row = sheet.getRow(r);
-      const rawName = String(row.getCell(colMap.name!).value || "").trim();
+      const rawName = extractCellText(row.getCell(colMap.name!).value);
       if (!rawName) continue;
       const name = rawName;
 
-      const rawCity = colMap.city ? String(row.getCell(colMap.city).value || "").trim() : "";
+      const rawCity = colMap.city ? extractCellText(row.getCell(colMap.city).value) : "";
       if (!rawCity) {
         errors.push(`Row ${r}: City is required for "${name}"`);
         continue;
       }
       const city = normalizeTitleCase(rawCity);
 
-      const rawArea = colMap.area ? String(row.getCell(colMap.area).value || "").trim() : "";
+      const rawArea = colMap.area ? extractCellText(row.getCell(colMap.area).value) : "";
       const area = rawArea ? normalizeTitleCase(rawArea) : city;
+      const hasArea = Boolean(rawArea);
 
-      const rawDistrict = colMap.district ? String(row.getCell(colMap.district).value || "").trim() : "";
+      const rawDistrict = colMap.district ? extractCellText(row.getCell(colMap.district).value) : "";
       const district = rawDistrict ? normalizeTitleCase(rawDistrict) : city;
 
-      const rawState = colMap.state ? String(row.getCell(colMap.state).value || "").trim() : "Tamil Nadu";
-      const state = normalizeStateName(rawState);
+      const rawState = colMap.state ? extractCellText(row.getCell(colMap.state).value) : "Tamil Nadu";
+      const state = normalizeStateName(rawState || "Tamil Nadu");
 
-      const gst = colMap.gst ? String(row.getCell(colMap.gst).value || "").trim().toUpperCase() : "";
-      const address = colMap.address ? String(row.getCell(colMap.address).value || "").trim() : "";
-      const contactPhone = colMap.contactPhone ? String(row.getCell(colMap.contactPhone).value || "").trim() : "";
+      const gst = colMap.gst ? extractCellText(row.getCell(colMap.gst).value).toUpperCase() : "";
+      const address = colMap.address ? extractCellText(row.getCell(colMap.address).value) : "";
+      const contactPhone = colMap.contactPhone ? extractCellText(row.getCell(colMap.contactPhone).value) : "";
 
-      const rawCamphor = colMap.camphorDiscount ? Number(row.getCell(colMap.camphorDiscount).value) : 0;
-      const camphorDiscount = isNaN(rawCamphor) ? 0 : Math.max(0, Math.min(100, rawCamphor));
+      const camphorCell = colMap.camphorDiscount ? row.getCell(colMap.camphorDiscount) : undefined;
+      const rawCamphor = camphorCell ? Number(extractCellText(camphorCell.value).replace(/[%\s]/g, "") || 0) : 0;
+      const scaledCamphor =
+        camphorCell?.numFmt?.includes("%") && !isNaN(rawCamphor) && rawCamphor > 0 && rawCamphor <= 1
+          ? rawCamphor * 100
+          : rawCamphor;
+      const camphorDiscount = isNaN(scaledCamphor) ? 0 : Math.max(0, Math.min(100, Number(scaledCamphor.toFixed(2))));
 
-      const rawOther = colMap.otherDiscount ? Number(row.getCell(colMap.otherDiscount).value) : 0;
-      const otherDiscount = isNaN(rawOther) ? 0 : Math.max(0, Math.min(100, rawOther));
+      const otherCell = colMap.otherDiscount ? row.getCell(colMap.otherDiscount) : undefined;
+      const rawOther = otherCell ? Number(extractCellText(otherCell.value).replace(/[%\s]/g, "") || 0) : 0;
+      const scaledOther =
+        otherCell?.numFmt?.includes("%") && !isNaN(rawOther) && rawOther > 0 && rawOther <= 1
+          ? rawOther * 100
+          : rawOther;
+      const otherDiscount = isNaN(scaledOther) ? 0 : Math.max(0, Math.min(100, Number(scaledOther.toFixed(2))));
 
-      // Find existing store using case-insensitive regular expression to avoid duplicate stores (Rule 1 & Rule 9)
-      const nameEscaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const cityEscaped = city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const distEscaped = district.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-      let existing = await Store.findOne({
-        name: { $regex: new RegExp(`^\\s*${nameEscaped}\\s*$`, "i") },
-        $or: [
-          { city: { $regex: new RegExp(`^\\s*${cityEscaped}\\s*$`, "i") } },
-          { district: { $regex: new RegExp(`^\\s*${distEscaped}\\s*$`, "i") } },
-          ...(contactPhone ? [{ contactPhone }] : []),
-        ],
+      parsedRows.push({
+        name,
+        area,
+        hasArea,
+        city,
+        district,
+        state,
+        gst,
+        address,
+        contactPhone,
+        camphorDiscount,
+        otherDiscount,
       });
+    }
 
-      if (!existing) {
-        // Fallback: Check if store name is unique case-insensitively
-        existing = await Store.findOne({
-          name: { $regex: new RegExp(`^\\s*${nameEscaped}\\s*$`, "i") },
-        });
-      }
+    if (parsedRows.length === 0) {
+      res.status(400).json({
+        success: false,
+        errors: errors.slice(0, 10),
+        message: errors[0] || "No valid store rows found in the spreadsheet.",
+      });
+      return;
+    }
 
-      if (existing) {
-        existing.name = name;
-        existing.area = area || existing.area;
-        existing.city = city || existing.city;
-        existing.district = district || existing.district;
-        existing.state = state || existing.state;
-        if (gst) existing.gst = gst;
-        if (address) existing.address = address;
-        if (contactPhone) existing.contactPhone = contactPhone;
-        existing.camphorDiscount = camphorDiscount;
-        existing.otherDiscount = otherDiscount;
-        await existing.save();
-        updatedCount++;
-      } else {
-        const code = await generateNextStoreCode();
-        await Store.create({
-          name,
-          code,
-          area,
-          city,
-          district,
-          state,
-          gst,
-          address,
-          contactPhone,
-          camphorDiscount,
-          otherDiscount,
-          type: "store",
-          status: "active",
-        });
-        createdCount++;
-      }
+    // Batch-check existing stores by name + city (case-insensitive) so existing DB rows are NEVER overwritten or deleted
+    const existingStoreAreaKeys = new Set<string>();
+    const existingStorePhoneKeys = new Set<string>();
+    const existingStoreBlankAreaKeys = new Set<string>();
+    const existingStoreCityKeys = new Set<string>();
+    const BATCH_SIZE = 25;
 
-      // Auto-save location hierarchy to Master Locations DB without inserting duplicate casings (Rule 10)
-      try {
-        const stateEsc = state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const distEsc = district.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const cityEsc = city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    for (let i = 0; i < parsedRows.length; i += BATCH_SIZE) {
+      const batch = parsedRows.slice(i, i + BATCH_SIZE);
+      const orFilters = batch.map((row) => ({
+        name: { $regex: new RegExp(`^\\s*${row.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i") },
+        city: { $regex: new RegExp(`^\\s*${row.city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i") },
+      }));
+      const matchedDocs = await Store.find({ $or: orFilters })
+        .select("name city area contactPhone")
+        .lean();
 
-        const existingLoc = await Location.findOne({
-          state: { $regex: new RegExp(`^\\s*${stateEsc}\\s*$`, "i") },
-          district: { $regex: new RegExp(`^\\s*${distEsc}\\s*$`, "i") },
-          city: { $regex: new RegExp(`^\\s*${cityEsc}\\s*$`, "i") },
-        });
-
-        if (!existingLoc) {
-          await Location.create({ state, district, city, active: true });
+      for (const s of matchedDocs) {
+        const normName = (s.name || "").trim().toLowerCase();
+        const normCity = (s.city || "").trim().toLowerCase();
+        const normArea = (s.area || "").trim().toLowerCase();
+        existingStoreCityKeys.add(`${normName}|${normCity}`);
+        if (normArea) {
+          existingStoreAreaKeys.add(`${normName}|${normCity}|${normArea}`);
+        } else {
+          existingStoreBlankAreaKeys.add(`${normName}|${normCity}`);
         }
-      } catch {
-        // Ignore duplicate key error on location upsert
+        if (s.contactPhone) {
+          existingStorePhoneKeys.add(`${normName}|${normCity}|${s.contactPhone.trim()}`);
+        }
       }
     }
+
+    // Precompute next sequential STR- code once in memory
+    const existingCodeDocs = await Store.find({ code: { $regex: /^STR-\d+$/ } })
+      .select("code")
+      .lean();
+    const usedCodes = new Set<string>();
+    let maxSeq = 1000;
+    for (const s of existingCodeDocs) {
+      if (s.code) {
+        usedCodes.add(s.code);
+        const match = s.code.match(/^STR-(\d+)$/);
+        if (match && match[1]) {
+          const num = parseInt(match[1], 10);
+          if (num > maxSeq) maxSeq = num;
+        }
+      }
+    }
+    const allocateNextCode = () => {
+      let seq = maxSeq + 1;
+      while (usedCodes.has(`STR-${seq}`)) seq++;
+      maxSeq = seq;
+      const code = `STR-${seq}`;
+      usedCodes.add(code);
+      return code;
+    };
+
+    const existingLocations = await Location.find({}).select("state district city").lean();
+    const knownLocationKeys = new Set(
+      existingLocations.map(
+        (l) => `${(l.state || "").trim().toLowerCase()}|${(l.district || "").trim().toLowerCase()}|${(l.city || "").trim().toLowerCase()}`
+      )
+    );
+    const newLocationsToInsert: Array<{ state: string; district: string; city: string; active: boolean }> = [];
+
+    let skippedCount = 0;
+    const newStoresToInsert: Array<Record<string, unknown>> = [];
+
+    for (const row of parsedRows) {
+      const normName = row.name.trim().toLowerCase();
+      const normCity = row.city.trim().toLowerCase();
+      const normArea = row.area.trim().toLowerCase();
+      const areaKey = `${normName}|${normCity}|${normArea}`;
+      const cityKey = `${normName}|${normCity}`;
+      const phoneKey = row.contactPhone ? `${normName}|${normCity}|${row.contactPhone.trim()}` : "";
+
+      const alreadyExists =
+        existingStoreAreaKeys.has(areaKey) ||
+        (phoneKey ? existingStorePhoneKeys.has(phoneKey) : false) ||
+        existingStoreBlankAreaKeys.has(cityKey) ||
+        (!row.hasArea && existingStoreCityKeys.has(cityKey));
+
+      if (alreadyExists) {
+        skippedCount++;
+        continue;
+      }
+
+      // Reserve keys immediately so duplicate rows inside the same file are also skipped
+      existingStoreCityKeys.add(cityKey);
+      if (normArea) {
+        existingStoreAreaKeys.add(areaKey);
+      } else {
+        existingStoreBlankAreaKeys.add(cityKey);
+      }
+      if (phoneKey) existingStorePhoneKeys.add(phoneKey);
+
+      newStoresToInsert.push({
+        name: row.name,
+        code: allocateNextCode(),
+        area: row.area,
+        city: row.city,
+        district: row.district,
+        state: row.state,
+        gst: row.gst,
+        address: row.address,
+        contactPhone: row.contactPhone,
+        camphorDiscount: row.camphorDiscount,
+        otherDiscount: row.otherDiscount,
+        type: "store",
+        status: "active",
+      });
+
+      const locKey = `${row.state.toLowerCase()}|${row.district.toLowerCase()}|${row.city.toLowerCase()}`;
+      if (!knownLocationKeys.has(locKey)) {
+        knownLocationKeys.add(locKey);
+        newLocationsToInsert.push({ state: row.state, district: row.district, city: row.city, active: true });
+      }
+    }
+
+    let createdCount = 0;
+    if (newStoresToInsert.length > 0) {
+      const inserted = await Store.insertMany(newStoresToInsert, { ordered: false });
+      createdCount = inserted.length;
+    }
+
+    if (newLocationsToInsert.length > 0) {
+      await Location.insertMany(newLocationsToInsert, { ordered: false }).catch(() => {});
+    }
+
+    const message =
+      createdCount > 0
+        ? `Added ${createdCount} new store(s) (${skippedCount} existing skipped — existing data preserved).`
+        : `No new stores added — all ${skippedCount} row(s) already exist (existing data preserved).`;
 
     res.json({
       success: true,
       created: createdCount,
-      updated: updatedCount,
-      total: createdCount + updatedCount,
+      updated: 0,
+      skipped: skippedCount,
+      total: createdCount,
       errors: errors.slice(0, 10),
-      message: `Successfully processed ${createdCount + updatedCount} stores (${createdCount} added, ${updatedCount} updated)`,
+      message,
     });
+
+    if (createdCount > 0 || newLocationsToInsert.length > 0) {
+      try {
+        if (createdCount > 0) broadcastCatalogUpdate("STORES_UPDATED");
+        if (newLocationsToInsert.length > 0) broadcastCatalogUpdate("LOCATIONS_UPDATED");
+      } catch {}
+    }
   } catch (error: any) {
     console.error("[Store Controller] importStores error:", error);
     res.status(500).json({ success: false, message: error.message || "Failed to import stores" });

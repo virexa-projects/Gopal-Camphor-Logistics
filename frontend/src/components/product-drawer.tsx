@@ -137,15 +137,17 @@ export function ProductDrawer({
     },
   });
 
+  const resetForm = formik.resetForm;
+
   // Automatically reset form fields when drawer is closed so Add Product always starts fresh
   React.useEffect(() => {
     if (!open) {
-      formik.resetForm();
+      resetForm();
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
     }
-  }, [open]);
+  }, [open, resetForm]);
 
   // Handle batch file upload and automatic WebP conversion
   const handleFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {

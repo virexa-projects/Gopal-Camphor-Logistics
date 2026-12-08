@@ -100,11 +100,13 @@ const storeSchema = new Schema<IStore>(
       type: Number,
       default: 0,
       min: [0, "Camphor discount cannot be negative"],
+      max: [100, "Camphor discount cannot exceed 100%"],
     },
     otherDiscount: {
       type: Number,
       default: 0,
       min: [0, "Other product discount cannot be negative"],
+      max: [100, "Other product discount cannot exceed 100%"],
     },
   },
   {
@@ -121,6 +123,7 @@ const storeSchema = new Schema<IStore>(
 );
 
 // High-speed compound indexes for 1M+ scale queries (Rule 10)
+storeSchema.index({ name: 1 });
 storeSchema.index({ status: 1, type: 1, city: 1, state: 1, createdAt: -1 });
 storeSchema.index({ name: "text", area: "text", city: "text", code: "text" });
 

@@ -11,7 +11,6 @@ import {
 } from "../schemas/location.schema.js";
 import {
   escapeRegex,
-  autoSeedLocationsIfEmpty,
   dedupeCaseInsensitive,
   cleanupLegacyLocationDuplicates,
 } from "./location.helpers.js";
@@ -22,8 +21,6 @@ import {
  */
 export async function getLocations(req: Request, res: Response): Promise<void> {
   try {
-    await autoSeedLocationsIfEmpty();
-
     const parseResult = locationQuerySchema.safeParse(req.query);
     if (!parseResult.success) {
       res.status(400).json({
@@ -103,9 +100,6 @@ export async function getLocations(req: Request, res: Response): Promise<void> {
  */
 export async function getLocationTree(_req: Request, res: Response): Promise<void> {
   try {
-    await autoSeedLocationsIfEmpty();
-    await cleanupLegacyLocationDuplicates();
-
     const locations = await Location.find({ active: true })
       .select("state district city")
       .sort({ state: 1, district: 1, city: 1 })
@@ -496,7 +490,11 @@ export async function quickAddLocation(req: Request, res: Response): Promise<voi
  */
 export async function updateLocation(req: Request, res: Response): Promise<void> {
   try {
-    const { id } = req.params;
+    const id = Array.isArray(req.params.id) ? req.params.id[0] || "" : req.params.id || "";
+    if (!/^[0-9a-fA-F]{24}$/.test(id)) {
+      res.status(400).json({ success: false, message: "Invalid location ID" });
+      return;
+    }
     const parseResult = updateLocationSchema.safeParse(req.body);
     if (!parseResult.success) {
       res.status(400).json({
@@ -551,7 +549,11 @@ export async function updateLocation(req: Request, res: Response): Promise<void>
  */
 export async function deleteLocation(req: Request, res: Response): Promise<void> {
   try {
-    const { id } = req.params;
+    const id = Array.isArray(req.params.id) ? req.params.id[0] || "" : req.params.id || "";
+    if (!/^[0-9a-fA-F]{24}$/.test(id)) {
+      res.status(400).json({ success: false, message: "Invalid location ID" });
+      return;
+    }
     const location = await Location.findByIdAndDelete(id);
 
     if (!location) {

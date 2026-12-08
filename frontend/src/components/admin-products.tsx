@@ -28,7 +28,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ProductDrawer, getDefaultGstRateForCategory } from "@/components/product-drawer";
 import { ProductDetailsDrawer } from "@/components/product-details-drawer";
-import { resolveApiUrl } from "@/lib/config";
+import { downloadAuthenticatedFile } from "@/lib/file-download";
 import { ProductDeleteDialog } from "@/components/product-delete-dialog";
 import { ProductImportDialog } from "@/components/product-import-dialog";
 import {
@@ -65,6 +65,7 @@ interface AdminProductsProps {
  * Integrated with TanStack Query, MongoDB backend, Zod validation, WebP upload, and reusable slide-over ProductDrawer.
  */
 export function AdminProducts(props: AdminProductsProps = {}) {
+  const { downloadCatalog: propsDownloadCatalog, products: propsProducts } = props;
   const ws = useWorkspaceData();
 
   // Filter & Search states
@@ -83,6 +84,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
 
   // Import spreadsheet dialog state
   const [importOpen, setImportOpen] = React.useState(false);
+  const [isExporting, setIsExporting] = React.useState(false);
 
   // TanStack Query Hooks (Rule 7)
   const productsQuery = useProductsQuery({
@@ -138,27 +140,25 @@ export function AdminProducts(props: AdminProductsProps = {}) {
 
   // Catalog CSV Export (Rule 1 & Rule 9)
   const downloadCatalog = React.useCallback(async () => {
-    if (props.downloadCatalog) {
-      props.downloadCatalog();
+    if (propsDownloadCatalog) {
+      propsDownloadCatalog();
+      return;
+    }
+    if (propsProducts && !productsQuery.data?.data) {
+      exportCatalogCsv(products);
+      toast.success("Product catalog exported to CSV");
       return;
     }
     try {
-      const res = await fetch(resolveApiUrl("/api/products/export"), { credentials: "include" });
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "Gopal_Camphor_Pricing.csv";
-        a.click();
-        URL.revokeObjectURL(url);
-        toast.success("All products exported to CSV");
-        return;
-      }
-    } catch {}
-    exportCatalogCsv(products);
-    toast.success("Product catalog exported to CSV");
-  }, [props.downloadCatalog, products]);
+      setIsExporting(true);
+      await downloadAuthenticatedFile("/api/products/export", "Gopal_Camphor_Pricing.csv");
+      toast.success("All products exported to CSV");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to export product catalog CSV");
+    } finally {
+      setIsExporting(false);
+    }
+  }, [propsDownloadCatalog, propsProducts, productsQuery.data?.data, products]);
 
   // Drawer Save Handlers
   const handleSaveCreate = async (payload: CreateProductPayload) => {
@@ -218,17 +218,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
       });
       toast.success(`${product.name} is now ${!product.active ? "Visible" : "Hidden"}`);
     } catch {
-      // Offline fallback toggle
-      ws.updateProduct({
-        id: product.id,
-        name: product.name,
-        category: product.category,
-        unit: product.unit,
-        description: product.description,
-        image: product.image,
-        images: product.images || [],
-        active: !product.active,
-      });
+      // Error toast is emitted by useToggleProductActiveMutation
     }
   };
 
@@ -280,10 +270,12 @@ export function AdminProducts(props: AdminProductsProps = {}) {
           </Button>
           <Button
             variant="outline"
+            disabled={isExporting}
             className="h-9 px-3.5 text-xs font-semibold gap-2 rounded-lg cursor-pointer"
-            onClick={downloadCatalog}
+            onClick={() => void downloadCatalog()}
           >
-            <FileSpreadsheet className="size-4" /> Export CSV
+            <FileSpreadsheet className="size-4" />
+            {isExporting ? "Exporting..." : "Export CSV"}
           </Button>
           <Button
             className="h-9 px-4 text-xs font-semibold gap-2 rounded-lg shadow-xs cursor-pointer"
@@ -532,6 +524,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
       <ProductImportDialog
         open={importOpen}
         onClose={() => setImportOpen(false)}
+        onSuccess={() => void productsQuery.refetch()}
       />
     </section>
   );

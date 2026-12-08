@@ -18,6 +18,29 @@ import { ENV } from "./config/env.js";
 const app = express();
 const server = http.createServer(app);
 
+// Trust first reverse-proxy hop (Render / Cloudflare) so rate limiters inspect real client IPs
+app.set("trust proxy", 1);
+
+const LAN_IPV4_RE =
+  /^(192\.168\.\d{1,3}\.\d{1,3}|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})$/;
+
+function isOriginAllowed(origin: string): boolean {
+  if (ENV.CORS_ORIGINS.includes(origin)) return true;
+  if (!ENV.isProduction) return true;
+
+  try {
+    const parsed = new URL(origin);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    // Strict hostname checks (never substring matches like localhost.attacker.com)
+    if (host === "localhost" || host === "127.0.0.1") return true;
+    if (LAN_IPV4_RE.test(host)) return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 // Connect to MongoDB
 connectDB();
 
@@ -31,15 +54,7 @@ app.use(
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin) return callback(null, true);
-      const isAllowed =
-        ENV.CORS_ORIGINS.includes(origin) ||
-        origin.endsWith(".trycloudflare.com") ||
-        origin.endsWith(".loca.lt") ||
-        origin.includes("localhost") ||
-        origin.includes("127.0.0.1") ||
-        /^https?:\/\/(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)/.test(origin);
-      if (isAllowed || !ENV.isProduction) {
+      if (!origin || isOriginAllowed(origin)) {
         return callback(null, true);
       }
       return callback(new Error(`CORS origin not allowed: ${origin}`));
@@ -47,6 +62,7 @@ app.use(
     credentials: true, // Allow HTTP-only cookies across requests
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
+    exposedHeaders: ["Content-Disposition"],
   })
 );
 
@@ -91,9 +107,30 @@ app.use((_req: Request, res: Response) => {
 });
 
 // Centralized Error Handling Middleware (Rule 9: readable error explanations)
-app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
   console.error("[Server Error]", err.stack || err.message);
-  res.status(500).json({
+
+  // Map client upload, CORS, and malformed JSON errors to 4xx instead of 500
+  if (err?.name === "MulterError" || err?.message?.includes("Unsupported") || err?.message?.includes("Invalid")) {
+    return res.status(400).json({
+      success: false,
+      message: err.message || "Invalid file upload request",
+    });
+  }
+  if (err?.message?.startsWith("CORS origin not allowed")) {
+    return res.status(403).json({
+      success: false,
+      message: err.message,
+    });
+  }
+  if (err?.type === "entity.parse.failed") {
+    return res.status(400).json({
+      success: false,
+      message: "Malformed JSON request body",
+    });
+  }
+
+  return res.status(err?.status || 500).json({
     success: false,
     message: ENV.isProduction ? "Internal server error" : err.message,
   });

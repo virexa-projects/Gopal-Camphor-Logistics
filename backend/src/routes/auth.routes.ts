@@ -43,8 +43,8 @@ router.post("/logout", logout);
 // Profile endpoints protected by HTTP-only cookie
 router.get("/me", authenticate, getMe);
 router.put("/profile", authenticate, validateBody(updateProfileSchema), updateProfile);
-router.put("/change-password", authenticate, validateBody(changePasswordSchema), changePassword);
-router.post("/upload-photo", authenticate, uploadProfilePhoto.single("photo"), convertToWebp, uploadStaffPhoto);
+router.put("/change-password", authLimiter, authenticate, validateBody(changePasswordSchema), changePassword);
+router.post("/upload-photo", authLimiter, authenticate, uploadProfilePhoto.single("photo"), convertToWebp, uploadStaffPhoto);
 
 // Dedicated Admin access verification route
 router.get("/verify-admin", authenticate, requireRole("admin"), (req, res) => {

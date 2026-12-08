@@ -105,7 +105,6 @@ export async function getCompanyPublic(_req: Request, res: Response): Promise<vo
         tagline: (admin as any)?.tagline || "Field sales",
         address: (admin as any)?.address || "",
         email: (admin as any)?.email || "",
-        phone: admin?.phone || "",
         gstin: (admin as any)?.gstin || "",
       },
     });
@@ -127,9 +126,12 @@ export async function getCompanyPublic(_req: Request, res: Response): Promise<vo
 export async function register(req: Request<{}, {}, RegisterInput>, res: Response): Promise<void> {
   try {
     const { phone, password, name } = req.body;
+    const normalizedPhone = phone.replace(/\D/g, "");
 
     // Check if phone already registered
-    const existingUser = await User.findOne({ phone }).lean();
+    const existingUser = await User.findOne({
+      $or: [{ phone }, ...(normalizedPhone ? [{ phone: normalizedPhone }] : [])],
+    }).lean();
     if (existingUser) {
       res.status(409).json({
         success: false,
@@ -158,14 +160,25 @@ export async function register(req: Request<{}, {}, RegisterInput>, res: Respons
     // Assign sequential Employee Code (EMP-001, EMP-002, ...) for first/registered account
     const staffId = await generateNextStaffId();
 
-    // Create user record
+    // Create user record with normalized digit phone
     const newUser = await User.create({
       staffId,
-      phone,
+      phone: normalizedPhone || phone.trim(),
       password: hashedPassword,
       name: name || (assignedRole === "admin" ? "System Admin" : "Field Executive"),
       role: assignedRole,
     });
+
+    // Guard against concurrent initial registration race creating two admin accounts
+    const postCount = await User.countDocuments({ role: "admin" });
+    if (postCount > 1) {
+      await User.findByIdAndDelete(newUser._id);
+      res.status(403).json({
+        success: false,
+        message: "Registration is closed. Please contact your administrator for staff access.",
+      });
+      return;
+    }
 
     // Generate JWT and set HTTP-only cookie
     const token = createToken({
@@ -206,13 +219,17 @@ export async function register(req: Request<{}, {}, RegisterInput>, res: Respons
 export async function login(req: Request<{}, {}, LoginInput>, res: Response): Promise<void> {
   try {
     const { phone, password } = req.body;
+    const rawPhone = phone.trim();
+    const digitsOnly = rawPhone.replace(/\D/g, "");
+    const tenDigit = digitsOnly.length > 10 ? digitsOnly.slice(-10) : digitsOnly;
+    const candidates = Array.from(new Set([rawPhone, digitsOnly, tenDigit].filter(Boolean)));
 
     // Fetch user and explicitly select password field
-    const user = await User.findOne({ phone }).select("+password");
+    const user = await User.findOne({ phone: { $in: candidates } }).select("+password");
     if (!user) {
       res.status(401).json({
         success: false,
-        message: "No account found with this phone number. Please register first.",
+        message: "Invalid phone number or password.",
       });
       return;
     }
@@ -225,7 +242,16 @@ export async function login(req: Request<{}, {}, LoginInput>, res: Response): Pr
     if (!isMatch) {
       res.status(401).json({
         success: false,
-        message: "Incorrect password. Please verify and try again.",
+        message: "Invalid phone number or password.",
+      });
+      return;
+    }
+
+    // Reject deactivated accounts
+    if (user.status !== "active") {
+      res.status(403).json({
+        success: false,
+        message: "Your account is inactive. Please contact your administrator.",
       });
       return;
     }

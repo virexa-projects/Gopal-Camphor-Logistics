@@ -222,8 +222,12 @@ export function DeleteStaffModal({ open, staff, onClose, onConfirm, isPending }:
             variant="destructive"
             disabled={isPending}
             onClick={async () => {
-              await onConfirm(staff.id);
-              onClose();
+              try {
+                await onConfirm(staff.id);
+                onClose();
+              } catch {
+                // Error toast handled by caller/mutation
+              }
             }}
             className="gap-2"
           >

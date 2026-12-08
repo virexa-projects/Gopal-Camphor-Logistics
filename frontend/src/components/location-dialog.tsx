@@ -53,57 +53,67 @@ export function LocationDialog({
   const [isActive, setIsActive] = React.useState(true);
   const [keepSelected, setKeepSelected] = React.useState(false);
 
+  const findCaseMatch = <T,>(record: Record<string, T> | undefined, target: string): T | undefined => {
+    if (!record) return undefined;
+    const lower = target.toLowerCase();
+    const key = Object.keys(record).find((k) => k.toLowerCase() === lower);
+    return key ? record[key] : undefined;
+  };
+
   // Master tree data
   const tree = treeQuery.data?.data;
   const availableStates = React.useMemo(() => tree?.states || [], [tree?.states]);
 
-  // Dynamic districts based on selected state
+  // Dynamic districts based on selected state (case-insensitive)
   const availableDistricts = React.useMemo(() => {
-    if (selectedState && tree?.districtsByState?.[selectedState]) {
-      return tree.districtsByState[selectedState];
+    if (selectedState) {
+      const matched = findCaseMatch(tree?.districtsByState, selectedState);
+      if (matched) return matched;
     }
     return tree?.districts || [];
   }, [selectedState, tree]);
 
-  // Existing cities in selected district or state
+  // Existing cities in selected district or state (case-insensitive)
   const existingDistrictCities = React.useMemo(() => {
-    if (selectedDistrict && tree?.citiesByDistrict?.[selectedDistrict]) {
-      return tree.citiesByDistrict[selectedDistrict];
+    if (selectedDistrict) {
+      const matchedDist = findCaseMatch(tree?.citiesByDistrict, selectedDistrict);
+      if (matchedDist) return matchedDist;
     }
-    if (selectedState && tree?.citiesByState?.[selectedState]) {
-      return tree.citiesByState[selectedState];
+    if (selectedState) {
+      const matchedState = findCaseMatch(tree?.citiesByState, selectedState);
+      if (matchedState) return matchedState;
     }
     return [];
   }, [selectedState, selectedDistrict, tree]);
 
-  // Populate form on edit or reset on open
+  // Populate form on edit or reset on open/close
   React.useEffect(() => {
-    if (open) {
-      if (editingLocation) {
-        setSelectedState(editingLocation.state || "");
-        setSelectedDistrict(editingLocation.district || "");
-        setCityInput(editingLocation.city || "");
-        setCityTags([]);
-        setIsActive(editingLocation.active ?? true);
-      } else {
-        // If keepSelected is false or initial opening, reset
-        if (!keepSelected) {
-          setSelectedState("");
-          setSelectedDistrict("");
-          setCityInput("");
-          setCityTags([]);
-          setIsActive(true);
-        }
-      }
+    if (!open) {
+      setKeepSelected(false);
+      return;
     }
-  }, [open, editingLocation]);
+    if (editingLocation) {
+      setKeepSelected(false);
+      setSelectedState(editingLocation.state || "");
+      setSelectedDistrict(editingLocation.district || "");
+      setCityInput(editingLocation.city || "");
+      setCityTags([]);
+      setIsActive(editingLocation.active ?? true);
+    } else if (!keepSelected) {
+      setSelectedState("");
+      setSelectedDistrict("");
+      setCityInput("");
+      setCityTags([]);
+      setIsActive(true);
+    }
+  }, [open, editingLocation, keepSelected]);
 
   // When state changes in add mode, check if current district belongs to it
   const handleStateChange = (newState: string) => {
     setSelectedState(newState);
     if (!isEditing && newState) {
-      const validDistricts = tree?.districtsByState?.[newState] || [];
-      if (selectedDistrict && !validDistricts.includes(selectedDistrict)) {
+      const validDistricts = findCaseMatch(tree?.districtsByState, newState) || [];
+      if (selectedDistrict && !validDistricts.some((d) => d.toLowerCase() === selectedDistrict.toLowerCase())) {
         setSelectedDistrict("");
       }
     }
@@ -144,81 +154,85 @@ export function LocationDialog({
 
     const trimmedDistrict = selectedDistrict.trim() || null;
 
-    if (isEditing && editingLocation) {
-      // Single edit
-      await updateMutation.mutateAsync(
-        {
-          id: editingLocation.id,
-          payload: {
+    try {
+      if (isEditing && editingLocation) {
+        // Single edit
+        await updateMutation.mutateAsync(
+          {
+            id: editingLocation.id,
+            payload: {
+              state: trimmedState,
+              district: trimmedDistrict,
+              city: cityInput.trim() || null,
+              active: isActive,
+            },
+          },
+          {
+            onSuccess: () => {
+              onOpenChange(false);
+              onSuccess?.();
+            },
+          }
+        );
+        return;
+      }
+
+      // Add mode: combine city tags and current input text
+      const pendingInputPieces = cityInput
+        .split(/[,;\n]/)
+        .map((p) => p.trim())
+        .filter(Boolean);
+
+      const allCitiesToAdd = Array.from(new Set([...cityTags, ...pendingInputPieces]));
+
+      if (allCitiesToAdd.length > 1) {
+        // Bulk add multiple cities under State & District in one shot!
+        await bulkCreateMutation.mutateAsync(
+          {
             state: trimmedState,
             district: trimmedDistrict,
-            city: cityInput.trim() || null,
+            cities: allCitiesToAdd,
             active: isActive,
           },
-        },
-        {
-          onSuccess: () => {
-            onOpenChange(false);
-            onSuccess?.();
+          {
+            onSuccess: () => {
+              if (keepSelected) {
+                setCityTags([]);
+                setCityInput("");
+                toast.info("State and district kept selected. You can add more locations now.");
+              } else {
+                onOpenChange(false);
+              }
+              onSuccess?.();
+            },
+          }
+        );
+      } else {
+        // Single or 1 city entry
+        const singleCity = allCitiesToAdd.length === 1 && allCitiesToAdd[0] ? allCitiesToAdd[0] : null;
+        await createMutation.mutateAsync(
+          {
+            state: trimmedState,
+            district: trimmedDistrict,
+            city: singleCity,
+            active: isActive,
           },
-        }
-      );
-      return;
-    }
-
-    // Add mode: combine city tags and current input text
-    const pendingInputPieces = cityInput
-      .split(/[,;\n]/)
-      .map((p) => p.trim())
-      .filter(Boolean);
-
-    const allCitiesToAdd = Array.from(new Set([...cityTags, ...pendingInputPieces]));
-
-    if (allCitiesToAdd.length > 1) {
-      // Bulk add multiple cities under State & District in one shot!
-      await bulkCreateMutation.mutateAsync(
-        {
-          state: trimmedState,
-          district: trimmedDistrict,
-          cities: allCitiesToAdd,
-          active: isActive,
-        },
-        {
-          onSuccess: () => {
-            if (keepSelected) {
-              setCityTags([]);
-              setCityInput("");
-              toast.info("State and district kept selected. You can add more locations now.");
-            } else {
-              onOpenChange(false);
-            }
-            onSuccess?.();
-          },
-        }
-      );
-    } else {
-      // Single or 1 city entry
-      const singleCity = allCitiesToAdd.length === 1 && allCitiesToAdd[0] ? allCitiesToAdd[0] : null;
-      await createMutation.mutateAsync(
-        {
-          state: trimmedState,
-          district: trimmedDistrict,
-          city: singleCity,
-          active: isActive,
-        },
-        {
-          onSuccess: () => {
-            if (keepSelected) {
-              setCityTags([]);
-              setCityInput("");
-              toast.info("State and district kept selected. You can add more locations now.");
-            } else {
-              onOpenChange(false);
-            }
-            onSuccess?.();
-          },
-        }
-      );
+          {
+            onSuccess: () => {
+              if (keepSelected) {
+                setCityTags([]);
+                setCityInput("");
+                toast.info("State and district kept selected. You can add more locations now.");
+              } else {
+                onOpenChange(false);
+              }
+              onSuccess?.();
+            },
+          }
+        );
+      }
+    } catch {
+      // Mutation error toast emitted by useLocations hooks
     }
   };
 

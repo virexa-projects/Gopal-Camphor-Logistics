@@ -9,6 +9,8 @@ import {
   type CreateStorePayload,
   type UpdateStorePayload,
 } from "@/lib/store-api";
+import { toast } from "sonner";
+import { LOCATIONS_QUERY_KEY, LOCATION_TREE_QUERY_KEY } from "./useLocations";
 
 export const STORES_QUERY_KEY = ["stores"] as const;
 export const STORE_FILTER_OPTIONS_KEY = ["store-filter-options"] as const;
@@ -55,6 +57,9 @@ export function useCreateStoreMutation() {
       queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
     },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to create store outlet");
+    },
   });
 }
 
@@ -70,6 +75,9 @@ export function useUpdateStoreMutation() {
       queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
     },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to update store outlet");
+    },
   });
 }
 
@@ -84,6 +92,9 @@ export function useDeleteStoreMutation() {
       queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
     },
+    onError: (err: any) => {
+      toast.error(err?.message || "Failed to delete store outlet");
+    },
   });
 }
 
@@ -97,6 +108,8 @@ export function useImportStoresMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
+      queryClient.invalidateQueries({ queryKey: LOCATIONS_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: LOCATION_TREE_QUERY_KEY });
     },
   });
 }

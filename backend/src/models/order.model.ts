@@ -6,6 +6,7 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export interface IOrderLine {
   productId: string;
   code?: string | undefined;
+  category?: string | undefined;
   name: string;
   unit: string;
   quantity: number;
@@ -16,6 +17,7 @@ export interface IOrderLine {
 
 export interface IOrder extends Document {
   orderNumber: string;
+  shareToken?: string | undefined;
   staffId: string;
   staffName: string;
   date: string;
@@ -44,6 +46,9 @@ export interface IOrder extends Document {
     type?: "percent" | "flat" | undefined;
     value?: number | undefined;
     amount: number;
+    camphorDiscount?: number | undefined;
+    otherDiscount?: number | undefined;
+    couponDiscount?: number | undefined;
     subtotalBeforeDiscount: number;
     netSubtotal: number;
     appliedAt?: string | undefined;
@@ -67,9 +72,10 @@ const orderLineSchema = new Schema<IOrderLine>(
   {
     productId: { type: String, required: true, trim: true },
     code: { type: String, trim: true, default: "" },
+    category: { type: String, trim: true, default: "" },
     name: { type: String, required: true, trim: true },
     unit: { type: String, required: true, default: "pack" },
-    quantity: { type: Number, required: true, min: 1 },
+    quantity: { type: Number, required: true, min: 0.1 },
     unitPrice: { type: Number, required: true, min: 0 },
     gstRate: { type: Number, required: true, min: 0, default: 0 },
     lineTotal: { type: Number, required: true, min: 0 },
@@ -85,6 +91,11 @@ const orderSchema = new Schema<IOrder>(
       unique: true,
       trim: true,
       index: true, // Direct index for O(1) order lookup
+    },
+    shareToken: {
+      type: String,
+      trim: true,
+      index: true, // Unguessable token for shared WhatsApp invoice/Excel links
     },
     staffId: {
       type: String,
@@ -142,6 +153,9 @@ const orderSchema = new Schema<IOrder>(
       type: { type: String, enum: ["percent", "flat"] },
       value: { type: Number, min: 0 },
       amount: { type: Number, min: 0 },
+      camphorDiscount: { type: Number, min: 0, default: 0 },
+      otherDiscount: { type: Number, min: 0, default: 0 },
+      couponDiscount: { type: Number, min: 0, default: 0 },
       subtotalBeforeDiscount: { type: Number, min: 0 },
       netSubtotal: { type: Number, min: 0 },
       appliedAt: { type: String },
@@ -173,10 +187,13 @@ const orderSchema = new Schema<IOrder>(
 );
 
 // High-performance compound indexes for 1M+ Records Scalability (Rule 10)
-orderSchema.index({ staffId: 1, createdAt: -1 });
+orderSchema.index({ createdAt: -1, orderNumber: -1 });
+orderSchema.index({ staffId: 1, createdAt: -1, orderNumber: -1 });
+orderSchema.index({ staffId: 1, date: -1 });
 orderSchema.index({ storeId: 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ date: -1, createdAt: -1 });
 orderSchema.index({ city: 1, createdAt: -1 });
+orderSchema.index({ storeName: 1, createdAt: -1 });
 
 export const Order = model<IOrder>("Order", orderSchema);

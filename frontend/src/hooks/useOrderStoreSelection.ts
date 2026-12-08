@@ -323,8 +323,8 @@ export function useOrderStoreSelection({
 
   const resetSelection = () => {
     isHydratingRef.current = false;
-    setState(assignedState || "");
-    setDistrict(assignedDistrict || "");
+    setState(assignedStatesList.length === 1 ? (assignedStatesList[0] || "") : "");
+    setDistrict(assignedDistrictsList.length === 1 ? (assignedDistrictsList[0] || "") : "");
     setCity("");
     setStoreName("");
     setStoreId("");

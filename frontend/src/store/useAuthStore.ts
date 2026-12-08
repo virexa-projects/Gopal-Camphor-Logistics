@@ -5,6 +5,7 @@ interface AuthState {
   user: AuthUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  hydrateFromStorage: () => void;
   setUser: (user: AuthUser | null) => void;
   setIsLoading: (loading: boolean) => void;
   clearUser: () => void;
@@ -22,17 +23,23 @@ function getStoredUser(): AuthUser | null {
   }
 }
 
-const initialUser = getStoredUser();
-
 /**
  * Zustand global store for client-side auth state (Rule 7).
- * Uses HTTP-only cookies on network layer — NO tokens or passwords in localStorage.
- * Non-sensitive user profile is cached locally to prevent flashes on Ctrl+R page refresh.
+ * Uses SSR-matched initial state (`null`) and hydrates cached profile cleanly on client mount
+ * to avoid React SSR hydration mismatches.
  */
 export const useAuthStore = create<AuthState>((set) => ({
-  user: initialUser,
-  isAuthenticated: !!initialUser,
-  isLoading: !initialUser,
+  user: null,
+  isAuthenticated: false,
+  isLoading: true,
+  hydrateFromStorage: () => {
+    const stored = getStoredUser();
+    if (stored) {
+      set({ user: stored, isAuthenticated: true, isLoading: false });
+    } else {
+      set({ isLoading: false });
+    }
+  },
   setUser: (user) => {
     try {
       if (typeof window !== "undefined") {

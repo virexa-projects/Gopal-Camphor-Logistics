@@ -4,7 +4,7 @@ import { useRequireStaff } from "@/components/field-session";
 import { redirectAdminFromFieldRoute } from "@/lib/field-route-guard";
 import { useOrderStoreSelection } from "@/hooks/useOrderStoreSelection";
 import { FieldHeader } from "@/components/field-header";
-import { todayIso, couponDiscount, eligibleCoupons, isCouponEligible } from "@/lib/coupons";
+import { todayIso, eligibleCoupons, isCouponEligible, type Coupon } from "@/lib/coupons";
 import { useOrderCartStore } from "@/store/useOrderCartStore";
 import { OrderStoreStep } from "@/components/order-store-step";
 import { OrderSendStep } from "@/components/order-send-step";
@@ -15,8 +15,8 @@ import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { OrderMobileBars } from "@/components/order-mobile-bars";
 import { OrderInnerHeader } from "@/components/order-inner-header";
 import { useAccurateGeolocation } from "@/lib/use-accurate-geolocation";
-import { resolveProductPrice, useWorkspaceData, type Product, type Store, type RegionalPrice } from "@/lib/workspace-data";
-import { resolveStoreProductPrice, matchAnyLocation } from "@/lib/price-resolver";
+import { useWorkspaceData, type Product, type Store, type RegionalPrice } from "@/lib/workspace-data";
+import { matchAnyLocation } from "@/lib/price-resolver";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useOrderSubmission } from "@/hooks/useOrderSubmission";
 import { useStoresQuery, useStoreFilterOptionsQuery } from "@/hooks/useStores";
@@ -25,6 +25,7 @@ import { useCouponsQuery } from "@/hooks/useCoupons";
 import { calculateStoreOrderDiscounts } from "@/lib/order-whatsapp";
 import { useOrderDeskSync, invalidateOrderDeskQueries } from "@/hooks/useOrderDeskSync";
 import { OrderCouponsPage } from "@/components/order-coupons-page";
+import { roundQty } from "@/lib/quantity";
 
 type OrderSearch = {
   step?: "details" | "products" | "send" | "coupons";
@@ -173,11 +174,12 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         return next;
       },
     });
+    window.scrollTo({ top: 0 });
   };
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All items");
-  const { cart, updateQuantity, clearCart, appliedCode, setAppliedCode, couponDismissed, setActiveStoreId, remark, setRemark } = useOrderCartStore();
+  const { cart, updateQuantity, clearCart, appliedCode, setAppliedCode, setCouponDismissed, couponDismissed, setActiveStoreId, remark, setRemark } = useOrderCartStore();
   const [shareNote, setShareNote] = useState("");
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [sheetQuantity, setSheetQuantity] = useState(1);
@@ -272,7 +274,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
           const product = availableProducts.find((item) => item.id === line.productId);
           if (!product) return null;
           const price = priceFor(product);
-          return { ...line, product, price, lineTotal: (price?.amount ?? 0) * line.quantity };
+          return { ...line, product, price, lineTotal: roundQty((price?.amount ?? 0) * line.quantity) };
         })
         .filter((line): line is NonNullable<typeof line> => line !== null),
     [cart, availableProducts],
@@ -282,16 +284,15 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   const couponsQuery = useCouponsQuery({ active: "true", limit: 200 });
 
   const liveCoupons = useMemo(() => {
-    const apiData = couponsQuery.data?.data;
-    if (apiData && Array.isArray(apiData) && apiData.length > 0) {
-      return apiData.map((c) => ({
+    if (couponsQuery.isSuccess && Array.isArray(couponsQuery.data?.data)) {
+      return couponsQuery.data.data.map((c) => ({
         id: c.id, code: c.code, title: c.title, minOrder: c.minOrder, maxOrder: c.maxOrder ?? null,
         type: c.type, value: c.value, maxDiscount: c.maxDiscount ?? null, validFrom: c.validFrom,
         validTill: c.validTill, agencies: c.agencies || [], active: c.active,
       }));
     }
-    return coupons;
-  }, [couponsQuery.data?.data, coupons]);
+    return couponsQuery.isError ? coupons : [];
+  }, [couponsQuery.isSuccess, couponsQuery.isError, couponsQuery.data?.data, coupons]);
 
   const subtotal = cartDetails.reduce((sum, line) => sum + line.lineTotal, 0);
   const gst = cartDetails.reduce((sum, line) => sum + line.lineTotal * ((line.price?.gstRate ?? 0) / 100), 0);
@@ -311,12 +312,24 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     setSavedOrderNumber("");
     setShareNote("");
   }, [cart, remark, appliedCode, storeId]);
+  const getIneligibleCouponNote = (applied: Coupon, orderTotal: number, ag: string) => {
+    if (orderTotal < applied.minOrder) return `${applied.code} requires min order of ₹${applied.minOrder.toLocaleString("en-IN")}. Add more items to re-apply.`;
+    if (applied.maxOrder != null && orderTotal > applied.maxOrder) return `${applied.code} is valid only up to ₹${applied.maxOrder.toLocaleString("en-IN")}.`;
+    if (applied.agencies?.length && !applied.agencies.includes(ag)) return `${applied.code} is not valid for ${ag || "this store category"}.`;
+    return `Coupon ${applied.code} is no longer eligible`;
+  };
+
+  useEffect(() => {
+    hasAutoAppliedRef.current = false;
+  }, [storeId]);
+
   useEffect(() => {
     if (appliedCode && appliedCoupon && !isCouponValid) {
-      setOfferNote(`${appliedCode} requires min order of ₹${appliedCoupon.minOrder.toLocaleString("en-IN")}. Add more items to re-apply.`);
+      setOfferNote(getIneligibleCouponNote(appliedCoupon, subtotal, agency));
       setAppliedCode("");
+      setCouponDismissed(false);
     }
-  }, [appliedCode, appliedCoupon, isCouponValid, setAppliedCode]);
+  }, [appliedCode, appliedCoupon, isCouponValid, subtotal, agency, setAppliedCode, setCouponDismissed]);
 
   // Auto-apply best available coupon when first eligible, unless dismissed by user (Rule 1 & Rule 7)
   useEffect(() => {
@@ -326,7 +339,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     }
   }, [appliedCode, couponDismissed, offers, setAppliedCode]);
 
-  const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const itemCount = roundQty(cart.reduce((sum, item) => sum + item.quantity, 0));
 
   function openProductSheet(productId: string) {
     const existing = cart.find((line) => line.productId === productId);
@@ -334,14 +347,15 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     setActiveProductId(productId);
   }
 
-  function confirmProductSheet() {
+  function confirmProductSheet(overrideQty?: number) {
     if (!activeProduct) return;
-    updateQuantity(activeProduct.id, sheetQuantity);
+    const qty = typeof overrideQty === "number" && overrideQty > 0 ? roundQty(overrideQty) : sheetQuantity;
+    updateQuantity(activeProduct.id, qty);
     setActiveProductId(null);
   }
 
   // Order submission hook (handles Backend API submission first, then WhatsApp dispatch, Rule 1)
-  const { openWhatsapp, clearSavedReceipt, isSubmitting, submitError } = useOrderSubmission({
+  const { openWhatsapp, clearSavedReceipt, savedShareToken, isSubmitting, submitError } = useOrderSubmission({
     savedOrderNumber,
     setSavedOrderNumber,
     setShareNote,
@@ -370,7 +384,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   if (step === "coupons") {
     return (
-      <main className="min-h-screen bg-[#f4f6fa] dark:bg-background text-foreground w-full">
+      <main className="min-h-screen bg-muted/30 dark:bg-background text-foreground w-full">
         <OrderCouponsPage
           allCoupons={liveCoupons}
           offers={offers}
@@ -380,12 +394,8 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
           onApplyCoupon={(code) => {
             setAppliedCode(code);
             setStep("send");
-            window.scrollTo({ top: 0 });
           }}
-          onBack={() => {
-            setStep("send");
-            window.scrollTo({ top: 0 });
-          }}
+          onBack={() => setStep("send")}
         />
       </main>
     );
@@ -446,10 +456,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 locationError={locationError}
                 onCaptureLocation={captureLocation}
                 detailsReady={detailsReady}
-                onContinue={() => {
-                  setStep("products");
-                  window.scrollTo({ top: 0 });
-                }}
+                onContinue={() => setStep("products")}
               />
             )}
 
@@ -464,10 +471,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 selectedStore={activeStore}
                 onSetSearch={setSearch}
                 onSetCategory={setCategory}
-                onBackToDetails={() => {
-                  setStep("details");
-                  window.scrollTo({ top: 0 });
-                }}
+                onBackToDetails={() => setStep("details")}
                 onOpenProductSheet={openProductSheet}
                 onUpdateQuantity={updateQuantity}
                 onClearCart={clearCart}
@@ -502,6 +506,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 remark={remark}
                 shareNote={shareNote}
                 savedOrderNumber={savedOrderNumber}
+                savedShareToken={savedShareToken}
                 isSaved={Boolean(savedOrderNumber || shareNote)}
                 isSubmitting={isSubmitting}
                 submitError={submitError}
@@ -511,19 +516,10 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 onUpdateQuantity={updateQuantity}
                 onClearCart={clearCart}
                 onStartNextOrder={handleStartNextOrder}
-                onBackToProducts={() => {
-                  setStep("products");
-                  window.scrollTo({ top: 0 });
-                }}
-                onBackToDetails={() => {
-                  setStep("details");
-                  window.scrollTo({ top: 0 });
-                }}
+                onBackToProducts={() => setStep("products")}
+                onBackToDetails={() => setStep("details")}
                 onSendWhatsapp={openWhatsapp}
-                onViewAllCoupons={() => {
-                  setStep("coupons");
-                  window.scrollTo({ top: 0 });
-                }}
+                onViewAllCoupons={() => setStep("coupons")}
               />
             )}
 
@@ -547,10 +543,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
               couponCode={appliedCoupon?.code}
               onUpdateQuantity={updateQuantity}
               onClearCart={clearCart}
-              onContinueToSend={() => {
-                setStep("send");
-                window.scrollTo({ top: 0 });
-              }}
+              onContinueToSend={() => setStep("send")}
             />
           </div>
         </div>
@@ -565,10 +558,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
           selectedStore={activeStore}
           isSaved={Boolean(savedOrderNumber || shareNote)}
           isSubmitting={isSubmitting}
-          onContinueToSend={() => {
-            setStep("send");
-            window.scrollTo({ top: 0 });
-          }}
+          onContinueToSend={() => setStep("send")}
           onSendWhatsapp={openWhatsapp}
           onStartNextOrder={handleStartNextOrder}
         />

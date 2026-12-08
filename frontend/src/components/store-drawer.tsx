@@ -145,12 +145,14 @@ export function StoreDrawer({
     validate: validateWithZod(storeClientSchema),
     onSubmit: async (values) => {
       try {
-        // Auto-save location hierarchy to Master Location DB
-        void quickAddLocationMutation.mutateAsync({
-          state: values.state.trim(),
-          district: values.district?.trim() || null,
-          city: values.city.trim(),
-        });
+        // Auto-save location hierarchy to Master Location DB (ignore duplicates/non-fatal errors)
+        await quickAddLocationMutation
+          .mutateAsync({
+            state: values.state.trim(),
+            district: values.district?.trim() || null,
+            city: values.city.trim(),
+          })
+          .catch(() => {});
 
         if (isEditing && store) {
           await onSaveUpdate(store.id, {
@@ -195,37 +197,43 @@ export function StoreDrawer({
   const currentState = formik.values.state?.trim();
   const currentDistrict = formik.values.district?.trim();
 
+  const findCaseMatch = <T,>(record: Record<string, T> | undefined, target?: string): T | undefined => {
+    if (!record || !target) return undefined;
+    const lower = target.toLowerCase();
+    const key = Object.keys(record).find((k) => k.toLowerCase() === lower);
+    return key ? record[key] : undefined;
+  };
+
   const districtsList = React.useMemo(() => {
-    let list: string[] = [];
-    if (currentState && districtsByState[currentState]) {
-      list = [...districtsByState[currentState], ...extraDistricts];
-    } else {
-      list = [...(masterDistricts || []), ...(sampleDistricts || []), ...extraDistricts];
-    }
+    const matched = findCaseMatch(districtsByState, currentState);
+    const list = matched
+      ? [...matched, ...extraDistricts]
+      : [...(masterDistricts || []), ...(sampleDistricts || []), ...extraDistricts];
     return Array.from(new Set(list)).filter(Boolean).sort();
   }, [currentState, districtsByState, masterDistricts, sampleDistricts, extraDistricts]);
 
   const citiesList = React.useMemo(() => {
-    let list: string[] = [];
-    if (currentDistrict && citiesByDistrict[currentDistrict]) {
-      list = [...citiesByDistrict[currentDistrict], ...extraCities];
-    } else if (currentState && citiesByState[currentState]) {
-      list = [...citiesByState[currentState], ...extraCities];
-    } else {
-      list = [...(masterCities || []), ...(sampleCities || []), ...extraCities];
-    }
+    const byDist = findCaseMatch(citiesByDistrict, currentDistrict);
+    const byState = findCaseMatch(citiesByState, currentState);
+    const list = byDist
+      ? [...byDist, ...extraCities]
+      : byState
+        ? [...byState, ...extraCities]
+        : [...(masterCities || []), ...(sampleCities || []), ...extraCities];
     return Array.from(new Set(list)).filter(Boolean).sort();
   }, [currentState, currentDistrict, citiesByDistrict, citiesByState, masterCities, sampleCities, extraCities]);
+
+  const resetStoreForm = formik.resetForm;
 
   // Automatically reset form fields when drawer is closed so Add Outlet starts clean
   React.useEffect(() => {
     if (!open) {
-      formik.resetForm();
+      resetStoreForm();
       setExtraStates([]);
       setExtraCities([]);
       setExtraDistricts([]);
     }
-  }, [open]);
+  }, [open, resetStoreForm]);
 
   return (
     <Sheet open={open} onOpenChange={(v) => !v && onClose()}>

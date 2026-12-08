@@ -16,6 +16,7 @@ const SAVED_ORDER_CACHE_KEY = "gk-last-saved-order";
 interface SavedOrderReceipt {
   signature: string;
   orderNumber: string;
+  shareToken?: string | undefined;
   shareNote: string;
 }
 
@@ -75,6 +76,8 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
   const createOrderMutation = useCreateOrderMutation();
   const isSubmittingRef = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [savedShareToken, setSavedShareToken] = useState<string>("");
+  const { savedOrderNumber, setSavedOrderNumber, setShareNote } = params;
 
   // Signature uniquely identifying current store + cart + discounts + remark to prevent duplicate DB saves on Back/reload
   const orderSignature = useMemo(() => {
@@ -97,11 +100,14 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
       if (!raw) return;
       const parsed = JSON.parse(raw) as Partial<SavedOrderReceipt>;
       if (parsed.signature === orderSignature && parsed.orderNumber) {
-        if (!params.savedOrderNumber) {
-          params.setSavedOrderNumber(parsed.orderNumber);
+        if (!savedOrderNumber) {
+          setSavedOrderNumber(parsed.orderNumber);
+        }
+        if (parsed.shareToken) {
+          setSavedShareToken((prev) => prev || parsed.shareToken || "");
         }
         if (parsed.shareNote) {
-          params.setShareNote(parsed.shareNote);
+          setShareNote(parsed.shareNote);
         }
       } else if (parsed.signature && parsed.signature !== orderSignature) {
         window.sessionStorage.removeItem(SAVED_ORDER_CACHE_KEY);
@@ -109,7 +115,7 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
     } catch {
       // Ignore storage parsing errors
     }
-  }, [orderSignature, params.selectedStore, params.cartDetails.length]);
+  }, [orderSignature, params.selectedStore, params.cartDetails.length, savedOrderNumber, setSavedOrderNumber, setShareNote]);
 
   async function openWhatsapp() {
     if (isSubmittingRef.current) return;
@@ -123,6 +129,7 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
 
     setSubmitError(null);
     let orderNum = params.savedOrderNumber;
+    let activeShareToken = savedShareToken;
 
     // 1. Strictly save to backend database FIRST before redirecting to WhatsApp
     if (!orderNum) {
@@ -147,6 +154,7 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
 
         const res = await createOrderMutation.mutateAsync(payload);
         orderNum = res.data.orderNumber;
+        activeShareToken = res.data.shareToken || "";
         if (!orderNum) {
           throw new Error("Order was not confirmed by server. Please try again.");
         }
@@ -186,12 +194,14 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
 
         const note = `Order ${orderNum} saved in database. Redirecting to WhatsApp (+${APP_CONFIG.whatsappTargetPhone}).`;
         params.setSavedOrderNumber(orderNum);
+        setSavedShareToken(activeShareToken);
         params.setShareNote(note);
 
         try {
           const receipt: SavedOrderReceipt = {
             signature: orderSignature,
             orderNumber: orderNum,
+            shareToken: activeShareToken,
             shareNote: note,
           };
           window.sessionStorage.setItem(SAVED_ORDER_CACHE_KEY, JSON.stringify(receipt));
@@ -211,6 +221,7 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
     // 2. Database save confirmed — now build message and redirect to WhatsApp
     const whatsappUrl = buildWhatsappOrderUrl({
       orderNumber: orderNum,
+      shareToken: activeShareToken,
       selectedStore: params.selectedStore,
       city: params.city,
       agency: params.agency,
@@ -236,6 +247,7 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
 
   function clearSavedReceipt() {
     setSubmitError(null);
+    setSavedShareToken("");
     params.setSavedOrderNumber("");
     params.setShareNote("");
     if (typeof window !== "undefined") {
@@ -250,6 +262,7 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
   return {
     openWhatsapp,
     clearSavedReceipt,
+    savedShareToken,
     isSubmitting: createOrderMutation.isPending,
     submitError,
   };

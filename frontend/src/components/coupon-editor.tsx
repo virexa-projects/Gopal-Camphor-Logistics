@@ -7,11 +7,12 @@ import type { Coupon } from "@/lib/coupons";
 
 type Draft = Omit<Coupon, "id"> & { id?: string };
 
-export function CouponEditor({ coupon, coupons, agencies = [], open, onClose, onSave, onDelete }: {
+export function CouponEditor({ coupon, coupons, agencies = [], open, isSaving = false, onClose, onSave, onDelete }: {
   coupon: Coupon | null;
   coupons: Coupon[];
   agencies?: string[];
   open: boolean;
+  isSaving?: boolean;
   onClose: () => void;
   onSave: (coupon: Draft) => void;
   onDelete: (id: string) => void;
@@ -56,18 +57,21 @@ export function CouponEditor({ coupon, coupons, agencies = [], open, onClose, on
     setConfirmingDelete(false);
   }, [open, coupon]);
 
-  const cleanCode = code.trim().toUpperCase();
+  const cleanCode = code.trim().toUpperCase().replace(/\s/g, "");
   const duplicate = coupons.some((item) => item.id !== coupon?.id && item.code.toUpperCase() === cleanCode);
   const min = Number(minOrder);
   const max = maxOrder.trim() ? Number(maxOrder) : null;
   const amount = Number(value);
+  const maxDiscNum = maxDiscount.trim() ? Number(maxDiscount) : null;
   const errors = [
+    cleanCode.length > 0 && cleanCode.length < 2 && "Code must be at least 2 characters.",
     duplicate && "This code already exists.",
-    max != null && max <= min && "Maximum must be more than the minimum.",
+    max != null && (Number.isNaN(max) || max <= min) && "Maximum must be more than the minimum.",
+    maxDiscNum != null && (Number.isNaN(maxDiscNum) || maxDiscNum < 0) && "Max discount cannot be negative.",
     type === "percent" && amount > 100 && "Percent can't be above 100.",
     validFrom && validTill && validTill < validFrom && "End date is before start date.",
   ].filter(Boolean) as string[];
-  const ready = cleanCode && title.trim() && minOrder.trim() && min >= 0 && amount > 0 && !errors.length;
+  const ready = cleanCode.length >= 2 && title.trim() && minOrder.trim() && !Number.isNaN(min) && min >= 0 && !Number.isNaN(amount) && amount > 0 && !errors.length;
 
   function handleGenerateCode() {
     const prefixes = ["GK", "SAVE", "FEST", "DEAL", "BULK"];
@@ -104,7 +108,7 @@ export function CouponEditor({ coupon, coupons, agencies = [], open, onClose, on
                 code: cleanCode, title: title.trim(), minOrder: min, maxOrder: max, type, value: amount,
                 maxDiscount: type === "percent" && maxDiscount.trim() ? Number(maxDiscount) : null,
                 validFrom: validFrom || undefined, validTill: validTill || undefined,
-                agencies: [], active, // Empty array = Apply to all agencies in backend
+                agencies: coupon?.agencies ?? [], active, // Preserve existing agency restrictions on edit
               });
             }}>
               <p className="rounded-md bg-secondary px-3 py-2 text-[11px] leading-5 text-muted-foreground">
@@ -168,7 +172,7 @@ export function CouponEditor({ coupon, coupons, agencies = [], open, onClose, on
                 </div>
               </fieldset>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className={label}>Valid from (optional)<Input className="mt-1.5" type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} /></label>
                 <label className={label}>Valid till (optional)<Input className="mt-1.5" type="date" value={validTill} onChange={(e) => setValidTill(e.target.value)} /></label>
               </div>
@@ -182,7 +186,7 @@ export function CouponEditor({ coupon, coupons, agencies = [], open, onClose, on
 
               <div className="sticky bottom-0 mt-auto -mx-5 flex items-center gap-2 border-t border-border bg-background px-5 py-4 md:-mx-6 md:px-6">
                 {coupon && <Button type="button" variant="ghost" className="gap-2 text-destructive" onClick={() => setConfirmingDelete(true)}><Trash2 className="size-4" />Delete</Button>}
-                <Button type="submit" className="ml-auto gap-2" disabled={!ready}>
+                <Button type="submit" className="ml-auto gap-2" disabled={!ready || isSaving}>
                   {coupon ? <><Save className="size-4" />Save changes</> : <><TicketPercent className="size-4" />Add offer</>}
                 </Button>
               </div>

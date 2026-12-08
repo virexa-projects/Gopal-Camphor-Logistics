@@ -18,19 +18,26 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
   });
 
   const subtotal = order.lines?.length
-    ? Math.round(order.lines.reduce((s, l) => s + (l.lineTotal || l.unitPrice * l.quantity), 0) * 100) / 100
+    ? Math.round(order.lines.reduce((s, l) => s + (l.lineTotal ?? l.unitPrice * l.quantity), 0) * 100) / 100
     : order.subtotal;
   const gst = order.lines?.length
-    ? Math.round(order.lines.reduce((s, l) => s + ((l.lineTotal || l.unitPrice * l.quantity) * (l.gstRate / 100)), 0) * 100) / 100
+    ? Math.round(order.lines.reduce((s, l) => s + ((l.lineTotal ?? l.unitPrice * l.quantity) * (l.gstRate / 100)), 0) * 100) / 100
     : order.gst;
+  const camphorDisc = Math.round((order.camphorDiscount || 0) * 100) / 100;
+  const otherDisc = Math.round((order.otherDiscount || 0) * 100) / 100;
+  const couponDisc = Math.round((order.couponDiscount || 0) * 100) / 100;
   const discount = Math.round(Math.min(order.discount || 0, subtotal) * 100) / 100;
-  const grandTotal = Math.round((subtotal - discount + gst) * 100) / 100;
+  const grandTotal = Math.max(0, Math.round((subtotal - discount + gst) * 100) / 100);
 
-  const mapsLink =
+  const rawMapsUrl =
     order.mapsUrl ||
     (order.latitude && order.longitude
       ? `https://www.google.com/maps?q=${order.latitude},${order.longitude}`
       : "");
+  const mapsLink = /^https?:\/\//i.test(rawMapsUrl) ? rawMapsUrl : "";
+  const excelTokenSuffix = order.shareToken
+    ? `?token=${encodeURIComponent(order.shareToken)}`
+    : "";
 
   const itemRows = order.lines
     .map(
@@ -306,7 +313,7 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
 <body>
   <div class="invoice-card">
     <div class="actions-bar">
-      <a href="/api/orders/${escapeHtml(order.orderNumber)}/excel" class="btn" style="background: #16a34a; text-decoration: none;">
+      <a href="/api/orders/${escapeHtml(order.orderNumber)}/excel${escapeHtml(excelTokenSuffix)}" class="btn" style="background: #16a34a; text-decoration: none;">
         📊 Download Excel (.xlsx)
       </a>
       <button type="button" class="btn btn-outline" id="btnPrint">
@@ -337,7 +344,7 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
       <div class="info-box">
         <div class="info-title">Billed To (Store / Agency Outlet)</div>
         <p style="font-weight: 700; font-size: 14px; color: #0f172a; margin-bottom: 3px;">
-          ${escapeHtml(store?.name || order.storeName || "VISHNU POOJA STORES")}
+          ${escapeHtml(store?.name || order.storeName || "Customer Outlet")}
           ${(store?.code || order.storeId) ? `<span style="font-size: 11px; background: #e2e8f0; color: #1e293b; padding: 2px 6px; border-radius: 4px; margin-left: 6px; font-weight: 700;">${escapeHtml(store?.code || order.storeId)}</span>` : ""}
         </p>
         ${(store?.address) ? `<p style="font-size: 12px; color: #334155; margin-bottom: 2px;">${escapeHtml(store.address)}</p>` : ""}
@@ -361,7 +368,7 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
           📍 <strong>Verified Physical Store Visit GPS Proof:</strong> ${order.latitude.toFixed(6)}°, ${order.longitude.toFixed(6)}°
           ${order.accuracy ? `(±${order.accuracy}m satellite accuracy)` : ""}
         </div>
-        ${mapsLink ? `<a href="${mapsLink}" target="_blank" rel="noopener noreferrer" class="location-btn">View on Google Maps ↗</a>` : ""}
+        ${mapsLink ? `<a href="${escapeHtml(mapsLink)}" target="_blank" rel="noopener noreferrer" class="location-btn">View on Google Maps ↗</a>` : ""}
       </div>
     `
         : ""
@@ -393,14 +400,41 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
           <span style="font-family: monospace;">${formatMoney(subtotal)}</span>
         </div>
         ${
-          discount > 0
+          camphorDisc > 0
             ? `
           <div class="totals-row" style="color: #059669;">
-            <span>Discount ${order.couponCode ? `(${escapeHtml(order.couponCode)})` : ""}:</span>
-            <span style="font-family: monospace;">-${formatMoney(discount)}</span>
+            <span>Camphor Discount:</span>
+            <span style="font-family: monospace;">-${formatMoney(camphorDisc)}</span>
           </div>
         `
             : ""
+        }
+        ${
+          otherDisc > 0
+            ? `
+          <div class="totals-row" style="color: #059669;">
+            <span>Other Product Discount:</span>
+            <span style="font-family: monospace;">-${formatMoney(otherDisc)}</span>
+          </div>
+        `
+            : ""
+        }
+        ${
+          couponDisc > 0
+            ? `
+          <div class="totals-row" style="color: #059669;">
+            <span>Coupon Discount${order.couponCode ? ` (${escapeHtml(order.couponCode)})` : ""}:</span>
+            <span style="font-family: monospace;">-${formatMoney(couponDisc)}</span>
+          </div>
+        `
+            : discount > 0 && camphorDisc === 0 && otherDisc === 0
+              ? `
+          <div class="totals-row" style="color: #059669;">
+            <span>Discount${order.couponCode ? ` (${escapeHtml(order.couponCode)})` : ""}:</span>
+            <span style="font-family: monospace;">-${formatMoney(discount)}</span>
+          </div>
+        `
+              : ""
         }
         <div class="totals-row">
           <span>Total GST Tax:</span>

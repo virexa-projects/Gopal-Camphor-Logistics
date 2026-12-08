@@ -57,23 +57,32 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
     return allStates.map((s) => ({ value: s, label: s }));
   }, [allStates]);
 
+  const getDistrictsForState = React.useCallback(
+    (stateName: string): string[] => {
+      const target = stateName.toLowerCase();
+      const key = Object.keys(districtsByState).find((k) => k.toLowerCase() === target);
+      return key ? districtsByState[key] || [] : [];
+    },
+    [districtsByState]
+  );
+
   const districtOptions = React.useMemo(() => {
     if (selectedStates.length === 0) return [];
     const allDistricts: string[] = [];
     selectedStates.forEach((st) => {
-      const list = districtsByState[st] || [];
+      const list = getDistrictsForState(st);
       list.forEach((d) => {
         if (!allDistricts.includes(d)) allDistricts.push(d);
       });
     });
     return allDistricts.sort().map((d) => ({ value: d, label: d }));
-  }, [selectedStates, districtsByState]);
+  }, [selectedStates, getDistrictsForState]);
 
   const handleStatesChange = (newStates: string[]) => {
     setSelectedStates(newStates);
     const validDistricts = new Set<string>();
     newStates.forEach((st) => {
-      const list = districtsByState[st] || [];
+      const list = getDistrictsForState(st);
       list.forEach((d) => validDistricts.add(d));
     });
     setSelectedDistricts((prev) => prev.filter((d) => validDistricts.has(d)));
@@ -122,17 +131,20 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
       return;
     }
 
-    // Set immediate local object URL for instant preview feedback
+    // Set immediate local object URL for instant preview feedback, revoking after upload/failure
     const localBlob = URL.createObjectURL(file);
     setPreviewUrl(localBlob);
 
     try {
       const res = await uploadPhotoMutation.mutateAsync(file);
       setPhoto(res.photoUrl);
+      setPreviewUrl(res.photoUrl);
       toast.success("Profile photo uploaded successfully");
     } catch (err: any) {
       toast.error(err.message || "Failed to upload photo");
       setPreviewUrl(photo); // Revert to previous photo on failure
+    } finally {
+      URL.revokeObjectURL(localBlob);
     }
   };
 

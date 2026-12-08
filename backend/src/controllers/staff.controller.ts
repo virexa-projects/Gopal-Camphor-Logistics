@@ -7,7 +7,7 @@ import {
   ResetStaffPasswordInput,
   ResetStaffPhoneInput,
 } from "../schemas/staff.schema.js";
-import { ensureUserStaffId, generateNextStaffId } from "../utils/staff-id.js";
+import { generateNextStaffId } from "../utils/staff-id.js";
 
 /**
  * GET /api/staff
@@ -57,18 +57,9 @@ export async function getStaffList(req: Request, res: Response) {
 
     const totalPages = Math.ceil(total / limit) || 1;
 
-    // Backfill missing Employee Codes (e.g., initial registered admin account) oldest-first within page
-    const enrichedStaff = [...staff];
-    for (let i = enrichedStaff.length - 1; i >= 0; i--) {
-      const member = enrichedStaff[i];
-      if (member && !member.staffId) {
-        member.staffId = await ensureUserStaffId(member._id.toString(), member.staffId);
-      }
-    }
-
     res.json({
       success: true,
-      data: enrichedStaff.map((s) => ({
+      data: staff.map((s) => ({
         ...s,
         id: s._id.toString(),
       })),
@@ -105,14 +96,12 @@ export async function getStaffById(req: Request, res: Response) {
       });
     }
 
-    const staffId = await ensureUserStaffId(staff._id.toString(), staff.staffId);
-
     res.json({
       success: true,
       data: {
         ...staff,
         id: staff._id.toString(),
-        staffId,
+        staffId: staff.staffId || "",
       },
     });
   } catch (error: any) {
@@ -206,11 +195,17 @@ export async function updateStaff(req: Request, res: Response) {
       });
     }
 
-    // Protect against self-demotion or self-deactivation if caller is the only active admin
+    // Protect against self-demotion or self-deactivation
     if (req.user?.id === id && updates.status === "inactive") {
       return res.status(400).json({
         success: false,
         message: "You cannot deactivate your own current admin account",
+      });
+    }
+    if (req.user?.id === id && updates.role !== undefined && updates.role !== "admin") {
+      return res.status(400).json({
+        success: false,
+        message: "You cannot remove your own admin role while signed in",
       });
     }
 

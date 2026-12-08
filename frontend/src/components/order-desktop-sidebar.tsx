@@ -1,23 +1,29 @@
 import { useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { ChevronLeft, ClipboardList, LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ChevronLeft, ClipboardList, History, LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceData } from "@/lib/workspace-data";
 import { useSignOut } from "@/components/field-session";
 import { useCompanyInfo } from "@/hooks/useAuth";
+import { useAuthStore } from "@/store/useAuthStore";
 import { SafeImage } from "@/components/ui/safe-image";
 
 export function OrderDesktopSidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const pathname = useLocation({ select: (l) => l.pathname });
   const { currentStaff } = useWorkspaceData();
+  const authUser = useAuthStore((s) => s.user);
   const handleSignOut = useSignOut();
   const { companyName, companyLogo, companyTagline } = useCompanyInfo();
 
+  const staffDisplayName = authUser?.name || currentStaff?.name || (authUser?.phone ? `+91 ${authUser.phone}` : "");
+  const isSignedIn = Boolean(authUser || currentStaff);
+
   const items = [
     { to: "/" as const, label: "New order", icon: ClipboardList },
+    { to: "/orders" as const, label: "Order history", icon: History },
   ];
-  const initials = (currentStaff?.name ?? "").split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+  const initials = staffDisplayName.split(" ").filter(Boolean).map((p) => p[0]).join("").slice(0, 2).toUpperCase() || "GK";
 
   return (
     <aside aria-label="Desktop navigation" className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-3 py-5 lg:flex ${collapsed ? "w-[76px]" : "w-[224px]"}`}>
@@ -62,11 +68,11 @@ export function OrderDesktopSidebar() {
       </nav>
 
       <div className="mt-auto border-t border-sidebar-border pt-4">
-        {currentStaff && (
+        {isSignedIn && (
           <div className={`mt-3 flex items-center gap-2.5 rounded-md border border-sidebar-border bg-card p-2 shadow-xs ${collapsed ? "flex-col" : ""}`}>
             <Link to="/account" title="Account details" className={`flex min-w-0 items-center gap-2.5 ${collapsed ? "" : "flex-1"}`}>
               <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/15 text-[11px] font-bold text-primary">{initials}</span>
-              {!collapsed && <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{currentStaff.name}</span><span className="block truncate text-[10px] text-muted-foreground">Account details</span></span>}
+              {!collapsed && <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{staffDisplayName}</span><span className="block truncate text-[10px] text-muted-foreground">Account details</span></span>}
             </Link>
             <Button variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-foreground" onClick={handleSignOut} aria-label="Sign out" title="Sign out"><LogOut className="size-4" /></Button>
           </div>

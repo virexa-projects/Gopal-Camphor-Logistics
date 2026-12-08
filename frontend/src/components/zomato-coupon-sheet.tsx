@@ -108,8 +108,20 @@ export function ZomatoCouponSheet({
     if (!trimmed) return;
 
     const matched = couponsPool.find((c) => c.code.toUpperCase() === trimmed);
-    if (!matched) {
+    if (!matched || !matched.active) {
       setPromoError(`Coupon "${trimmed}" not found or inactive`);
+      return;
+    }
+    if (matched.validFrom && today < matched.validFrom) {
+      setPromoError(`Code ${trimmed} is only valid starting ${matched.validFrom}.`);
+      return;
+    }
+    if (matched.validTill && today > matched.validTill) {
+      setPromoError(`Code ${trimmed} expired on ${matched.validTill}.`);
+      return;
+    }
+    if (matched.agencies?.length && (!agency || !matched.agencies.includes(agency))) {
+      setPromoError(`Code ${trimmed} is not applicable for agency "${agency}".`);
       return;
     }
     if (subtotal < matched.minOrder) {

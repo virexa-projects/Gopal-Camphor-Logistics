@@ -13,6 +13,7 @@ import {
   type UpdateLocationPayload,
 } from "@/lib/location-api";
 import { toast } from "sonner";
+import { STORE_FILTER_OPTIONS_KEY } from "./useStores";
 
 export const LOCATIONS_QUERY_KEY = ["locations"] as const;
 export const LOCATION_TREE_QUERY_KEY = ["locations", "tree"] as const;
@@ -57,7 +58,8 @@ export function useCreateLocationMutation() {
     mutationFn: (payload: CreateLocationPayload) => createLocationApi(payload),
     onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: LOCATIONS_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ["stores", "filter-options"] });
+      queryClient.invalidateQueries({ queryKey: LOCATION_TREE_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
       toast.success(response.message || "Location created successfully");
     },
     onError: (error: any) => {
@@ -76,7 +78,8 @@ export function useBulkCreateLocationMutation() {
     mutationFn: (payload: BulkCreateLocationPayload) => bulkCreateLocationsApi(payload),
     onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: LOCATIONS_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ["stores", "filter-options"] });
+      queryClient.invalidateQueries({ queryKey: LOCATION_TREE_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
       toast.success(response.message || "Locations added successfully");
     },
     onError: (error: any) => {
@@ -96,7 +99,8 @@ export function useQuickAddLocationMutation() {
     mutationFn: (payload: QuickAddLocationPayload) => quickAddLocationApi(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: LOCATIONS_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ["stores", "filter-options"] });
+      queryClient.invalidateQueries({ queryKey: LOCATION_TREE_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
     },
     onError: (error: any) => {
       console.warn("[QuickAddLocation Error]", error);
@@ -115,7 +119,8 @@ export function useUpdateLocationMutation() {
       updateLocationApi(id, payload),
     onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: LOCATIONS_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ["stores", "filter-options"] });
+      queryClient.invalidateQueries({ queryKey: LOCATION_TREE_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
       toast.success(response.message || "Location updated successfully");
     },
     onError: (error: any) => {
@@ -134,7 +139,8 @@ export function useDeleteLocationMutation() {
     mutationFn: (id: string) => deleteLocationApi(id),
     onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: LOCATIONS_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ["stores", "filter-options"] });
+      queryClient.invalidateQueries({ queryKey: LOCATION_TREE_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
       toast.success(response.message || "Location removed");
     },
     onError: (error: any) => {

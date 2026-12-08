@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ClipboardList, History, LogOut } from "lucide-react";
 import { useWorkspaceData, type StaffMember } from "@/lib/workspace-data";
 import { useAuthStore } from "@/store/useAuthStore";
+import { useOrderCartStore } from "@/store/useOrderCartStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
 
@@ -60,8 +61,19 @@ export function useSignOut() {
   const queryClient = useQueryClient();
 
   return async () => {
-    // 1. Immediately clear workspace staff session
+    // 1. Immediately clear workspace staff session & per-user cart/receipt/GPS cache
     signOut();
+    useOrderCartStore.getState().clearCart();
+    useOrderCartStore.getState().setActiveStoreId(null);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("gopal_camphor_order_cart_v1");
+        window.sessionStorage.removeItem("gk-last-saved-order");
+        window.sessionStorage.removeItem("gk_active_gps_location");
+      } catch {
+        // Ignore storage errors
+      }
+    }
     // 2. Clear client-side Zustand auth state
     clearUser();
     // 3. Clear all cached TanStack queries (including auth and admin queries)
@@ -74,6 +86,7 @@ export function useSignOut() {
       // Backend may be offline or already unauthenticated, continue cleanly
     } finally {
       clearUser();
+      useOrderCartStore.getState().clearCart();
       queryClient.clear();
       window.location.replace("/login");
     }
