@@ -148,3 +148,15 @@ Pushing to `master` triggers `.github/workflows/deploy.yml`, which:
 2. Connects to the Hostinger VPS over SSH using GitHub repository secrets (`HOSTINGER_HOST`, `HOSTINGER_USER`, `HOSTINGER_SSH_KEY`, and optional `HOSTINGER_PORT` / `HOSTINGER_APP_DIR`, defaulting to `/var/www/gopalcamphor/Gopal-Camphor-Logistics`).
 3. Preserves server-side `backend/.env` and `frontend/.env` files across `git reset --hard`, rebuilds, reloads PM2 via `ecosystem.config.cjs`, and checks `/health` and `/`.
 
+### Nginx Reverse Proxy & SSL (`marketing.gopalcamphor.in`)
+
+Use [`nginx/marketing.gopalcamphor.in.conf`](./nginx/marketing.gopalcamphor.in.conf) (note the required `.conf` extension for `include /etc/nginx/sites-enabled/*.conf;`):
+
+```sh
+sudo cp /var/www/gopalcamphor/Gopal-Camphor-Logistics/nginx/marketing.gopalcamphor.in.conf /etc/nginx/sites-available/marketing.conf
+sudo ln -sf /etc/nginx/sites-available/marketing.conf /etc/nginx/sites-enabled/marketing.conf
+sudo nginx -t
+sudo systemctl restart nginx
+sudo certbot --nginx -d marketing.gopalcamphor.in
+```
+

@@ -64,11 +64,17 @@ jobs:
 
           install -m 700 -d ~/.ssh
           trap 'rm -f ~/.ssh/hostinger_deploy_key' EXIT
-          printf '%s\n' "$SSH_KEY" > ~/.ssh/hostinger_deploy_key
+          # Strip Windows CRLF characters so copied private keys load cleanly in OpenSSH
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/hostinger_deploy_key
           chmod 600 ~/.ssh/hostinger_deploy_key
-          ssh-keyscan -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts
+          ssh-keyscan -T 15 -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
 
-          ssh -i ~/.ssh/hostinger_deploy_key -p "$PORT" -o BatchMode=yes "${SSH_USER}@${SSH_HOST}" \
+          ssh -i ~/.ssh/hostinger_deploy_key \
+            -p "$PORT" \
+            -o BatchMode=yes \
+            -o ConnectTimeout=20 \
+            -o StrictHostKeyChecking=accept-new \
+            "${SSH_USER}@${SSH_HOST}" \
             bash -s -- "$TARGET_DIR" "$DEPLOY_BRANCH" << 'ENDSSH'
           set -euo pipefail
           TARGET_DIR="$1"
