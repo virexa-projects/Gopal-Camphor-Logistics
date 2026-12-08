@@ -61,6 +61,10 @@ function normalizeHeaderKey(header: string): { key: string; exact: boolean } {
     return { key: "basicRate", exact: false };
   }
 
+  if (clean === "image" || clean === "imageurl" || clean === "photourl" || clean === "photo") {
+    return { key: "image", exact: true };
+  }
+
   return { key: clean, exact: false };
 }
 
@@ -91,6 +95,16 @@ interface ParsedProductRow {
   pack: string;
   basicRate: number;
   gstRate: number;
+  imageUrl?: string | undefined;
+}
+
+function resolveOptionalImageUrl(raw: string | undefined): string | undefined {
+  const val = (raw || "").trim();
+  if (!val) return undefined;
+  if (val.startsWith("/uploads/") || /^https?:\/\/.+/i.test(val)) {
+    return val;
+  }
+  return undefined;
 }
 
 /**
@@ -198,6 +212,8 @@ export async function importProducts(req: Request, res: Response) {
       }
       const gstRate = !isNaN(rawGst) && rawGst >= 0 && rawGst <= 100 ? Number(rawGst.toFixed(2)) : 0;
 
+      const imageUrl = resolveOptionalImageUrl(rowData["image"]);
+
       parsedByCode.set(code, {
         code,
         category,
@@ -206,6 +222,7 @@ export async function importProducts(req: Request, res: Response) {
         pack,
         basicRate,
         gstRate,
+        ...(imageUrl ? { imageUrl } : {}),
       });
     });
 
@@ -219,82 +236,68 @@ export async function importProducts(req: Request, res: Response) {
     }
 
     const DEFAULT_IMAGE = "/uploads/products/gopal-camphor-original.webp";
-    const hasProductNoColumn = mappedKeys.has("productNo");
 
-    // 3. Single indexed lookup + single bulkWrite instead of N*2 sequential DB queries
+    // 3. Insert-only: check existing DB records by unique code and NEVER overwrite or delete existing products or images
     const codes = parsedRows.map((r) => r.code);
     const existingDocs = await Product.find({ code: { $in: codes } })
-      .select("_id code name")
+      .select("code")
       .lean();
-    const existingMap = new Map(existingDocs.map((d) => [d.code, d._id.toString()]));
+    const existingCodes = new Set(
+      existingDocs.map((d) => String(d.code || "").trim().toUpperCase())
+    );
 
-    let createdCount = 0;
-    let updatedCount = 0;
-    const processedProducts: Array<{ id: string; name: string; code: string; isNew: boolean }> = [];
+    const newRows = parsedRows.filter((item) => !existingCodes.has(item.code));
+    const skippedCount = parsedRows.length - newRows.length;
 
-    const bulkOps = parsedRows.map((item) => {
-      const existingId = existingMap.get(item.code);
-      if (existingId) {
-        updatedCount++;
-        processedProducts.push({ id: existingId, name: item.name, code: item.code, isNew: false });
-        const updateSet: Record<string, unknown> = {
-          code: item.code,
+    let createdDocs: Array<{ _id: any; name: string; code: string }> = [];
+    if (newRows.length > 0) {
+      const documentsToInsert = newRows.map((item) => {
+        const resolvedImg = item.imageUrl || DEFAULT_IMAGE;
+        return {
           name: item.name,
+          code: item.code,
+          productNo: item.productNo,
           category: item.category,
           unit: item.pack,
           pack: item.pack,
           basicRate: item.basicRate,
           gstRate: item.gstRate,
+          description: `${item.category} - ${item.pack}`,
+          image: resolvedImg,
+          images: [resolvedImg],
           active: true,
         };
-        if (hasProductNoColumn) {
-          updateSet["productNo"] = item.productNo;
-        }
-        return {
-          updateOne: {
-            filter: { code: item.code },
-            update: { $set: updateSet },
-          },
-        };
-      }
+      });
+      createdDocs = await Product.insertMany(documentsToInsert, { ordered: false });
 
-      createdCount++;
-      processedProducts.push({ id: "", name: item.name, code: item.code, isNew: true });
-      return {
-        insertOne: {
-          document: {
-            name: item.name,
-            code: item.code,
-            productNo: item.productNo,
-            category: item.category,
-            unit: item.pack,
-            pack: item.pack,
-            basicRate: item.basicRate,
-            gstRate: item.gstRate,
-            description: `${item.category} - ${item.pack}`,
-            image: DEFAULT_IMAGE,
-            images: [DEFAULT_IMAGE],
-            active: true,
-          },
-        },
-      };
-    });
+      // Broadcast instant real-time websocket update only when new products are added
+      try {
+        broadcastCatalogUpdate("PRODUCTS_UPDATED");
+      } catch {}
+    }
 
-    await Product.bulkWrite(bulkOps, { ordered: false });
+    const createdCount = createdDocs.length;
+    const processedProducts = createdDocs.slice(0, 50).map((doc) => ({
+      id: doc._id.toString(),
+      name: doc.name,
+      code: doc.code,
+      isNew: true,
+    }));
 
-    // Broadcast instant real-time websocket update to active clients
-    try {
-      broadcastCatalogUpdate("PRODUCTS_UPDATED");
-    } catch {}
+    const message =
+      createdCount > 0
+        ? `Added ${createdCount} new product(s) (${skippedCount} existing skipped — existing data & images preserved).`
+        : `No new products added — all ${skippedCount} row(s) already exist (existing data & images preserved).`;
 
     res.status(200).json({
       success: true,
-      message: `Successfully processed ${parsedRows.length} products: ${createdCount} created, ${updatedCount} updated.`,
+      message,
       data: {
         totalRows: parsedRows.length,
         createdCount,
-        updatedCount,
-        products: processedProducts.slice(0, 50),
+        updatedCount: 0,
+        skippedCount,
+        products: processedProducts,
       },
     });
   } catch (error: any) {

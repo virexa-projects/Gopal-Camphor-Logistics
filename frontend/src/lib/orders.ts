@@ -1,4 +1,5 @@
 import { APP_CONFIG } from "@/lib/config";
+import { roundQty } from "@/lib/quantity";
 
 export type OrderLine = {
   productId: string;
@@ -20,6 +21,8 @@ export type Order = {
   date: string; // YYYY-MM-DD local
   storeId: string;
   storeName: string;
+  state?: string | undefined;
+  district?: string | undefined;
   area: string;
   city: string;
   agency: string;
@@ -83,7 +86,16 @@ export function orderTotals(
     camphor > 0 || other > 0 || coupon > 0 ? camphor + other + coupon : order.discount || 0;
   const discount = round2(Math.min(Math.max(effectiveDiscount, 0), subtotal));
   const total = Math.max(0, round2(subtotal - discount + gst));
-  return { subtotal, discount, gst, total, items: order.lines.reduce((s, l) => s + l.quantity, 0), couponDiscount: coupon };
+  return {
+    subtotal,
+    discount,
+    gst,
+    total,
+    items: roundQty(order.lines.reduce((s, l) => s + l.quantity, 0)),
+    camphorDiscount: camphor,
+    otherDiscount: other,
+    couponDiscount: coupon,
+  };
 }
 
 export type OrderFilters = {
@@ -133,7 +145,15 @@ export function groupOrdersByDay(list: Order[]) {
     .map(([date, items]) => ({ date, items: items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)) }));
 }
 
-export function orderWhatsappText(o: Order, storeDetails?: { state?: string | undefined; district?: string | undefined }) {
+export function orderWhatsappText(
+  o: Order,
+  storeDetails?: {
+    state?: string | undefined;
+    district?: string | undefined;
+    camphorDiscount?: number | undefined;
+    otherDiscount?: number | undefined;
+  }
+) {
   const t = orderTotals(o);
   const r = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -146,7 +166,8 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
       : "");
 
   const excelBase = APP_CONFIG.apiUrl.replace(/\/+$/, "") || origin;
-  const excelUrl = `${excelBase}/api/orders/${o.number}/excel`;
+  const tokenQuery = o.shareToken ? `?token=${encodeURIComponent(o.shareToken)}` : "";
+  const excelUrl = `${excelBase}/api/orders/${o.number}/excel${tokenQuery}`;
   const locationUrl =
     o.mapsUrl ||
     (o.latitude && o.longitude ? `https://www.google.com/maps?q=${o.latitude},${o.longitude}` : "");
@@ -176,8 +197,8 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
     ...o.lines.map((l) => `• ${l.name} × ${l.quantity} — ${r(l.unitPrice * l.quantity)}`),
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Subtotal: ${r(t.subtotal)}`,
-    `Camphor Discount${(storeDetails as any)?.camphorDiscount ? ` (${(storeDetails as any).camphorDiscount}%)` : ""}: ${o.camphorDiscount && o.camphorDiscount > 0 ? `-${r(o.camphorDiscount)}` : "₹0.00"}`,
-    `Other Product Discount${(storeDetails as any)?.otherDiscount ? ` (${(storeDetails as any).otherDiscount}%)` : ""}: ${o.otherDiscount && o.otherDiscount > 0 ? `-${r(o.otherDiscount)}` : "₹0.00"}`,
+    `Camphor Discount${storeDetails?.camphorDiscount ? ` (${storeDetails.camphorDiscount}%)` : ""}: ${o.camphorDiscount && o.camphorDiscount > 0 ? `-${r(o.camphorDiscount)}` : "₹0.00"}`,
+    `Other Product Discount${storeDetails?.otherDiscount ? ` (${storeDetails.otherDiscount}%)` : ""}: ${o.otherDiscount && o.otherDiscount > 0 ? `-${r(o.otherDiscount)}` : "₹0.00"}`,
     `Coupon Discount${o.couponCode ? ` (${o.couponCode})` : ""}: ${t.couponDiscount > 0 ? `-${r(t.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `-${r(t.discount)}` : "₹0.00")}`,
     `GST Tax: ${r(t.gst)}`,
     `*TOTAL AMOUNT: ${r(t.total)}*`,

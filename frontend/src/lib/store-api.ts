@@ -173,6 +173,7 @@ export async function importStores(file: File): Promise<{
   message: string;
   created: number;
   updated: number;
+  skipped?: number;
   total: number;
   errors?: string[];
 }> {

@@ -152,26 +152,26 @@ export function OrderSendStep({
 
         {/* Order Saved Success Banner with Start Next Order */}
         {isOrderSaved && (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-foreground">
+          <div className="rounded-xl border border-success/30 bg-success/10 p-4 text-foreground">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="size-5 shrink-0 text-success" />
                 <div>
                   <p className="text-sm font-semibold">
                     Order {savedOrderNumber || "Saved"} Dispatched!
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Order recorded in system & WhatsApp opened.
+                    Order recorded in system &amp; WhatsApp opened.
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {savedOrderNumber && (
                   <a
                     href={resolveApiUrl(`/api/orders/${savedOrderNumber}/excel${savedShareToken ? `?token=${encodeURIComponent(savedShareToken)}` : ""}`)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-600/40 bg-white dark:bg-card px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors shadow-xs"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-success/40 bg-card px-3 text-xs font-semibold text-success hover:bg-success/10 transition-colors shadow-xs"
                   >
                     <Download className="size-3.5" /> Download Excel (.xlsx)
                   </a>
@@ -179,7 +179,7 @@ export function OrderSendStep({
                 {onStartNextOrder && (
                   <Button
                     size="sm"
-                    className="shrink-0 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer font-semibold shadow-xs"
+                    className="shrink-0 gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground cursor-pointer font-semibold shadow-xs"
                     onClick={onStartNextOrder}
                   >
                     <PlusCircle className="size-4" /> Start Next Order
@@ -206,12 +206,12 @@ export function OrderSendStep({
               {selectedStore && (selectedStore.camphorDiscount || selectedStore.otherDiscount) ? (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   {selectedStore.camphorDiscount ? (
-                    <span className="inline-flex items-center rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span className="inline-flex items-center rounded bg-success/10 px-1.5 py-0.5 text-[10px] font-semibold text-success">
                       Camphor: {selectedStore.camphorDiscount}%
                     </span>
                   ) : null}
                   {selectedStore.otherDiscount ? (
-                    <span className="inline-flex items-center rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                    <span className="inline-flex items-center rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
                       Other: {selectedStore.otherDiscount}%
                     </span>
                   ) : null}
@@ -221,7 +221,7 @@ export function OrderSendStep({
               {/* High-accuracy GPS coords display */}
               {hasCoordinates && location ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded-md">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-success/10 px-2 py-0.5 font-semibold text-success">
                     <Navigation className="size-3" />
                     GPS Verified{location.accuracy > 0 ? ` (±${location.accuracy}m)` : ""}
                   </span>
@@ -320,7 +320,7 @@ export function OrderSendStep({
                   </div>
 
                   {/* Mobile Quantity Stepper & Total Bar */}
-                  <div className="mt-2.5 flex items-center justify-between border-t border-dashed border-border/60 pt-2 pl-0 xs:pl-10 sm:hidden">
+                  <div className="mt-2.5 flex items-center justify-between border-t border-dashed border-border/60 pt-2 sm:hidden">
                     <QuantityStepper
                       label={line.product.name}
                       value={line.quantity}
@@ -446,7 +446,7 @@ export function OrderSendStep({
                 href={resolveApiUrl(`/api/orders/${savedOrderNumber}/excel${savedShareToken ? `?token=${encodeURIComponent(savedShareToken)}` : ""}`)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-emerald-700 transition-colors shadow-xs"
+                className="inline-flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-lg border border-success/40 bg-success/10 px-4 text-xs sm:text-sm font-semibold text-success hover:bg-success/15 transition-colors shadow-xs"
               >
                 <Download className="size-4" /> Download Order Excel (.xlsx)
               </a>

@@ -194,7 +194,7 @@ export function StoreImportDialog({
           </div>
           <DialogTitle className="text-lg font-semibold">Import Stores Spreadsheet</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground mt-1">
-            Upload your CSV (.csv) or Excel (.xlsx) spreadsheet. Stores will be automatically added or updated in your master inventory.
+            Upload your CSV (.csv) or Excel (.xlsx) spreadsheet. Only new stores not already in the database will be added — existing stores remain untouched.
           </DialogDescription>
         </DialogHeader>
 

@@ -25,6 +25,7 @@ import { useCouponsQuery } from "@/hooks/useCoupons";
 import { calculateStoreOrderDiscounts } from "@/lib/order-whatsapp";
 import { useOrderDeskSync, invalidateOrderDeskQueries } from "@/hooks/useOrderDeskSync";
 import { OrderCouponsPage } from "@/components/order-coupons-page";
+import { roundQty } from "@/lib/quantity";
 
 type OrderSearch = {
   step?: "details" | "products" | "send" | "coupons";
@@ -273,7 +274,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
           const product = availableProducts.find((item) => item.id === line.productId);
           if (!product) return null;
           const price = priceFor(product);
-          return { ...line, product, price, lineTotal: (price?.amount ?? 0) * line.quantity };
+          return { ...line, product, price, lineTotal: roundQty((price?.amount ?? 0) * line.quantity) };
         })
         .filter((line): line is NonNullable<typeof line> => line !== null),
     [cart, availableProducts],
@@ -338,7 +339,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     }
   }, [appliedCode, couponDismissed, offers, setAppliedCode]);
 
-  const itemCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+  const itemCount = roundQty(cart.reduce((sum, item) => sum + item.quantity, 0));
 
   function openProductSheet(productId: string) {
     const existing = cart.find((line) => line.productId === productId);
@@ -348,7 +349,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   function confirmProductSheet(overrideQty?: number) {
     if (!activeProduct) return;
-    const qty = typeof overrideQty === "number" && overrideQty >= 1 ? overrideQty : sheetQuantity;
+    const qty = typeof overrideQty === "number" && overrideQty > 0 ? roundQty(overrideQty) : sheetQuantity;
     updateQuantity(activeProduct.id, qty);
     setActiveProductId(null);
   }

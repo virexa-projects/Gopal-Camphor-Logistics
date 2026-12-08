@@ -17,6 +17,7 @@ export function useOrdersQuery(params: {
   limit?: number | undefined;
   search?: string | undefined;
   storeId?: string | undefined;
+  store?: string | undefined;
   staffId?: string | undefined;
   city?: string | undefined;
   agency?: string | undefined;
@@ -45,7 +46,7 @@ export function useCreateOrderMutation() {
       queryClient.invalidateQueries({ queryKey: ORDERS_QUERY_KEY });
       toast.success(`Order ${response.data.orderNumber} placed successfully!`);
     },
-    onError: (error: any) => {
+    onError: (error: Error) => {
       const msg = error?.message || "Failed to submit order to server";
       toast.error(msg);
     },
@@ -78,7 +79,7 @@ export function useUpdateOrderStatusMutation() {
         toast.info(`Order status updated`);
       }
     },
-    onError: (error: any) => {
+    onError: (error: Error) => {
       const msg = error?.message || "Failed to update order status";
       toast.error(msg);
     },

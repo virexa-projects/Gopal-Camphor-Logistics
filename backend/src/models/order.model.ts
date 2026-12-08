@@ -75,7 +75,7 @@ const orderLineSchema = new Schema<IOrderLine>(
     category: { type: String, trim: true, default: "" },
     name: { type: String, required: true, trim: true },
     unit: { type: String, required: true, default: "pack" },
-    quantity: { type: Number, required: true, min: 1 },
+    quantity: { type: Number, required: true, min: 0.1 },
     unitPrice: { type: Number, required: true, min: 0 },
     gstRate: { type: Number, required: true, min: 0, default: 0 },
     lineTotal: { type: Number, required: true, min: 0 },
@@ -189,9 +189,11 @@ const orderSchema = new Schema<IOrder>(
 // High-performance compound indexes for 1M+ Records Scalability (Rule 10)
 orderSchema.index({ createdAt: -1, orderNumber: -1 });
 orderSchema.index({ staffId: 1, createdAt: -1, orderNumber: -1 });
+orderSchema.index({ staffId: 1, date: -1 });
 orderSchema.index({ storeId: 1, createdAt: -1 });
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ date: -1, createdAt: -1 });
 orderSchema.index({ city: 1, createdAt: -1 });
+orderSchema.index({ storeName: 1, createdAt: -1 });
 
 export const Order = model<IOrder>("Order", orderSchema);

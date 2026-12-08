@@ -3,14 +3,10 @@ import mongoose from "mongoose";
 import { Store } from "../models/store.model.js";
 import { broadcastCatalogUpdate } from "../websocket.js";
 import type { CreateStoreInput, UpdateStoreInput } from "../schemas/store.schema.js";
+import { allocateNextSequence } from "../utils/counter.js";
 
-/**
- * Helper to auto-generate the next unique store code (STR-1001, STR-1002, etc.)
- */
-async function generateNextStoreCode(): Promise<string> {
+async function resolveMaxStoreSeq(): Promise<number> {
   const stores = await Store.find({ code: { $regex: /^STR-\d+$/ } })
-    .sort({ createdAt: -1, _id: -1 })
-    .limit(500)
     .select("code")
     .lean();
 
@@ -18,22 +14,28 @@ async function generateNextStoreCode(): Promise<string> {
   for (const s of stores) {
     if (s.code) {
       const match = s.code.match(/^STR-(\d+)$/);
-      if (match && match[1]) {
+      if (match?.[1]) {
         const num = parseInt(match[1], 10);
-        if (num > maxSeq) {
-          maxSeq = num;
-        }
+        if (!isNaN(num) && num > maxSeq) maxSeq = num;
       }
     }
   }
+  return maxSeq;
+}
 
-  // Double check candidate does not exist in collection
-  let candidateSeq = maxSeq + 1;
-  while (await Store.exists({ code: `STR-${candidateSeq}` })) {
-    candidateSeq++;
+/**
+ * Helper to atomically generate the next unique store code (STR-1001, STR-1002, etc.) (Rule 10).
+ */
+async function generateNextStoreCode(): Promise<string> {
+  for (let i = 0; i < 15; i++) {
+    const seq = await allocateNextSequence("store_str", resolveMaxStoreSeq);
+    const candidate = `STR-${seq}`;
+    const exists = await Store.exists({ code: candidate });
+    if (!exists) return candidate;
   }
 
-  return `STR-${candidateSeq}`;
+  const fallbackSeq = await allocateNextSequence("store_str", resolveMaxStoreSeq);
+  return `STR-${fallbackSeq}`;
 }
 
 /**

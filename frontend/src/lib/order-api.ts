@@ -9,7 +9,12 @@ export const clientOrderLineSchema = z.object({
   category: z.string().optional(),
   name: z.string().min(1, "Product name is required"),
   unit: z.string().default("pack"),
-  quantity: z.number().int().positive("Quantity must be greater than 0"),
+  quantity: z
+    .number()
+    .min(0.1, "Quantity must be at least 0.1")
+    .refine((value) => Math.abs(Math.round(value * 10) - value * 10) < 1e-6, {
+      message: "Quantity can have at most 1 decimal place (e.g., 1.1, 1.9, 2, 2.1)",
+    }),
   unitPrice: z.number().nonnegative("Unit price cannot be negative"),
   gstRate: z.number().nonnegative().default(0),
 });
@@ -99,15 +104,14 @@ export interface OrderListResponse {
     limit: number;
     total: number;
     totalPages: number;
+    totalAmount?: number;
   };
 }
 
-import { APP_CONFIG } from "@/lib/config";
-
-const API_BASE = APP_CONFIG.apiUrl;
+import { resolveApiUrl } from "@/lib/config";
 
 async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${endpoint}`, {
+  const response = await fetch(resolveApiUrl(endpoint), {
     ...options,
     credentials: "include", // Send & receive HTTP-only cookies
     headers: {
@@ -120,9 +124,9 @@ async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise
 
   if (!response.ok) {
     const errorMsg = data.message || `Request failed with status ${response.status}`;
-    const error = new Error(errorMsg);
-    (error as any).status = response.status;
-    (error as any).errors = data.errors;
+    const error = new Error(errorMsg) as Error & { status?: number; errors?: unknown };
+    error.status = response.status;
+    error.errors = data.errors;
     throw error;
   }
 
@@ -153,6 +157,7 @@ export async function getOrders(params: {
   limit?: number | undefined;
   search?: string | undefined;
   storeId?: string | undefined;
+  store?: string | undefined;
   staffId?: string | undefined;
   city?: string | undefined;
   agency?: string | undefined;
@@ -165,8 +170,9 @@ export async function getOrders(params: {
   if (params.limit) qs.set("limit", String(params.limit));
   if (params.search) qs.set("search", params.search);
   if (params.storeId) qs.set("storeId", params.storeId);
+  if (params.store && params.store !== "All stores") qs.set("store", params.store);
   if (params.staffId) qs.set("staffId", params.staffId);
-  if (params.city) qs.set("city", params.city);
+  if (params.city && params.city !== "All cities") qs.set("city", params.city);
   if (params.agency && params.agency !== "All agencies") qs.set("agency", params.agency);
   if (params.status) qs.set("status", params.status);
   if (params.from) qs.set("from", params.from);

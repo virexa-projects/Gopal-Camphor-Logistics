@@ -15,6 +15,20 @@ function resolveRequiredSecret(envValue: string | undefined, devFallback: string
   return devFallback;
 }
 
+const resolvedMongoUri = isProduction
+  ? process.env.MONGODB_URI?.trim() ||
+    process.env.MONGO_URI?.trim() ||
+    "mongodb://127.0.0.1:27017/gopal_camphor_logistics"
+  : process.env.MONGO_URI?.trim() ||
+    process.env.MONGODB_URI?.trim() ||
+    "mongodb://127.0.0.1:27017/gopal_camphor_logistics";
+
+if (isProduction && resolvedMongoUri.includes("YOUR_PASSWORD")) {
+  throw new Error(
+    "[ENV] Replace YOUR_PASSWORD in MONGODB_URI (backend/.env) before starting in production."
+  );
+}
+
 /**
  * Production-ready typed environment configuration for Backend API (Rule 8 & Rule 9).
  */
@@ -23,8 +37,9 @@ export const ENV = {
   NODE_ENV: nodeEnv,
   isProduction,
 
-  // Database Connection
-  MONGO_URI: process.env.MONGO_URI || "mongodb://127.0.0.1:27017/gopal_camphor_logistics",
+  // Database Connection: uses MONGODB_URI first in production and MONGO_URI first in development
+  MONGO_URI: resolvedMongoUri,
+  MONGODB_URI: resolvedMongoUri,
 
   // Authentication & Security (must be provided via environment in production)
   JWT_SECRET: resolveRequiredSecret(

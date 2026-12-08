@@ -35,6 +35,9 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
       ? `https://www.google.com/maps?q=${order.latitude},${order.longitude}`
       : "");
   const mapsLink = /^https?:\/\//i.test(rawMapsUrl) ? rawMapsUrl : "";
+  const excelTokenSuffix = order.shareToken
+    ? `?token=${encodeURIComponent(order.shareToken)}`
+    : "";
 
   const itemRows = order.lines
     .map(
@@ -310,7 +313,7 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
 <body>
   <div class="invoice-card">
     <div class="actions-bar">
-      <a href="/api/orders/${escapeHtml(order.orderNumber)}/excel" class="btn" style="background: #16a34a; text-decoration: none;">
+      <a href="/api/orders/${escapeHtml(order.orderNumber)}/excel${escapeHtml(excelTokenSuffix)}" class="btn" style="background: #16a34a; text-decoration: none;">
         📊 Download Excel (.xlsx)
       </a>
       <button type="button" class="btn btn-outline" id="btnPrint">

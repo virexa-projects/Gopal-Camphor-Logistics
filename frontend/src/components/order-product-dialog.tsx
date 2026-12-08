@@ -1,7 +1,9 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Minus, Plus, ShoppingCart, X } from "lucide-react";
+import { parseDecimalQty, roundQty, sanitizeDecimalInput, stepQty } from "@/lib/quantity";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ProductNoBadge } from "@/components/product-no-badge";
 import { ProductGallery } from "@/components/product-gallery";
 import { productPhotos } from "@/lib/product-photos";
 import { formatRupees, type Product, type RegionalPrice } from "@/lib/workspace-data";
@@ -30,9 +32,22 @@ export function OrderProductDialog({
   onClose,
 }: OrderProductDialogProps) {
   const [localInput, setLocalInput] = useState<string>(String(quantity || 1));
+  const localInputRef = useRef(localInput);
+  localInputRef.current = localInput;
+  const lastProductIdRef = useRef<string | undefined>(product?.id);
 
   useEffect(() => {
-    setLocalInput(String(quantity || 1));
+    const productChanged = lastProductIdRef.current !== product?.id;
+    lastProductIdRef.current = product?.id;
+    if (productChanged) {
+      setLocalInput(String(quantity || 1));
+      return;
+    }
+    const cur = localInputRef.current;
+    if (cur.endsWith(".") || cur === "") return;
+    if (parseDecimalQty(cur) !== (quantity || 1)) {
+      setLocalInput(String(quantity || 1));
+    }
   }, [quantity, product?.id]);
 
   // Bulletproof background scroll lock for mobile & desktop viewports (Rule 1 & Rule 6)
@@ -77,52 +92,47 @@ export function OrderProductDialog({
   if (!product) return null;
 
   const handleDecrement = () => {
-    const current = parseInt(localInput, 10) || quantity || 1;
-    const next = Math.max(1, current - 1);
+    const current = parseDecimalQty(localInput) ?? (quantity || 1);
+    const next = current > 1 ? Math.max(0.1, roundQty(current - 1)) : stepQty(current, -0.1, 0.1, 99999);
     setLocalInput(String(next));
     onQuantityChange(next);
   };
 
   const handleIncrement = () => {
-    const current = parseInt(localInput, 10) || quantity || 1;
-    const next = current + 1;
+    const current = parseDecimalQty(localInput) ?? (quantity || 1);
+    const next = stepQty(current, 1, 0.1, 99999);
     setLocalInput(String(next));
     onQuantityChange(next);
   };
 
   const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const clean = event.target.value.replace(/\D/g, "");
+    const clean = sanitizeDecimalInput(event.target.value);
     setLocalInput(clean);
 
-    if (clean !== "") {
-      const parsed = parseInt(clean, 10);
-      if (!isNaN(parsed) && parsed >= 1) {
+    if (clean !== "" && !clean.endsWith(".")) {
+      const parsed = parseDecimalQty(clean);
+      if (parsed !== null && parsed > 0) {
         onQuantityChange(parsed);
       }
     }
   };
 
   const handleBlur = () => {
-    if (!localInput || parseInt(localInput, 10) < 1) {
+    const parsed = parseDecimalQty(localInput);
+    if (parsed === null || parsed <= 0) {
       setLocalInput("1");
       onQuantityChange(1);
     } else {
-      const parsed = parseInt(localInput, 10);
       setLocalInput(String(parsed));
       onQuantityChange(parsed);
     }
   };
 
   const handleConfirm = () => {
-    let finalQty = 1;
-    if (!localInput || parseInt(localInput, 10) < 1) {
-      finalQty = 1;
-      setLocalInput("1");
-      onQuantityChange(1);
-    } else {
-      finalQty = parseInt(localInput, 10);
-      onQuantityChange(finalQty);
-    }
+    const parsed = parseDecimalQty(localInput);
+    const finalQty = parsed !== null && parsed > 0 ? parsed : 1;
+    setLocalInput(String(finalQty));
+    onQuantityChange(finalQty);
 
     // Dismiss virtual keyboard on mobile by blurring focused element
     if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
@@ -134,7 +144,7 @@ export function OrderProductDialog({
 
   const unitPrice = price?.amount ?? 0;
   const gstRate = price?.gstRate ?? 0;
-  const parsedQuantity = parseInt(localInput, 10) || quantity || 1;
+  const parsedQuantity = parseDecimalQty(localInput) ?? (quantity || 1);
   const unitGst = unitPrice * (gstRate / 100);
   const unitPriceWithGst = unitPrice + unitGst;
   const totalAmountWithGst = unitPriceWithGst * parsedQuantity;
@@ -184,12 +194,10 @@ export function OrderProductDialog({
               )}
             </div>
             {product.productNo && (
-              <span
-                title={product.productNo}
-                className="pointer-events-none absolute right-14 top-3 sm:right-3 sm:top-3 z-10 max-w-[42%] truncate rounded-full border border-border/80 bg-background/90 px-2.5 py-0.5 font-mono text-[10px] font-bold tracking-tight text-foreground shadow-sm backdrop-blur-sm"
-              >
-                {product.productNo}
-              </span>
+              <ProductNoBadge
+                value={product.productNo}
+                className="pointer-events-none absolute right-14 top-3 z-10 max-w-[42%] sm:right-3 sm:top-3 sm:max-w-[calc(100%-1.5rem)]"
+              />
             )}
           </div>
 
@@ -222,9 +230,7 @@ export function OrderProductDialog({
                   </span>
                 )}
                 {product.productNo && (
-                  <span className="rounded-full border border-border/70 bg-background px-2.5 py-0.5 text-[10px] font-mono font-bold text-foreground">
-                    {product.productNo}
-                  </span>
+                  <ProductNoBadge value={product.productNo} />
                 )}
               </div>
               <div className="flex items-start justify-between gap-3">
@@ -270,8 +276,7 @@ export function OrderProductDialog({
                   </Button>
                   <Input
                     type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
+                    inputMode="decimal"
                     enterKeyHint="done"
                     value={localInput}
                     aria-label={`${product.name} quantity`}

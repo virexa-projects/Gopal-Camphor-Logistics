@@ -242,6 +242,7 @@ export interface ImportProductsResponse {
     totalRows: number;
     createdCount: number;
     updatedCount: number;
+    skippedCount?: number;
     products: Array<{ id: string; name: string; code: string; isNew: boolean }>;
   };
 }

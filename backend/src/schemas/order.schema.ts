@@ -12,8 +12,12 @@ export const orderLineSchema = z.object({
   unit: z.string().trim().default("pack"),
   quantity: z
     .number({ required_error: "Quantity is required" })
-    .int("Quantity must be a whole number")
-    .positive("Quantity must be greater than 0"),
+    .positive("Quantity must be greater than 0")
+    .max(99999, "Quantity cannot exceed 99,999")
+    .refine(
+      (val) => Math.abs(Math.round(val * 10) - val * 10) < 1e-6,
+      "Quantity allows at most 1 decimal place (e.g. 1.1 to 1.9, 2.0)"
+    ),
   unitPrice: z.number({ required_error: "Unit price is required" }).nonnegative("Unit price cannot be negative"),
   gstRate: z.number().nonnegative("GST rate cannot be negative").default(0),
 });
@@ -62,6 +66,7 @@ export const orderQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(200).default(20),
   search: z.string().trim().optional(),
   storeId: z.string().trim().optional(),
+  store: z.string().trim().optional(),
   staffId: z.string().trim().optional(),
   status: z.enum(ORDER_STATUSES).optional(),
   city: z.string().trim().optional(),

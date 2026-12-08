@@ -373,9 +373,10 @@ export async function generateOrderExcelBuffer(
     c4.value = item.unit || "Box";
     c4.alignment = { horizontal: "center", vertical: "middle" };
 
-    // Col 5: Quantity
+    // Col 5: Quantity (supports whole & single-decimal quantities cleanly)
     const c5 = row.getCell(5);
     c5.value = item.quantity;
+    c5.numFmt = Number.isInteger(item.quantity) ? "0" : "0.0";
     c5.alignment = { horizontal: "center", vertical: "middle" };
 
     // Col 6: Unit Price

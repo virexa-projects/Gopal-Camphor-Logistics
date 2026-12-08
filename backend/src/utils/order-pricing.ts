@@ -99,7 +99,8 @@ export async function resolveAndComputeOrderPricing(
 
     const unitPrice = dbProduct ? Number(dbProduct.basicRate) || 0 : l.unitPrice;
     const gstRate = dbProduct ? Number(dbProduct.gstRate) || 0 : l.gstRate;
-    const lineTotal = round2(unitPrice * l.quantity);
+    const qty = Math.round(l.quantity * 10) / 10;
+    const lineTotal = round2(unitPrice * qty);
 
     return {
       productId: dbProduct ? dbProduct._id.toString() : l.productId,
@@ -107,7 +108,7 @@ export async function resolveAndComputeOrderPricing(
       category: dbProduct?.category || l.category || "",
       name: dbProduct?.name || l.name,
       unit: dbProduct?.unit || dbProduct?.pack || l.unit || "pack",
-      quantity: l.quantity,
+      quantity: qty,
       unitPrice,
       gstRate,
       lineTotal,

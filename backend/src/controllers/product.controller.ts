@@ -3,14 +3,10 @@ import mongoose from "mongoose";
 import { Product } from "../models/product.model.js";
 import { broadcastCatalogUpdate } from "../websocket.js";
 import type { CreateProductInput, UpdateProductInput } from "../schemas/product.schema.js";
+import { allocateNextSequence } from "../utils/counter.js";
 
-/**
- * Helper to auto-generate the next unique product code (PRD-1001, PRD-1002, etc.)
- */
-async function generateNextProductCode(): Promise<string> {
+async function resolveMaxProductSeq(): Promise<number> {
   const products = await Product.find({ code: { $regex: /^PRD-\d+$/ } })
-    .sort({ createdAt: -1, _id: -1 })
-    .limit(500)
     .select("code")
     .lean();
 
@@ -18,22 +14,28 @@ async function generateNextProductCode(): Promise<string> {
   for (const p of products) {
     if (p.code) {
       const match = p.code.match(/^PRD-(\d+)$/);
-      if (match && match[1]) {
+      if (match?.[1]) {
         const num = parseInt(match[1], 10);
-        if (num > maxSeq) {
-          maxSeq = num;
-        }
+        if (!isNaN(num) && num > maxSeq) maxSeq = num;
       }
     }
   }
+  return maxSeq;
+}
 
-  // Double check candidate does not exist in collection
-  let candidateSeq = maxSeq + 1;
-  while (await Product.exists({ code: `PRD-${candidateSeq}` })) {
-    candidateSeq++;
+/**
+ * Helper to atomically generate the next unique product code (PRD-1001, PRD-1002, etc.) (Rule 10).
+ */
+async function generateNextProductCode(): Promise<string> {
+  for (let i = 0; i < 15; i++) {
+    const seq = await allocateNextSequence("product_prd", resolveMaxProductSeq);
+    const candidate = `PRD-${seq}`;
+    const exists = await Product.exists({ code: candidate });
+    if (!exists) return candidate;
   }
 
-  return `PRD-${candidateSeq}`;
+  const fallbackSeq = await allocateNextSequence("product_prd", resolveMaxProductSeq);
+  return `PRD-${fallbackSeq}`;
 }
 
 

@@ -9,6 +9,7 @@ import { renderInvoiceHtml } from "../utils/invoice-template.js";
 import { generateOrderExcelBuffer } from "../utils/order-excel.js";
 import { normalizeOrderDiscounts } from "../utils/order-totals.js";
 import { OrderPricingError, resolveAndComputeOrderPricing } from "../utils/order-pricing.js";
+import { allocateNextSequence } from "../utils/counter.js";
 
 function escapeHtml(value: string): string {
   return value
@@ -43,14 +44,8 @@ const CITY_FALLBACK_COORDINATES: Record<string, { lat: number; lng: number }> = 
   palani: { lat: 10.4501, lng: 77.5197 },
 };
 
-/**
- * Generate next sequential order number (e.g. GK-0001, GK-0013).
- * Accurately scans for the true maximum order sequence to prevent duplicate key errors (Rule 8 & Rule 10).
- */
-async function generateOrderNumber(): Promise<string> {
+async function resolveMaxOrderSeq(): Promise<number> {
   const orders = await Order.find({ orderNumber: { $regex: /^GK-\d+$/ } })
-    .sort({ createdAt: -1, _id: -1 })
-    .limit(500)
     .select("orderNumber")
     .lean();
 
@@ -58,22 +53,28 @@ async function generateOrderNumber(): Promise<string> {
   for (const o of orders) {
     if (o.orderNumber) {
       const match = o.orderNumber.match(/^GK-(\d+)$/);
-      if (match && match[1]) {
+      if (match?.[1]) {
         const num = parseInt(match[1], 10);
-        if (num > maxNum) {
-          maxNum = num;
-        }
+        if (!isNaN(num) && num > maxNum) maxNum = num;
       }
     }
   }
+  return maxNum;
+}
 
-  // Ensure candidate does not conflict with any existing order in the database
-  let candidateNum = maxNum + 1;
-  while (await Order.exists({ orderNumber: `GK-${String(candidateNum).padStart(4, "0")}` })) {
-    candidateNum++;
+/**
+ * Generate next sequential order number (e.g. GK-0001, GK-0013) atomically via Counter (Rule 10).
+ */
+async function generateOrderNumber(): Promise<string> {
+  for (let i = 0; i < 15; i++) {
+    const seq = await allocateNextSequence("order_gk", resolveMaxOrderSeq);
+    const candidate = `GK-${String(seq).padStart(4, "0")}`;
+    const exists = await Order.exists({ orderNumber: candidate });
+    if (!exists) return candidate;
   }
 
-  return `GK-${String(candidateNum).padStart(4, "0")}`;
+  const fallbackSeq = await allocateNextSequence("order_gk", resolveMaxOrderSeq);
+  return `GK-${String(fallbackSeq).padStart(4, "0")}`;
 }
 
 /**
@@ -219,9 +220,10 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const { page, limit, search, storeId, staffId, status, city, agency, from, to } =
+    const { page, limit, search, storeId, store, staffId, status, city, agency, from, to } =
       parseRes.data;
 
+    const escapeRegex = (val: string) => val.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const filter: Record<string, unknown> = {};
 
     // Strict RBAC ownership scoping: only Admins can query across staff members
@@ -232,8 +234,13 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
     }
 
     if (storeId) filter["storeId"] = storeId;
+    if (store && store !== "All stores") {
+      filter["storeName"] = new RegExp(`^${escapeRegex(store)}$`, "i");
+    }
     if (status) filter["status"] = status;
-    if (city) filter["city"] = city;
+    if (city && city !== "All cities") {
+      filter["city"] = new RegExp(`^${escapeRegex(city)}$`, "i");
+    }
     if (agency && agency !== "All agencies") filter["agency"] = agency;
 
     if (from || to) {
@@ -244,7 +251,7 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
     }
 
     if (search) {
-      const regex = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      const regex = new RegExp(escapeRegex(search), "i");
       filter["$or"] = [
         { orderNumber: regex },
         { storeName: regex },
@@ -255,14 +262,19 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
 
     const skip = (page - 1) * limit;
 
-    const [orders, total] = await Promise.all([
+    const [orders, total, totalAgg] = await Promise.all([
       Order.find(filter)
         .sort({ createdAt: -1, orderNumber: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
       Order.countDocuments(filter),
+      Order.aggregate<{ _id: null; totalAmount: number }>([
+        { $match: filter },
+        { $group: { _id: null, totalAmount: { $sum: "$total" } } },
+      ]),
     ]);
+    const totalAmount = Math.round((totalAgg[0]?.totalAmount ?? 0) * 100) / 100;
 
     res.json({
       success: true,
@@ -272,6 +284,7 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
         limit,
         total,
         totalPages: Math.ceil(total / limit) || 1,
+        totalAmount,
       },
     });
   } catch (error) {

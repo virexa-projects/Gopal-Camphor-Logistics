@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { roundQty } from "@/lib/quantity";
 
 export interface CartLine {
   productId: string;
@@ -36,16 +37,17 @@ export const useOrderCartStore = create<OrderCartState>()(
 
       updateQuantity: (productId, quantity) =>
         set((state) => {
-          if (quantity <= 0) {
+          const cleanQty = roundQty(quantity);
+          if (cleanQty <= 0) {
             return { cart: state.cart.filter((item) => item.productId !== productId) };
           }
           const exists = state.cart.some((item) => item.productId === productId);
           return {
             cart: exists
               ? state.cart.map((item) =>
-                  item.productId === productId ? { ...item, quantity } : item
+                  item.productId === productId ? { ...item, quantity: cleanQty } : item
                 )
-              : [...state.cart, { productId, quantity }],
+              : [...state.cart, { productId, quantity: cleanQty }],
           };
         }),
 

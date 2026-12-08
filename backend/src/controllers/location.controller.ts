@@ -11,7 +11,6 @@ import {
 } from "../schemas/location.schema.js";
 import {
   escapeRegex,
-  autoSeedLocationsIfEmpty,
   dedupeCaseInsensitive,
   cleanupLegacyLocationDuplicates,
 } from "./location.helpers.js";
@@ -22,8 +21,6 @@ import {
  */
 export async function getLocations(req: Request, res: Response): Promise<void> {
   try {
-    await autoSeedLocationsIfEmpty();
-
     const parseResult = locationQuerySchema.safeParse(req.query);
     if (!parseResult.success) {
       res.status(400).json({
@@ -103,8 +100,6 @@ export async function getLocations(req: Request, res: Response): Promise<void> {
  */
 export async function getLocationTree(_req: Request, res: Response): Promise<void> {
   try {
-    await autoSeedLocationsIfEmpty();
-
     const locations = await Location.find({ active: true })
       .select("state district city")
       .sort({ state: 1, district: 1, city: 1 })

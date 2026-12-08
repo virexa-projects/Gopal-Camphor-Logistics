@@ -149,7 +149,7 @@ export function ProductImportDialog({
           </div>
           <DialogTitle className="text-lg font-semibold">Import Products Spreadsheet</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground mt-1">
-            Upload your CSV (.csv) or Excel (.xlsx) spreadsheet. Products will be automatically added or updated in your master inventory.
+            Upload your CSV (.csv) or Excel (.xlsx) spreadsheet. Only new products not already in the database will be added — existing products and their images remain untouched.
           </DialogDescription>
         </DialogHeader>
 

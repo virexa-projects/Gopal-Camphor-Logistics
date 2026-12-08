@@ -1,5 +1,6 @@
 import { Search, ShoppingBasket, ShoppingCart, Store as StoreIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ProductNoBadge } from "@/components/product-no-badge";
 import { SafeImage } from "@/components/ui/safe-image";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { formatRupees, type Product, type RegionalPrice, type Store } from "@/lib/workspace-data";
@@ -148,12 +149,10 @@ export function OrderCatalogStep({
                   aria-label={`View ${product.name} details`}
                 >
                   {product.productNo && (
-                    <span
-                      title={product.productNo}
-                      className="pointer-events-none absolute right-1.5 top-1.5 sm:right-2 sm:top-2 z-10 max-w-[calc(100%-0.75rem)] sm:max-w-[calc(100%-1rem)] truncate rounded-full border border-border/80 bg-background/90 px-2 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold tracking-tight text-foreground shadow-sm backdrop-blur-sm"
-                    >
-                      {product.productNo}
-                    </span>
+                    <ProductNoBadge
+                      value={product.productNo}
+                      className="pointer-events-none absolute right-1.5 top-1.5 z-10 max-w-[calc(100%-0.75rem)] sm:right-2 sm:top-2 sm:max-w-[calc(100%-1rem)]"
+                    />
                   )}
                   <SafeImage
                     src={product.image}

@@ -11,8 +11,8 @@ backend/uploads/
 backend/uploads
 
 # Environment variables
-# .env
-# .env.*
+.env
+.env.*
 !.env.example
 
 # Logs
