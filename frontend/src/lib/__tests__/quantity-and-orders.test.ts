@@ -4,6 +4,7 @@ import { orderTotals, type Order } from "../orders";
 import { couponDiscount, eligibleCoupons, isCouponEligible, type Coupon } from "../coupons";
 import { calculateStoreOrderDiscounts } from "../order-whatsapp";
 import { clientOrderLineSchema } from "../order-api";
+import { resolveApiUrl } from "../config";
 
 describe("single-decimal quantity utilities", () => {
   it("rounds floating-point additions to 1 decimal place cleanly", () => {
@@ -172,6 +173,27 @@ describe("coupon eligibility and caps", () => {
     };
     const ranked = eligibleCoupons([sampleCoupon, flatCoupon], 1000, "Wholesale", "2026-12-10");
     expect(ranked.map((c) => c.code)).toEqual(["FLAT150", "FEST10"]);
+  });
+});
+
+describe("resolveApiUrl /api base normalization", () => {
+  it("prevents double /api/api when VITE_API_URL includes /api", () => {
+    expect(resolveApiUrl("/api/orders", "https://marketing.gopalcamphor.in/api")).toBe(
+      "https://marketing.gopalcamphor.in/api/orders"
+    );
+    expect(resolveApiUrl("/api/auth/login", "https://marketing.gopalcamphor.in/api/")).toBe(
+      "https://marketing.gopalcamphor.in/api/auth/login"
+    );
+    expect(resolveApiUrl("/uploads/products/a.webp", "https://marketing.gopalcamphor.in/api")).toBe(
+      "https://marketing.gopalcamphor.in/uploads/products/a.webp"
+    );
+  });
+
+  it("handles domain-only and relative empty API base cleanly", () => {
+    expect(resolveApiUrl("/api/orders", "https://marketing.gopalcamphor.in")).toBe(
+      "https://marketing.gopalcamphor.in/api/orders"
+    );
+    expect(resolveApiUrl("/api/orders", "")).toBe("/api/orders");
   });
 });
 

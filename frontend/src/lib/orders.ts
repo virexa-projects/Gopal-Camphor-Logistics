@@ -1,4 +1,4 @@
-import { APP_CONFIG } from "@/lib/config";
+import { APP_CONFIG, resolveApiUrl } from "@/lib/config";
 import { roundQty } from "@/lib/quantity";
 
 export type OrderLine = {
@@ -165,9 +165,8 @@ export function orderWhatsappText(
       ? window.location.origin
       : "");
 
-  const excelBase = APP_CONFIG.apiUrl.replace(/\/+$/, "") || origin;
   const tokenQuery = o.shareToken ? `?token=${encodeURIComponent(o.shareToken)}` : "";
-  const excelUrl = `${excelBase}/api/orders/${o.number}/excel${tokenQuery}`;
+  const excelUrl = resolveApiUrl(`/api/orders/${o.number}/excel${tokenQuery}`, APP_CONFIG.apiUrl || origin);
   const locationUrl =
     o.mapsUrl ||
     (o.latitude && o.longitude ? `https://www.google.com/maps?q=${o.latitude},${o.longitude}` : "");

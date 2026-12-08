@@ -1,4 +1,4 @@
-import { APP_CONFIG } from "@/lib/config";
+import { resolveApiUrl } from "@/lib/config";
 
 export interface CouponItem {
   id: string;
@@ -63,10 +63,8 @@ export interface ValidateCouponResponse {
   };
 }
 
-const API_BASE = APP_CONFIG.apiUrl;
-
 async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${endpoint}`, {
+  const response = await fetch(resolveApiUrl(endpoint), {
     ...options,
     credentials: "include",
     headers: {
@@ -79,9 +77,9 @@ async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise
 
   if (!response.ok) {
     const errorMsg = data.message || `Request failed with status ${response.status}`;
-    const error = new Error(errorMsg);
-    (error as any).status = response.status;
-    (error as any).errors = data.errors;
+    const error = new Error(errorMsg) as Error & { status?: number; errors?: unknown };
+    error.status = response.status;
+    error.errors = data.errors;
     throw error;
   }
 

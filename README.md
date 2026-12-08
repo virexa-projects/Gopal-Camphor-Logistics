@@ -72,7 +72,7 @@ VITE_WHATSAPP_TARGET_PHONE=919944943241
 VITE_APP_ENV=production
 VITE_PORT=3000
 VITE_BACKEND_TARGET=https://marketing.gopalcamphor.in
-VITE_API_URL=https://marketing.gopalcamphor.in
+VITE_API_URL=https://marketing.gopalcamphor.in/api
 VITE_WS_URL=wss://marketing.gopalcamphor.in/ws
 VITE_PUBLIC_APP_URL=https://marketing.gopalcamphor.in
 ```

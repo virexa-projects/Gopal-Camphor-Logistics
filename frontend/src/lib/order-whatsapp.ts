@@ -1,4 +1,4 @@
-import { APP_CONFIG } from "@/lib/config";
+import { APP_CONFIG, resolveApiUrl } from "@/lib/config";
 import { formatRupees, type Store } from "@/lib/workspace-data";
 import type { AccurateLocation } from "@/lib/use-accurate-geolocation";
 import type { ClientCreateOrderInput } from "@/lib/order-api";
@@ -111,7 +111,7 @@ export function calculateStoreOrderDiscounts(params: {
   }
 
   const camphorDiscountRate = store?.camphorDiscount ?? 0;
-  const otherDiscountRate = store?.otherDiscount ?? (store as any)?.otherProductDiscount ?? 0;
+  const otherDiscountRate = store?.otherDiscount ?? store?.otherProductDiscount ?? 0;
 
   const camphorDiscountAmount = Math.round((camphorSubtotal * (camphorDiscountRate / 100)) * 100) / 100;
   const otherDiscountAmount = Math.round((otherSubtotal * (otherDiscountRate / 100)) * 100) / 100;
@@ -250,9 +250,8 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
       ? window.location.origin
       : "");
 
-  const excelBase = APP_CONFIG.apiUrl.replace(/\/+$/, "") || origin;
   const tokenQs = shareToken ? `?token=${encodeURIComponent(shareToken)}` : "";
-  const excelUrl = `${excelBase}/api/orders/${orderNumber}/excel${tokenQs}`;
+  const excelUrl = resolveApiUrl(`/api/orders/${orderNumber}/excel${tokenQs}`, APP_CONFIG.apiUrl || origin);
   const cityKey = (city || selectedStore?.city || "").toLowerCase().trim();
   const fallbackCoords = STORE_CITY_COORDINATES[cityKey] || { lat: 11.016844, lng: 76.955832 };
   const effectiveLat = accurateLocation?.latitude ?? fallbackCoords.lat;
@@ -299,7 +298,16 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
  */
 export function buildWhatsappUrlFromOrder(
   order: Order,
-  matchedStore?: Store | { state?: string | undefined; district?: string | undefined; name?: string | undefined; area?: string | undefined }
+  matchedStore?:
+    | Store
+    | {
+        state?: string | undefined;
+        district?: string | undefined;
+        name?: string | undefined;
+        area?: string | undefined;
+        camphorDiscount?: number | undefined;
+        otherDiscount?: number | undefined;
+      }
 ): string {
   const t = orderTotals(order);
   const state = matchedStore?.state || "";
@@ -344,9 +352,9 @@ export function buildWhatsappUrlFromOrder(
     subtotal: t.subtotal,
     discount: t.discount,
     camphorDiscount: order.camphorDiscount,
-    camphorDiscountRate: (matchedStore as any)?.camphorDiscount,
+    camphorDiscountRate: matchedStore?.camphorDiscount,
     otherDiscount: order.otherDiscount,
-    otherDiscountRate: (matchedStore as any)?.otherDiscount,
+    otherDiscountRate: matchedStore?.otherDiscount,
     couponDiscount: t.couponDiscount,
     gstAfterDiscount: t.gst,
     total: t.total,
