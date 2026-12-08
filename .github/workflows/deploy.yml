@@ -106,8 +106,13 @@ jobs:
           BACKEND_ENV_BAK=""
           FRONTEND_ENV_BAK=""
           cleanup_env_bak() {
-            [ -n "$BACKEND_ENV_BAK" ] && rm -f "$BACKEND_ENV_BAK"
-            [ -n "$FRONTEND_ENV_BAK" ] && rm -f "$FRONTEND_ENV_BAK"
+            if [ -n "${BACKEND_ENV_BAK:-}" ] && [ -f "$BACKEND_ENV_BAK" ]; then
+              rm -f "$BACKEND_ENV_BAK"
+            fi
+            if [ -n "${FRONTEND_ENV_BAK:-}" ] && [ -f "$FRONTEND_ENV_BAK" ]; then
+              rm -f "$FRONTEND_ENV_BAK"
+            fi
+            return 0
           }
           trap cleanup_env_bak EXIT
 
@@ -188,18 +193,26 @@ jobs:
           pm2 save
 
           echo "==> Running post-deploy health checks"
+          HEALTH_OK=false
           for i in 1 2 3 4 5; do
             if curl -fsS http://127.0.0.1:5000/health >/dev/null && curl -fsS -o /dev/null http://127.0.0.1:3000/; then
               curl -fsS http://127.0.0.1:5000/health
+              echo ""
               echo "==> Deployment complete"
-              exit 0
+              HEALTH_OK=true
+              break
             fi
             sleep 3
           done
 
-          echo "ERROR: Post-deploy health check failed"
-          pm2 logs --lines 25 --nostream
-          exit 1
+          if [ "$HEALTH_OK" != "true" ]; then
+            echo "ERROR: Post-deploy health check failed"
+            pm2 logs --lines 25 --nostream
+            exit 1
+          fi
+
+          cleanup_env_bak
+          trap - EXIT
           ENDSSH
 
           # Single clean SSH connection (avoids ssh-keyscan multi-connection preauth bursts)
@@ -212,3 +225,6 @@ jobs:
             -o UserKnownHostsFile=/dev/null \
             "${SSH_USER}@${SSH_HOST}" \
             bash -s -- "$TARGET_DIR" "$DEPLOY_BRANCH" "$B64_BACKEND_ENV" "$B64_FRONTEND_ENV" < ~/.ssh/deploy.sh
+
+          rm -f ~/.ssh/hostinger_deploy_key ~/.ssh/deploy.sh
+          trap - EXIT
