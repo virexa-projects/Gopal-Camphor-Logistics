@@ -7,45 +7,7 @@ import {
   ResetStaffPasswordInput,
   ResetStaffPhoneInput,
 } from "../schemas/staff.schema.js";
-
-/**
- * Generates the next sequential unique Employee Code (EMP-001, EMP-002, etc.).
- * Strictly starts at EMP-001 with 3-digit zero-padding format and collision prevention (Rule 10).
- */
-async function generateNextStaffId(): Promise<string> {
-  const users = await User.find({ staffId: { $regex: /^EMP-\d+$/i } })
-    .select("staffId")
-    .lean();
-
-  const existingNums = new Set<number>();
-  let maxBelow1000 = 0;
-
-  for (const u of users) {
-    if (u.staffId) {
-      const match = u.staffId.match(/^EMP-(\d+)$/i);
-      if (match && match[1]) {
-        const num = parseInt(match[1], 10);
-        if (!isNaN(num)) {
-          existingNums.add(num);
-          if (num < 1000 && num > maxBelow1000) {
-            maxBelow1000 = num;
-          }
-        }
-      }
-    }
-  }
-
-  // Strictly start from EMP-001 or increment sequentially
-  let candidateNum = maxBelow1000 > 0 ? maxBelow1000 + 1 : 1;
-  while (
-    existingNums.has(candidateNum) ||
-    (await User.exists({ staffId: `EMP-${String(candidateNum).padStart(3, "0")}` }))
-  ) {
-    candidateNum++;
-  }
-
-  return `EMP-${String(candidateNum).padStart(3, "0")}`;
-}
+import { generateNextStaffId } from "../utils/staff-id.js";
 
 /**
  * GET /api/staff
@@ -139,6 +101,7 @@ export async function getStaffById(req: Request, res: Response) {
       data: {
         ...staff,
         id: staff._id.toString(),
+        staffId: staff.staffId || "",
       },
     });
   } catch (error: any) {
@@ -232,11 +195,17 @@ export async function updateStaff(req: Request, res: Response) {
       });
     }
 
-    // Protect against self-demotion or self-deactivation if caller is the only active admin
+    // Protect against self-demotion or self-deactivation
     if (req.user?.id === id && updates.status === "inactive") {
       return res.status(400).json({
         success: false,
         message: "You cannot deactivate your own current admin account",
+      });
+    }
+    if (req.user?.id === id && updates.role !== undefined && updates.role !== "admin") {
+      return res.status(400).json({
+        success: false,
+        message: "You cannot remove your own admin role while signed in",
       });
     }
 

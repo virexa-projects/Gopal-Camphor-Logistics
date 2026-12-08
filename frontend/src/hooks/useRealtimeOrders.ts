@@ -4,38 +4,64 @@ import { toast } from "sonner";
 import { ORDERS_QUERY_KEY } from "./useOrders";
 import type { OrderItem } from "@/lib/order-api";
 import { APP_CONFIG } from "@/lib/config";
+import { useAuthStore } from "@/store/useAuthStore";
+
+function resolveWebSocketUrl(): string {
+  if (APP_CONFIG.wsUrl) return APP_CONFIG.wsUrl;
+  if (APP_CONFIG.apiUrl) {
+    try {
+      const api = new URL(APP_CONFIG.apiUrl, window.location.origin);
+      const wsProtocol = api.protocol === "https:" ? "wss:" : "ws:";
+      return `${wsProtocol}//${api.host}/ws`;
+    } catch {
+      // Fallback to window host below
+    }
+  }
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}/ws`;
+}
 
 /**
- * Realtime WebSocket hook for instant order synchronization (Rule 1 & Rule 7).
- * Connects to /ws and triggers immediate TanStack Query invalidation on "NEW_ORDER".
+ * Single authenticated realtime WebSocket hook mounted at app root (Rule 1 & Rule 7).
+ * Connects only when user is authenticated, closes on logout, and uses capped exponential backoff.
  */
 export function useRealtimeOrders() {
   const queryClient = useQueryClient();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const [isConnected, setIsConnected] = useState(false);
   const [lastOrder, setLastOrder] = useState<OrderItem | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryAttemptRef = useRef(0);
+  const hasConnectedOnceRef = useRef(false);
 
   useEffect(() => {
+    if (!isAuthenticated || typeof window === "undefined") {
+      setIsConnected(false);
+      return;
+    }
+
     let unmounted = false;
 
     function connect() {
       if (unmounted) return;
 
       try {
-        const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const host = window.location.host;
-        // Connect to configured VITE_WS_URL or fallback dynamically to current host (/ws)
-        const wsUrl = APP_CONFIG.wsUrl || `${protocol}//${host}/ws`;
-
-        const ws = new WebSocket(wsUrl);
+        const ws = new WebSocket(resolveWebSocketUrl());
         wsRef.current = ws;
 
         ws.onopen = () => {
-          if (!unmounted) {
-            setIsConnected(true);
-            console.log("[WebSocket] Connected to Gopal Camphor live order stream.");
+          if (unmounted) {
+            ws.close(1000, "Component unmounted");
+            return;
           }
+          setIsConnected(true);
+          retryAttemptRef.current = 0;
+
+          if (hasConnectedOnceRef.current) {
+            queryClient.invalidateQueries({ queryKey: ORDERS_QUERY_KEY });
+          }
+          hasConnectedOnceRef.current = true;
         };
 
         ws.onmessage = (event) => {
@@ -45,18 +71,11 @@ export function useRealtimeOrders() {
             if (message.type === "NEW_ORDER" && message.data) {
               const newOrder = message.data as OrderItem;
               setLastOrder(newOrder);
-
-              // 1. Invalidate TanStack Query cache to re-fetch orders from MongoDB
               queryClient.invalidateQueries({ queryKey: ORDERS_QUERY_KEY });
-
-              // 2. Audible and visual notification for the Admin dashboard
-              toast.success(
-                `🔔 New Order ${newOrder.orderNumber || "GK-NEW"}!`,
-                {
-                  description: `${newOrder.storeName || "Store"} by ${newOrder.staffName || "Staff"} · ₹${newOrder.total?.toLocaleString("en-IN") || ""}`,
-                  duration: 8000,
-                }
-              );
+              toast.success(`New Order ${newOrder.orderNumber || "GK-NEW"}!`, {
+                description: `${newOrder.storeName || "Store"} by ${newOrder.staffName || "Staff"} · ₹${newOrder.total?.toLocaleString("en-IN") || ""}`,
+                duration: 8000,
+              });
             } else if (message.type === "ORDER_STATUS_UPDATED" && message.data) {
               queryClient.invalidateQueries({ queryKey: ORDERS_QUERY_KEY });
             } else if (message.type === "PRODUCTS_UPDATED") {
@@ -79,11 +98,11 @@ export function useRealtimeOrders() {
         };
 
         ws.onclose = () => {
-          if (!unmounted) {
-            setIsConnected(false);
-            // Auto reconnect after 3 seconds
-            reconnectTimeoutRef.current = setTimeout(connect, 3000);
-          }
+          if (unmounted) return;
+          setIsConnected(false);
+          const delayMs = Math.min(30000, 3000 * Math.pow(2, retryAttemptRef.current));
+          retryAttemptRef.current += 1;
+          reconnectTimeoutRef.current = setTimeout(connect, delayMs);
         };
 
         ws.onerror = () => {
@@ -91,9 +110,11 @@ export function useRealtimeOrders() {
             ws.close();
           }
         };
-      } catch (err) {
+      } catch {
         if (!unmounted) {
-          reconnectTimeoutRef.current = setTimeout(connect, 4000);
+          const delayMs = Math.min(30000, 3000 * Math.pow(2, retryAttemptRef.current));
+          retryAttemptRef.current += 1;
+          reconnectTimeoutRef.current = setTimeout(connect, delayMs);
         }
       }
     }
@@ -107,17 +128,17 @@ export function useRealtimeOrders() {
       }
       const socket = wsRef.current;
       if (socket) {
-        if (socket.readyState === WebSocket.OPEN) {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onclose = null;
+        socket.onerror = null;
+        if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
           socket.close(1000, "Component unmounted");
-        } else if (socket.readyState === WebSocket.CONNECTING) {
-          socket.onopen = () => {
-            socket.close(1000, "Component unmounted");
-          };
-          socket.onerror = () => {};
         }
+        wsRef.current = null;
       }
     };
-  }, [queryClient]);
+  }, [isAuthenticated, queryClient]);
 
   return { isConnected, lastOrder };
 }

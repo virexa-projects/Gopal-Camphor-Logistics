@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { normalizeOrderDiscounts } from "./order-totals.js";
 
 export interface OrderItemMeta {
   productId?: string | undefined;
@@ -84,9 +85,10 @@ function formatOrderDateTime(d: string | Date | undefined): string {
  * matching the exact structure, typography, palette, and borders of Order_GK-0004.xlsx (Rule 1 & Rule 9).
  */
 export async function generateOrderExcelBuffer(
-  order: OrderExcelData,
+  rawOrder: OrderExcelData,
   store?: StoreMeta | null
 ): Promise<Buffer> {
+  const order = normalizeOrderDiscounts(rawOrder);
   const workbook = new ExcelJS.Workbook();
   workbook.creator = "Gopal Karpooram Logistics";
   workbook.created = new Date();
@@ -178,12 +180,12 @@ export async function generateOrderExcelBuffer(
   }
   ws.getRow(6).height = 20;
 
-  // Rows 7 to 12: Detailed side-by-side metadata
-  const billToName = store?.name || order.storeName || "VISHNU POOJA STORES";
-  const billToCode = store?.code || order.storeId || "STR-1204";
-  const billToAddress = store?.address || "D/NO: 31 ,URUMANDAMPALAYAM,, COIMBATORE,";
-  const billToLoc = [store?.area || order.area || "Urumandampalayam", store?.city || order.city || "Coimbatore", store?.district || order.district || "Coimbatore", store?.state || order.state || "Tamil Nadu"].filter(Boolean).join(", ");
-  const billToPhone = store?.contactPhone || order.storePhone || "7339410437";
+  // Rows 7 to 12: Detailed side-by-side metadata (never fall back to third-party store PII)
+  const billToName = store?.name || order.storeName || "Customer Outlet";
+  const billToCode = store?.code || order.storeId || "—";
+  const billToAddress = store?.address || "Not provided";
+  const billToLoc = [store?.area || order.area, store?.city || order.city, store?.district || order.district, store?.state || order.state].filter(Boolean).join(", ") || "Not provided";
+  const billToPhone = store?.contactPhone || order.storePhone || "Not provided";
   const billToGst = store?.gst || "Not provided";
 
   const metaRowsConfig = [
@@ -371,9 +373,10 @@ export async function generateOrderExcelBuffer(
     c4.value = item.unit || "Box";
     c4.alignment = { horizontal: "center", vertical: "middle" };
 
-    // Col 5: Quantity
+    // Col 5: Quantity (supports whole & single-decimal quantities cleanly)
     const c5 = row.getCell(5);
     c5.value = item.quantity;
+    c5.numFmt = Number.isInteger(item.quantity) ? "0" : "0.0";
     c5.alignment = { horizontal: "center", vertical: "middle" };
 
     // Col 6: Unit Price
@@ -409,9 +412,10 @@ export async function generateOrderExcelBuffer(
   let otherSubtotal = 0;
 
   for (const item of items) {
+    const itemCat = ((item as any).category || "").trim().toLowerCase();
     const isCamphor =
-      (item.name && /camphor|karpooram/i.test(item.name)) ||
-      (item as any).category === "camphor";
+      itemCat === "camphor" ||
+      (item.name && /camphor|karpooram/i.test(item.name));
     const lineTotal = item.lineTotal != null ? item.lineTotal : item.unitPrice * item.quantity;
     if (isCamphor) {
       camphorSubtotal += lineTotal;
@@ -420,35 +424,23 @@ export async function generateOrderExcelBuffer(
     }
   }
 
-  // Determine percentage rates (prefer store configuration, then order metadata, then computed ratio)
-  let camphorRate = store?.camphorDiscount ?? (order as any).camphorDiscountRate ?? 0;
-  if (!camphorRate && camphorSubtotal > 0 && order.camphorDiscount && order.camphorDiscount > 0) {
-    camphorRate = Math.round((order.camphorDiscount / camphorSubtotal) * 100);
+  // Strictly display persisted order discount amounts so rows sum cleanly to Order total
+  const camphorDiscountAmount = Math.round((order.camphorDiscount ?? 0) * 100) / 100;
+  const otherDiscountAmount = Math.round((order.otherDiscount ?? 0) * 100) / 100;
+
+  let camphorRate = (order as any).camphorDiscountRate ?? 0;
+  if (!camphorRate && camphorSubtotal > 0 && camphorDiscountAmount > 0) {
+    camphorRate = Math.round(((camphorDiscountAmount / camphorSubtotal) * 100) * 100) / 100;
   }
 
-  let otherRate = store?.otherDiscount ?? (order as any).otherDiscountRate ?? 0;
-  if (!otherRate && otherSubtotal > 0 && order.otherDiscount && order.otherDiscount > 0) {
-    otherRate = Math.round((order.otherDiscount / otherSubtotal) * 100);
+  let otherRate = (order as any).otherDiscountRate ?? 0;
+  if (!otherRate && otherSubtotal > 0 && otherDiscountAmount > 0) {
+    otherRate = Math.round(((otherDiscountAmount / otherSubtotal) * 100) * 100) / 100;
   }
 
-  // Determine discount amounts
-  let camphorDiscountAmount = 0;
-  if (order.camphorDiscount != null && order.camphorDiscount > 0) {
-    camphorDiscountAmount = order.camphorDiscount;
-  } else if (camphorRate > 0 && camphorSubtotal > 0) {
-    camphorDiscountAmount = Math.round((camphorSubtotal * (camphorRate / 100)) * 100) / 100;
-  }
-
-  let otherDiscountAmount = 0;
-  if (order.otherDiscount != null && order.otherDiscount > 0) {
-    otherDiscountAmount = order.otherDiscount;
-  } else if (otherRate > 0 && otherSubtotal > 0) {
-    otherDiscountAmount = Math.round((otherSubtotal * (otherRate / 100)) * 100) / 100;
-  }
-
-  let couponDiscountAmount = (order as any).couponDiscount ?? 0;
-  if (!couponDiscountAmount && order.couponCode && (order.discount || 0) > 0 && !order.camphorDiscount && !order.otherDiscount) {
-    couponDiscountAmount = order.discount || 0;
+  let couponDiscountAmount = Math.round(((order as any).couponDiscount ?? 0) * 100) / 100;
+  if (!couponDiscountAmount && (order.discount || 0) > 0 && camphorDiscountAmount === 0 && otherDiscountAmount === 0) {
+    couponDiscountAmount = Math.round((order.discount || 0) * 100) / 100;
   }
 
   // Reusable helper to render each summary metric row

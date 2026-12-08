@@ -25,13 +25,7 @@ export const Route = createFileRoute("/admin")({
       return;
     }
 
-    // 1. Check client store first
-    const clientUser = useAuthStore.getState().user;
-    if (clientUser && clientUser.role === "admin") {
-      return;
-    }
-
-    // 2. Hydrate from session query via queryClient context
+    // Verify server session via cached TanStack query instead of trusting stale localStorage
     let serverUser = null;
     try {
       const data = await context.queryClient.ensureQueryData({
@@ -43,12 +37,15 @@ export const Route = createFileRoute("/admin")({
       serverUser = data?.user;
       if (serverUser) {
         useAuthStore.getState().setUser(serverUser);
+      } else {
+        useAuthStore.getState().clearUser();
       }
     } catch {
       serverUser = null;
+      useAuthStore.getState().clearUser();
     }
 
-    // 3. If not an authenticated admin, immediately redirect to login with return path
+    // If not an authenticated admin, redirect cleanly to login with return path
     if (!serverUser || serverUser.role !== "admin") {
       throw redirect({
         to: "/login",

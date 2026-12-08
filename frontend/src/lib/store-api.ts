@@ -1,3 +1,5 @@
+import { resolveApiUrl } from "@/lib/config";
+
 export type StoreType = "agency" | "store";
 
 export interface StoreItem {
@@ -77,10 +79,8 @@ export interface UpdateStorePayload {
   otherProductDiscount?: number | undefined;
 }
 
-const API_BASE = (import.meta.env["VITE_API_URL"] as string | undefined) || "";
-
 async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${endpoint}`, {
+  const response = await fetch(resolveApiUrl(endpoint), {
     ...options,
     credentials: "include", // Send & receive HTTP-only cookies
     headers: {
@@ -173,18 +173,20 @@ export async function importStores(file: File): Promise<{
   message: string;
   created: number;
   updated: number;
+  skipped?: number;
   total: number;
+  errors?: string[];
 }> {
   const formData = new FormData();
   formData.append("file", file);
 
-  const res = await fetch("/api/stores/import", {
+  const res = await fetch(resolveApiUrl("/api/stores/import"), {
     method: "POST",
     body: formData,
     credentials: "include",
   });
 
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.success) {
     throw new Error(data.message || "Failed to import stores spreadsheet");
   }

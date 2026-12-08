@@ -10,11 +10,14 @@ import {
   PlusCircle,
   CheckCircle2,
   Download,
+  Loader2,
+  AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/ui/safe-image";
 import { Textarea } from "@/components/ui/textarea";
 import { formatRupees, type Store } from "@/lib/workspace-data";
+import { resolveApiUrl } from "@/lib/config";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { OffersCard, PriceBreakdown } from "@/components/order-offers";
 import type { Coupon } from "@/lib/coupons";
@@ -54,7 +57,10 @@ interface OrderSendStepProps {
   remark: string;
   shareNote: string;
   savedOrderNumber?: string | undefined;
+  savedShareToken?: string | undefined;
   isSaved?: boolean | undefined;
+  isSubmitting?: boolean | undefined;
+  submitError?: string | null | undefined;
   onSetRemark: (remark: string) => void;
   onApplyCoupon: (code: string) => void;
   onSetOfferNote: (note: string) => void;
@@ -97,7 +103,10 @@ export function OrderSendStep({
   remark,
   shareNote,
   savedOrderNumber,
+  savedShareToken,
   isSaved,
+  isSubmitting = false,
+  submitError,
   onSetRemark,
   onApplyCoupon,
   onSetOfferNote,
@@ -127,28 +136,42 @@ export function OrderSendStep({
       </div>
 
       <div className="min-w-0 space-y-3.5 sm:space-y-4">
+        {/* Database Save Failure Alert */}
+        {submitError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-destructive"
+          >
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            <div className="min-w-0 text-xs">
+              <p className="font-semibold">Order not saved to database</p>
+              <p className="mt-0.5 opacity-90">{submitError}</p>
+            </div>
+          </div>
+        )}
+
         {/* Order Saved Success Banner with Start Next Order */}
         {isOrderSaved && (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-foreground">
+          <div className="rounded-xl border border-success/30 bg-success/10 p-4 text-foreground">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <CheckCircle2 className="size-5 shrink-0 text-success" />
                 <div>
                   <p className="text-sm font-semibold">
                     Order {savedOrderNumber || "Saved"} Dispatched!
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Order recorded in system & WhatsApp opened.
+                    Order recorded in system &amp; WhatsApp opened.
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {savedOrderNumber && (
                   <a
-                    href={`/api/orders/${savedOrderNumber}/excel`}
+                    href={resolveApiUrl(`/api/orders/${savedOrderNumber}/excel${savedShareToken ? `?token=${encodeURIComponent(savedShareToken)}` : ""}`)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-emerald-600/40 bg-white dark:bg-card px-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors shadow-xs"
+                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-success/40 bg-card px-3 text-xs font-semibold text-success hover:bg-success/10 transition-colors shadow-xs"
                   >
                     <Download className="size-3.5" /> Download Excel (.xlsx)
                   </a>
@@ -156,7 +179,7 @@ export function OrderSendStep({
                 {onStartNextOrder && (
                   <Button
                     size="sm"
-                    className="shrink-0 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer font-semibold shadow-xs"
+                    className="shrink-0 gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground cursor-pointer font-semibold shadow-xs"
                     onClick={onStartNextOrder}
                   >
                     <PlusCircle className="size-4" /> Start Next Order
@@ -183,12 +206,12 @@ export function OrderSendStep({
               {selectedStore && (selectedStore.camphorDiscount || selectedStore.otherDiscount) ? (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   {selectedStore.camphorDiscount ? (
-                    <span className="inline-flex items-center rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                    <span className="inline-flex items-center rounded bg-success/10 px-1.5 py-0.5 text-[10px] font-semibold text-success">
                       Camphor: {selectedStore.camphorDiscount}%
                     </span>
                   ) : null}
                   {selectedStore.otherDiscount ? (
-                    <span className="inline-flex items-center rounded bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                    <span className="inline-flex items-center rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
                       Other: {selectedStore.otherDiscount}%
                     </span>
                   ) : null}
@@ -198,7 +221,7 @@ export function OrderSendStep({
               {/* High-accuracy GPS coords display */}
               {hasCoordinates && location ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold bg-emerald-500/10 px-2 py-0.5 rounded-md">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-success/10 px-2 py-0.5 font-semibold text-success">
                     <Navigation className="size-3" />
                     GPS Verified{location.accuracy > 0 ? ` (±${location.accuracy}m)` : ""}
                   </span>
@@ -297,7 +320,7 @@ export function OrderSendStep({
                   </div>
 
                   {/* Mobile Quantity Stepper & Total Bar */}
-                  <div className="mt-2.5 flex items-center justify-between border-t border-dashed border-border/60 pt-2 pl-0 xs:pl-10 sm:hidden">
+                  <div className="mt-2.5 flex items-center justify-between border-t border-dashed border-border/60 pt-2 sm:hidden">
                     <QuantityStepper
                       label={line.product.name}
                       value={line.quantity}
@@ -420,10 +443,10 @@ export function OrderSendStep({
             )}
             {isOrderSaved && savedOrderNumber && (
               <a
-                href={`/api/orders/${savedOrderNumber}/excel`}
+                href={resolveApiUrl(`/api/orders/${savedOrderNumber}/excel${savedShareToken ? `?token=${encodeURIComponent(savedShareToken)}` : ""}`)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-emerald-700 transition-colors shadow-xs"
+                className="inline-flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-lg border border-success/40 bg-success/10 px-4 text-xs sm:text-sm font-semibold text-success hover:bg-success/15 transition-colors shadow-xs"
               >
                 <Download className="size-4" /> Download Order Excel (.xlsx)
               </a>
@@ -431,10 +454,18 @@ export function OrderSendStep({
             <Button
               variant={isOrderSaved ? "outline" : "default"}
               className="h-11 sm:h-12 w-full gap-2 text-xs sm:text-sm font-semibold cursor-pointer shadow-xs"
-              disabled={!cartDetails.length || !selectedStore}
+              disabled={isSubmitting || !cartDetails.length || !selectedStore}
               onClick={onSendWhatsapp}
             >
-              <Send className="size-4" /> {isOrderSaved ? "Send again in WhatsApp" : "Send order in WhatsApp"}
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" /> Saving order...
+                </>
+              ) : (
+                <>
+                  <Send className="size-4" /> {isOrderSaved ? "Send again in WhatsApp" : "Send order in WhatsApp"}
+                </>
+              )}
             </Button>
           </div>
         </div>

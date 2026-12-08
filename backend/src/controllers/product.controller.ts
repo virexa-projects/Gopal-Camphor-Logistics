@@ -3,11 +3,9 @@ import mongoose from "mongoose";
 import { Product } from "../models/product.model.js";
 import { broadcastCatalogUpdate } from "../websocket.js";
 import type { CreateProductInput, UpdateProductInput } from "../schemas/product.schema.js";
+import { allocateNextSequence } from "../utils/counter.js";
 
-/**
- * Helper to auto-generate the next unique product code (PRD-1001, PRD-1002, etc.)
- */
-async function generateNextProductCode(): Promise<string> {
+async function resolveMaxProductSeq(): Promise<number> {
   const products = await Product.find({ code: { $regex: /^PRD-\d+$/ } })
     .select("code")
     .lean();
@@ -16,22 +14,28 @@ async function generateNextProductCode(): Promise<string> {
   for (const p of products) {
     if (p.code) {
       const match = p.code.match(/^PRD-(\d+)$/);
-      if (match && match[1]) {
+      if (match?.[1]) {
         const num = parseInt(match[1], 10);
-        if (num > maxSeq) {
-          maxSeq = num;
-        }
+        if (!isNaN(num) && num > maxSeq) maxSeq = num;
       }
     }
   }
+  return maxSeq;
+}
 
-  // Double check candidate does not exist in collection
-  let candidateSeq = maxSeq + 1;
-  while (await Product.exists({ code: `PRD-${candidateSeq}` })) {
-    candidateSeq++;
+/**
+ * Helper to atomically generate the next unique product code (PRD-1001, PRD-1002, etc.) (Rule 10).
+ */
+async function generateNextProductCode(): Promise<string> {
+  for (let i = 0; i < 15; i++) {
+    const seq = await allocateNextSequence("product_prd", resolveMaxProductSeq);
+    const candidate = `PRD-${seq}`;
+    const exists = await Product.exists({ code: candidate });
+    if (!exists) return candidate;
   }
 
-  return `PRD-${candidateSeq}`;
+  const fallbackSeq = await allocateNextSequence("product_prd", resolveMaxProductSeq);
+  return `PRD-${fallbackSeq}`;
 }
 
 
@@ -54,7 +58,10 @@ export async function getProducts(req: Request, res: Response) {
       query.category = { $regex: new RegExp(`^${sanitized}$`, "i") };
     }
 
-    if (status === "active") {
+    if (req.user?.role !== "admin") {
+      // Non-admin callers must only ever see active catalog products (Rule 8)
+      query.active = true;
+    } else if (status === "active") {
       query.active = true;
     } else if (status === "hidden" || status === "inactive") {
       query.active = false;
@@ -66,6 +73,7 @@ export async function getProducts(req: Request, res: Response) {
       query.$or = [
         { name: searchRegex },
         { code: searchRegex },
+        { productNo: searchRegex },
         { category: searchRegex },
         { description: searchRegex },
       ];
@@ -76,7 +84,7 @@ export async function getProducts(req: Request, res: Response) {
     // Execute query with projection and limit (Rule 10)
     let [products, total] = await Promise.all([
       Product.find(query)
-        .select("name code description category unit pack basicRate gstRate image images active createdAt updatedAt")
+        .select("name code productNo description category unit pack basicRate gstRate image images active createdAt updatedAt")
         .sort({ createdAt: 1 })
         .skip(skip)
         .limit(limit)
@@ -89,6 +97,7 @@ export async function getProducts(req: Request, res: Response) {
       id: p._id.toString(),
       name: p.name,
       code: p.code || "",
+      productNo: p.productNo || "",
       description: p.description || "",
       category: p.category,
       unit: p.unit,
@@ -173,7 +182,7 @@ export async function getProductById(req: Request, res: Response) {
       product = await Product.findOne({ code: id }).lean();
     }
 
-    if (!product) {
+    if (!product || (req.user?.role !== "admin" && product.active === false)) {
       return res.status(404).json({
         success: false,
         message: "Product not found",
@@ -186,6 +195,7 @@ export async function getProductById(req: Request, res: Response) {
         id: product._id.toString(),
         name: product.name,
         code: product.code,
+        productNo: product.productNo || "",
         description: product.description,
         category: product.category,
         unit: product.unit,
@@ -221,9 +231,11 @@ export async function createProduct(req: Request, res: Response) {
       product = await Product.create({
         name: body.name.trim(),
         code,
+        productNo: body.productNo?.trim() || "",
         description: body.description?.trim() || "",
         category: body.category.trim(),
         unit: body.unit.trim(),
+        pack: (body.pack || body.unit).trim(),
         basicRate: typeof body.basicRate === "number" ? body.basicRate : 0,
         gstRate: typeof body.gstRate === "number" ? body.gstRate : 0,
         image: body.image?.trim() || "/uploads/products/gopal-camphor-original.webp",
@@ -237,9 +249,11 @@ export async function createProduct(req: Request, res: Response) {
         product = await Product.create({
           name: body.name.trim(),
           code: retryCode,
+          productNo: body.productNo?.trim() || "",
           description: body.description?.trim() || "",
           category: body.category.trim(),
           unit: body.unit.trim(),
+          pack: (body.pack || body.unit).trim(),
           basicRate: typeof body.basicRate === "number" ? body.basicRate : 0,
           gstRate: typeof body.gstRate === "number" ? body.gstRate : 0,
           image: body.image?.trim() || "/uploads/products/gopal-camphor-original.webp",
@@ -258,6 +272,7 @@ export async function createProduct(req: Request, res: Response) {
         id: product._id.toString(),
         name: product.name,
         code: product.code,
+        productNo: product.productNo || "",
         description: product.description,
         category: product.category,
         unit: product.unit,
@@ -300,7 +315,7 @@ export async function updateProduct(req: Request, res: Response) {
       product = await Product.findOne({ code: id });
     }
 
-    if (!product) {
+    if (!product || (req.user?.role !== "admin" && product.active === false)) {
       return res.status(404).json({
         success: false,
         message: "Product not found",
@@ -308,9 +323,14 @@ export async function updateProduct(req: Request, res: Response) {
     }
 
     if (body.name !== undefined) product.name = body.name.trim();
+    if (body.productNo !== undefined) product.productNo = body.productNo.trim();
     if (body.description !== undefined) product.description = body.description.trim();
     if (body.category !== undefined) product.category = body.category.trim();
-    if (body.unit !== undefined) product.unit = body.unit.trim();
+    if (body.unit !== undefined) {
+      product.unit = body.unit.trim();
+      if (body.pack === undefined) product.pack = body.unit.trim();
+    }
+    if (body.pack !== undefined) product.pack = body.pack.trim();
     if (body.basicRate !== undefined) product.basicRate = body.basicRate;
     if (body.gstRate !== undefined) product.gstRate = body.gstRate;
     if (body.image !== undefined) product.image = body.image.trim();
@@ -326,6 +346,7 @@ export async function updateProduct(req: Request, res: Response) {
         id: product._id.toString(),
         name: product.name,
         code: product.code,
+        productNo: product.productNo || "",
         description: product.description,
         category: product.category,
         unit: product.unit,
@@ -366,7 +387,7 @@ export async function toggleProductActive(req: Request, res: Response) {
       product = await Product.findOne({ code: id });
     }
 
-    if (!product) {
+    if (!product || (req.user?.role !== "admin" && product.active === false)) {
       return res.status(404).json({
         success: false,
         message: "Product not found",
@@ -414,9 +435,9 @@ export async function deleteProduct(req: Request, res: Response) {
     }
 
     if (!deleted) {
-      return res.json({
-        success: true,
-        message: "Product removed successfully",
+      return res.status(404).json({
+        success: false,
+        message: "Product not found",
       });
     }
 

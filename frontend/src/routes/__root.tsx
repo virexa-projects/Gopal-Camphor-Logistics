@@ -15,6 +15,7 @@ import { reportError } from "../lib/error-reporting";
 import { WorkspaceProvider } from "@/lib/workspace-data";
 import { Toaster } from "@/components/ui/sonner";
 import { useRealtimeOrders } from "@/hooks/useRealtimeOrders";
+import { useAuthStore } from "@/store/useAuthStore";
 
 function NotFoundComponent() {
   return (
@@ -149,6 +150,10 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function RealtimeListener() {
+  const hydrateFromStorage = useAuthStore((s) => s.hydrateFromStorage);
+  useEffect(() => {
+    hydrateFromStorage();
+  }, [hydrateFromStorage]);
   useRealtimeOrders();
   return null;
 }

@@ -7,6 +7,7 @@ import { validateWithZod, clientLoginSchema } from "@/lib/zod-formik";
 import { useLoginMutation } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
+import { isFieldSalesPath } from "@/lib/field-route-guard";
 
 interface LoginFormProps {
   onSuccess?: (() => void) | undefined;
@@ -39,7 +40,11 @@ export function LoginForm({ onSuccess, redirectPath }: LoginFormProps) {
         // Priority redirect: marketing staff (and non-admin field team) ALWAYS redirect to "/"
         if (result.user?.role === "marketing" || result.user?.role !== "admin") {
           navigate({ to: "/" });
-        } else if (redirectPath && !redirectPath.startsWith("/login")) {
+        } else if (
+          redirectPath &&
+          !redirectPath.startsWith("/login") &&
+          !isFieldSalesPath(redirectPath)
+        ) {
           navigate({ to: redirectPath as any });
         } else {
           navigate({ to: "/admin" });

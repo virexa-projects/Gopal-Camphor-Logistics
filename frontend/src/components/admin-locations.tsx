@@ -75,28 +75,37 @@ export function AdminLocations() {
   }, [locationsQuery.data?.data]);
 
   const tree = treeQuery.data?.data;
-  const availableStates = tree?.states || [];
-  const availableDistricts = tree?.districts || [];
+  const availableStates = React.useMemo(() => tree?.states || [], [tree?.states]);
+  const availableDistricts = React.useMemo(() => tree?.districts || [], [tree?.districts]);
 
-  // Filter districts available in toolbar depending on selected state filter
+  const findCaseMatch = <T,>(record: Record<string, T> | undefined, target: string): T | undefined => {
+    if (!record) return undefined;
+    const lower = target.toLowerCase();
+    const key = Object.keys(record).find((k) => k.toLowerCase() === lower);
+    return key ? record[key] : undefined;
+  };
+
+  // Filter districts available in toolbar depending on selected state filter (case-insensitive)
   const filterDistricts = React.useMemo(() => {
-    if (stateFilter !== "All states" && stateFilter !== "All" && tree?.districtsByState?.[stateFilter]) {
-      return tree.districtsByState[stateFilter];
+    if (stateFilter !== "All states" && stateFilter !== "All") {
+      const matched = findCaseMatch(tree?.districtsByState, stateFilter);
+      if (matched) return matched;
     }
     return availableDistricts;
   }, [stateFilter, tree?.districtsByState, availableDistricts]);
 
-  // Filter cities available in toolbar depending on selected state and district
+  // Filter cities available in toolbar depending on selected state and district (case-insensitive)
   const filterCities = React.useMemo(() => {
-    if (districtFilter !== "All districts" && districtFilter !== "All" && tree?.citiesByDistrict?.[districtFilter]) {
-      return tree.citiesByDistrict[districtFilter];
+    if (districtFilter !== "All districts" && districtFilter !== "All") {
+      const matchedDist = findCaseMatch(tree?.citiesByDistrict, districtFilter);
+      if (matchedDist) return matchedDist;
     }
     if (stateFilter !== "All states" && stateFilter !== "All") {
-      if (tree?.citiesByState?.[stateFilter]) {
-        return tree.citiesByState[stateFilter];
-      }
+      const matchedState = findCaseMatch(tree?.citiesByState, stateFilter);
+      if (matchedState) return matchedState;
+      const targetState = stateFilter.toLowerCase();
       const inState = rawLocations
-        .filter((l) => l.state === stateFilter && l.city)
+        .filter((l) => l.state.toLowerCase() === targetState && l.city)
         .map((l) => l.city as string);
       return Array.from(new Set(inState)).sort();
     }
@@ -108,7 +117,8 @@ export function AdminLocations() {
     let list = rawLocations;
 
     if (cityFilter !== "All cities" && cityFilter !== "All") {
-      list = list.filter((loc) => loc.city === cityFilter);
+      const targetCity = cityFilter.toLowerCase();
+      list = list.filter((loc) => (loc.city || "").toLowerCase() === targetCity);
     }
 
     return list;
@@ -143,11 +153,12 @@ export function AdminLocations() {
 
   const confirmDelete = async () => {
     if (!deleteId) return;
-    await deleteMutation.mutateAsync(deleteId, {
-      onSuccess: () => {
-        setDeleteId(null);
-      },
-    });
+    try {
+      await deleteMutation.mutateAsync(deleteId);
+      setDeleteId(null);
+    } catch {
+      // Error toast emitted by useDeleteLocationMutation
+    }
   };
 
   return (

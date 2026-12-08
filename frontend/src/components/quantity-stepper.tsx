@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Minus, Plus } from "lucide-react";
+import { parseDecimalQty, sanitizeDecimalInput, stepQty } from "@/lib/quantity";
 
 export interface QuantityStepperProps {
   label: string;
@@ -11,7 +12,7 @@ export interface QuantityStepperProps {
 }
 
 /**
- * Reusable Quantity Stepper Component with Manual Input (Rule 3).
+ * Reusable Quantity Stepper Component with Decimal Manual Input (Rule 3).
  * Matches exact UI: Circular Minus Button + Rectangular Input Box + Circular Plus Button.
  */
 export function QuantityStepper({
@@ -23,15 +24,23 @@ export function QuantityStepper({
   max = 99999,
 }: QuantityStepperProps) {
   const [inputValue, setInputValue] = useState(String(value));
+  const inputRefStr = useRef(inputValue);
+  inputRefStr.current = inputValue;
 
-  // Sync internal state when parent value changes
+  // Sync internal text only when external numeric value diverges from what the user is typing
   useEffect(() => {
-    setInputValue(String(value));
+    const curStr = inputRefStr.current;
+    if (curStr.endsWith(".") || curStr === "") {
+      if (parseDecimalQty(curStr) === value) return;
+    }
+    if (parseDecimalQty(curStr) !== value) {
+      setInputValue(String(value));
+    }
   }, [value]);
 
   const commitValue = (val: string) => {
-    const parsed = parseInt(val.replace(/\D/g, ""), 10);
-    if (isNaN(parsed)) {
+    const parsed = parseDecimalQty(val);
+    if (parsed === null) {
       setInputValue(String(value));
       return;
     }
@@ -43,11 +52,11 @@ export function QuantityStepper({
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const clean = e.target.value.replace(/\D/g, "");
+    const clean = sanitizeDecimalInput(e.target.value);
     setInputValue(clean);
-    if (clean !== "") {
-      const num = parseInt(clean, 10);
-      if (!isNaN(num) && num >= min && num <= max) {
+    if (clean !== "" && !clean.endsWith(".")) {
+      const num = parseDecimalQty(clean);
+      if (num !== null && num >= min && num <= max && num !== value) {
         onChange(num);
       }
     }
@@ -66,12 +75,10 @@ export function QuantityStepper({
       e.currentTarget.blur();
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      const next = Math.min(max, value + 1);
-      onChange(next);
+      onChange(stepQty(value, 1, min, max));
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
-      const next = Math.max(min, value - 1);
-      onChange(next);
+      onChange(stepQty(value, -1, min, max));
     }
   };
 
@@ -85,7 +92,7 @@ export function QuantityStepper({
         type="button"
         className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background text-foreground/80 hover:bg-muted hover:text-foreground active:scale-95 transition-all cursor-pointer shadow-xs"
         aria-label={`Remove one ${label}`}
-        onClick={() => onChange(Math.max(min, value - 1))}
+        onClick={() => onChange(stepQty(value, -1, min, max))}
       >
         <Minus className="size-3.5 stroke-[2]" />
       </button>
@@ -93,8 +100,7 @@ export function QuantityStepper({
       {/* Middle Rectangular Input Box */}
       <input
         type="text"
-        inputMode="numeric"
-        pattern="[0-9]*"
+        inputMode="decimal"
         aria-label={`${label} quantity`}
         value={inputValue}
         onChange={handleInputChange}
@@ -113,7 +119,7 @@ export function QuantityStepper({
         type="button"
         className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border/80 bg-background text-foreground/80 hover:bg-muted hover:text-foreground active:scale-95 transition-all cursor-pointer shadow-xs"
         aria-label={`Add one ${label}`}
-        onClick={() => onChange(Math.min(max, value + 1))}
+        onClick={() => onChange(stepQty(value, 1, min, max))}
       >
         <Plus className="size-3.5 stroke-[2]" />
       </button>

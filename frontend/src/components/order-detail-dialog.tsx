@@ -1,11 +1,17 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, Clock, Minus, Pencil, Plus, Send, Trash2, X } from "lucide-react";
+import { Pencil, Send, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { QuantityStepper } from "@/components/quantity-stepper";
 import { formatOrderDate, orderTotals, type Order } from "@/lib/orders";
-import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
-import { buildWhatsappUrlFromOrder } from "@/lib/order-whatsapp";
+import { formatRupees, useWorkspaceData, type Store } from "@/lib/workspace-data";
+import { buildWhatsappUrlFromOrder, calculateStoreOrderDiscounts } from "@/lib/order-whatsapp";
+import { isCouponEligible } from "@/lib/coupons";
+import { roundQty } from "@/lib/quantity";
+import { useStoresQuery } from "@/hooks/useStores";
+import { useProductsQuery } from "@/hooks/useProducts";
+import { useCouponsQuery } from "@/hooks/useCoupons";
 
 interface OrderDetailDialogProps {
   order: Order;
@@ -14,27 +20,101 @@ interface OrderDetailDialogProps {
 }
 
 /**
- * Slide-over drawer and mobile sheet for viewing/editing order details.
+ * Slide-over drawer and mobile sheet for viewing or editing local workspace order details (Rules 1, 3 & 4).
  */
 export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialogProps) {
-  const { updateOrder, deleteOrder, stores } = useWorkspaceData();
-  const matchedStore = stores.find((s) => s.id === order.storeId || s.name === order.storeName);
+  const { updateOrder, deleteOrder, stores: localStores, orders: localOrders, products: localProducts } = useWorkspaceData();
+  const { data: dbStoresRes } = useStoresQuery({ limit: 1000 });
+  const { data: dbProductsRes } = useProductsQuery({ limit: 1000 });
+  const { data: dbCouponsRes } = useCouponsQuery({ limit: 100, active: "true" });
+
+  const allStores = dbStoresRes?.data && dbStoresRes.data.length > 0 ? dbStoresRes.data : localStores;
+  const allProducts = dbProductsRes?.data && dbProductsRes.data.length > 0 ? dbProductsRes.data : localProducts;
+
+  const matchedStore: Store | undefined = useMemo(() => {
+    const raw = allStores.find(
+      (s) => s.id === order.storeId || s.name.trim().toLowerCase() === order.storeName.trim().toLowerCase()
+    );
+    if (!raw) return undefined;
+    return {
+      id: raw.id,
+      name: raw.name,
+      code: raw.code,
+      state: raw.state,
+      district: raw.district,
+      city: raw.city,
+      area: raw.area,
+      address: raw.address || "",
+      contactPhone: raw.contactPhone,
+      gst: raw.gst,
+      type: raw.type,
+      status: raw.status,
+      camphorDiscount: raw.camphorDiscount,
+      otherDiscount: raw.otherDiscount,
+      otherProductDiscount: raw.otherProductDiscount,
+    };
+  }, [allStores, order.storeId, order.storeName]);
+
+  const isLocalWorkspaceOrder = localOrders.some((o) => o.id === order.id);
+  const allowLocalEdit = canEdit && isLocalWorkspaceOrder;
+
   const [editing, setEditing] = useState(false);
   const [lines, setLines] = useState(order.lines);
   const [remark, setRemark] = useState(order.remark ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const draft: Order = { ...order, lines: editing ? lines.filter((l) => l.quantity > 0) : order.lines };
+  const draft: Order = useMemo(() => {
+    if (!editing) return order;
+    const keptLines = lines.filter((l) => l.quantity > 0);
+    const editSubtotal =
+      Math.round(keptLines.reduce((s, l) => s + l.unitPrice * l.quantity, 0) * 100) / 100;
+    const editGst =
+      Math.round(keptLines.reduce((s, l) => s + l.unitPrice * l.quantity * (l.gstRate / 100), 0) * 100) / 100;
+
+    const matchedCoupon = order.couponCode
+      ? dbCouponsRes?.data?.find((c) => c.code.toUpperCase() === order.couponCode?.toUpperCase()) ?? null
+      : null;
+    const couponValid = matchedCoupon
+      ? isCouponEligible(matchedCoupon, editSubtotal, order.agency)
+      : false;
+
+    const recomputed = calculateStoreOrderDiscounts({
+      cartDetails: keptLines.map((l) => {
+        const prod = allProducts.find(
+          (p) => p.id === l.productId || p.name.trim().toLowerCase() === l.name.trim().toLowerCase()
+        );
+        return {
+          lineTotal: l.unitPrice * l.quantity,
+          product: { category: prod?.category, name: l.name },
+        };
+      }),
+      store: matchedStore,
+      subtotal: editSubtotal,
+      gst: editGst,
+      appliedCoupon: matchedCoupon,
+      isCouponValid: couponValid,
+    });
+
+    return {
+      ...order,
+      lines: keptLines,
+      camphorDiscount: recomputed.camphorDiscountAmount,
+      otherDiscount: recomputed.otherDiscountAmount,
+      couponDiscount: recomputed.couponDiscountAmount,
+      discount: recomputed.totalDiscount,
+    };
+  }, [editing, order, lines, dbCouponsRes?.data, allProducts, matchedStore]);
+
   const t = orderTotals(draft);
 
   const setQty = (id: string, q: number) =>
     setLines((cur) =>
-      cur.map((l) => (l.productId === id ? { ...l, quantity: Math.max(0, Math.floor(q) || 0) } : l))
+      cur.map((l) => (l.productId === id ? { ...l, quantity: Math.max(0, roundQty(q)) } : l))
     );
 
   function save() {
     const kept = lines.filter((l) => l.quantity > 0);
-    const { remark: _r, ...rest } = order;
+    const { remark: _r, ...rest } = draft;
     updateOrder({ ...rest, lines: kept, ...(remark.trim() ? { remark: remark.trim() } : {}) });
     setEditing(false);
   }
@@ -93,11 +173,11 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                 <dl className="grid grid-cols-2 gap-3 text-sm">
                   <div>
                     <dt className="text-xs text-muted-foreground">State</dt>
-                    <dd className="font-medium">{matchedStore?.state || (order as { state?: string }).state || "—"}</dd>
+                    <dd className="font-medium">{matchedStore?.state || order.state || "—"}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">District</dt>
-                    <dd className="font-medium">{matchedStore?.district || (order as { district?: string }).district || "—"}</dd>
+                    <dd className="font-medium">{matchedStore?.district || order.district || "—"}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-muted-foreground">City</dt>
@@ -116,7 +196,7 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                 <h3 className="mb-2 mt-5 text-sm font-semibold">Items</h3>
                 <ul className="divide-y divide-border rounded-lg border border-border bg-card">
                   {(editing ? lines : order.lines).map((l) => (
-                    <li key={l.productId} className="flex items-center gap-3 px-4 py-3">
+                    <li key={l.productId} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap">
                       <div className="min-w-0 flex-1">
                         <p
                           className={`truncate text-sm font-medium ${
@@ -130,39 +210,13 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                         </p>
                       </div>
                       {editing ? (
-                        <div className="flex shrink-0 items-center rounded-md border border-border">
-                          <button
-                            type="button"
-                            aria-label={`Decrease ${l.name}`}
-                            onClick={() => setQty(l.productId, l.quantity - 1)}
-                            className="grid size-9 place-items-center text-muted-foreground"
-                          >
-                            <Minus className="size-3.5" />
-                          </button>
-                          <input
-                            aria-label={`${l.name} quantity`}
-                            inputMode="numeric"
-                            value={l.quantity}
-                            onFocus={(e) => {
-                              const input = e.target;
-                              const len = input.value.length;
-                              input.setSelectionRange(len, len);
-                            }}
-                            onChange={(e) => {
-                              const val = e.target.value.replace(/\D/g, "");
-                              setQty(l.productId, val === "" ? 0 : Math.max(0, parseInt(val, 10)));
-                            }}
-                            className="w-10 bg-transparent text-center text-sm font-semibold outline-none"
-                          />
-                          <button
-                            type="button"
-                            aria-label={`Increase ${l.name}`}
-                            onClick={() => setQty(l.productId, l.quantity + 1)}
-                            className="grid size-9 place-items-center text-muted-foreground"
-                          >
-                            <Plus className="size-3.5" />
-                          </button>
-                        </div>
+                        <QuantityStepper
+                          label={l.name}
+                          value={l.quantity}
+                          min={0}
+                          max={99999}
+                          onChange={(next) => setQty(l.productId, next)}
+                        />
                       ) : (
                         <span className="shrink-0 text-xs text-muted-foreground">× {l.quantity}</span>
                       )}
@@ -178,17 +232,23 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                     <span>Subtotal</span>
                     <span>{formatRupees(t.subtotal)}</span>
                   </div>
-                  <div className="flex justify-between font-medium text-emerald-600 dark:text-emerald-400">
+                  <div className="flex justify-between font-medium text-success">
                     <span>Camphor discount{matchedStore?.camphorDiscount ? ` (${matchedStore.camphorDiscount}%)` : ""}</span>
-                    <span>{order.camphorDiscount && order.camphorDiscount > 0 ? `−${formatRupees(order.camphorDiscount)}` : "₹0.00"}</span>
+                    <span>{t.camphorDiscount > 0 ? `−${formatRupees(t.camphorDiscount)}` : "₹0.00"}</span>
                   </div>
-                  <div className="flex justify-between font-medium text-emerald-600 dark:text-emerald-400">
+                  <div className="flex justify-between font-medium text-success">
                     <span>Other product discount{matchedStore?.otherDiscount ? ` (${matchedStore.otherDiscount}%)` : ""}</span>
-                    <span>{order.otherDiscount && order.otherDiscount > 0 ? `−${formatRupees(order.otherDiscount)}` : "₹0.00"}</span>
+                    <span>{t.otherDiscount > 0 ? `−${formatRupees(t.otherDiscount)}` : "₹0.00"}</span>
                   </div>
-                  <div className="flex justify-between font-medium text-emerald-600 dark:text-emerald-400">
+                  <div className="flex justify-between font-medium text-success">
                     <span>Coupon discount{order.couponCode ? ` (${order.couponCode})` : ""}</span>
-                    <span>{order.couponDiscount && order.couponDiscount > 0 ? `−${formatRupees(order.couponDiscount)}` : (order.couponCode && t.discount > 0 && !order.camphorDiscount && !order.otherDiscount ? `−${formatRupees(t.discount)}` : "₹0.00")}</span>
+                    <span>
+                      {t.couponDiscount > 0
+                        ? `−${formatRupees(t.couponDiscount)}`
+                        : order.couponCode && t.discount > 0 && !t.camphorDiscount && !t.otherDiscount
+                        ? `−${formatRupees(t.discount)}`
+                        : "₹0.00"}
+                    </span>
                   </div>
                   <div className="flex justify-between text-muted-foreground">
                     <span>GST</span>
@@ -237,7 +297,7 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                 </div>
               ) : (
                 <div className="flex gap-2">
-                  {canEdit && (
+                  {allowLocalEdit && (
                     <Button
                       variant="outline"
                       size="icon"
@@ -248,7 +308,7 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                       <Pencil className="size-4" />
                     </Button>
                   )}
-                  {canEdit && (
+                  {allowLocalEdit && (
                     <Button
                       variant="outline"
                       size="icon"

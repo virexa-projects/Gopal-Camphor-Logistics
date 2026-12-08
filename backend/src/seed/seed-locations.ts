@@ -391,13 +391,17 @@ export async function seedLocationsFromCsv(csvPath?: string): Promise<{
  * Standalone execution runner for `npm run seed:locations`
  */
 async function runStandalone(): Promise<void> {
+  const isProduction = process.env.NODE_ENV === "production";
   const MONGO_URI =
-    process.env.MONGO_URI || "mongodb://127.0.0.1:27017/gopal_camphor_logistics";
+    (isProduction
+      ? process.env.MONGODB_URI?.trim() || process.env.MONGO_URI?.trim()
+      : process.env.MONGO_URI?.trim() || process.env.MONGODB_URI?.trim()) ||
+    "mongodb://127.0.0.1:27017/gopal_camphor_logistics";
 
   console.log("=================================================");
   console.log("📍 Gopal Camphor Logistics — Master Location Seeder");
   console.log("=================================================");
-  console.log(`Connecting to MongoDB at: ${MONGO_URI}`);
+  console.log(`Connecting to MongoDB at: ${MONGO_URI.replace(/\/\/.*@/, "//***:***@")}`);
 
   await mongoose.connect(MONGO_URI);
   console.log("✅ MongoDB connected successfully!\n");

@@ -2,32 +2,53 @@
  * Application environment configuration module (Rule 1 & Rule 9).
  * Centralizes all environment variables for development and production environments.
  */
-const env = import.meta.env as Record<string, string | undefined>;
-
 export const APP_CONFIG = {
-  appName: env["VITE_APP_NAME"] || "Gopal Karpooram Logistics",
-  env: ((env["VITE_APP_ENV"] || env["MODE"] || "development") as string) as
+  appName: import.meta.env.VITE_APP_NAME || "Gopal Karpooram Logistics",
+  env: ((import.meta.env.VITE_APP_ENV || import.meta.env.MODE || "development") as string) as
     | "development"
     | "production"
     | "test",
-  isProduction: (env["VITE_APP_ENV"] || env["MODE"]) === "production",
+  isProduction: (import.meta.env.VITE_APP_ENV || import.meta.env.MODE) === "production",
   /**
    * Base API endpoint. Empty string uses the current origin / Vite reverse proxy.
    * In production, set to full URL e.g. https://api.gopalcamphor.com
    */
-  apiUrl: env["VITE_API_URL"] || "",
+  apiUrl: import.meta.env.VITE_API_URL || "",
   /**
    * WebSocket stream endpoint. Empty string uses dynamic window.location host.
    * In production, set to e.g. wss://api.gopalcamphor.com/ws
    */
-  wsUrl: env["VITE_WS_URL"] || "",
+  wsUrl: import.meta.env.VITE_WS_URL || "",
   /**
    * Default target WhatsApp number for order dispatch (e.g. 919944943245).
    */
-  whatsappTargetPhone: env["VITE_WHATSAPP_TARGET_PHONE"] || "919944943245",
+  whatsappTargetPhone: import.meta.env.VITE_WHATSAPP_TARGET_PHONE || "919944943245",
   /**
    * Public domain / base URL for generating external shareable links (such as tax invoices).
    * In production, set to e.g. https://orders.gopalcamphor.com
    */
-  publicAppUrl: env["VITE_PUBLIC_APP_URL"] || "",
+  publicAppUrl: import.meta.env.VITE_PUBLIC_APP_URL || "",
 } as const;
+
+/**
+ * Resolves a backend API path against APP_CONFIG.apiUrl so separated frontend/backend
+ * deployments route requests to the backend origin instead of the frontend origin (Rule 1 & Rule 3).
+ */
+export function resolveApiUrl(path: string): string {
+  const base = APP_CONFIG.apiUrl.replace(/\/+$/, "");
+  if (!base || /^https?:\/\//i.test(path) || path.startsWith("data:") || path.startsWith("blob:")) {
+    return path;
+  }
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+/**
+ * Resolves backend-hosted /uploads and /api asset URLs against APP_CONFIG.apiUrl,
+ * keeping frontend static assets (e.g. /images/..., /favicon.png) on the frontend origin.
+ */
+export function resolveUploadUrl(src: string): string {
+  if (src.startsWith("/uploads/") || src.startsWith("/api/")) {
+    return resolveApiUrl(src);
+  }
+  return src;
+}

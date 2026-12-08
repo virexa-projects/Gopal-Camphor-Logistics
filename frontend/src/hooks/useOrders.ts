@@ -17,17 +17,20 @@ export function useOrdersQuery(params: {
   limit?: number | undefined;
   search?: string | undefined;
   storeId?: string | undefined;
+  store?: string | undefined;
   staffId?: string | undefined;
   city?: string | undefined;
   agency?: string | undefined;
   status?: string | undefined;
   from?: string | undefined;
   to?: string | undefined;
-} = {}) {
+} = {}, options?: { enabled?: boolean | undefined }) {
   return useQuery({
     queryKey: [...ORDERS_QUERY_KEY, params],
     queryFn: () => getOrders(params),
-    staleTime: 1000 * 30, // 30 seconds fresh cache
+    enabled: options?.enabled ?? true,
+    staleTime: 1000 * 10, // 10 seconds fresh cache
+    refetchOnMount: "always",
   });
 }
 
@@ -43,7 +46,7 @@ export function useCreateOrderMutation() {
       queryClient.invalidateQueries({ queryKey: ORDERS_QUERY_KEY });
       toast.success(`Order ${response.data.orderNumber} placed successfully!`);
     },
-    onError: (error: any) => {
+    onError: (error: Error) => {
       const msg = error?.message || "Failed to submit order to server";
       toast.error(msg);
     },
@@ -76,7 +79,7 @@ export function useUpdateOrderStatusMutation() {
         toast.info(`Order status updated`);
       }
     },
-    onError: (error: any) => {
+    onError: (error: Error) => {
       const msg = error?.message || "Failed to update order status";
       toast.error(msg);
     },

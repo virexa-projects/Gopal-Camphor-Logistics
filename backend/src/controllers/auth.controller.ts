@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { User, UserRole } from "../models/user.model.js";
 import { RegisterInput, LoginInput, UpdateProfileInput, ChangePasswordInput } from "../schemas/auth.schema.js";
 import { ENV } from "../config/env.js";
+import { ensureUserStaffId, generateNextStaffId } from "../utils/staff-id.js";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -104,7 +105,6 @@ export async function getCompanyPublic(_req: Request, res: Response): Promise<vo
         tagline: (admin as any)?.tagline || "Field sales",
         address: (admin as any)?.address || "",
         email: (admin as any)?.email || "",
-        phone: admin?.phone || "",
         gstin: (admin as any)?.gstin || "",
       },
     });
@@ -126,9 +126,12 @@ export async function getCompanyPublic(_req: Request, res: Response): Promise<vo
 export async function register(req: Request<{}, {}, RegisterInput>, res: Response): Promise<void> {
   try {
     const { phone, password, name } = req.body;
+    const normalizedPhone = phone.replace(/\D/g, "");
 
     // Check if phone already registered
-    const existingUser = await User.findOne({ phone }).lean();
+    const existingUser = await User.findOne({
+      $or: [{ phone }, ...(normalizedPhone ? [{ phone: normalizedPhone }] : [])],
+    }).lean();
     if (existingUser) {
       res.status(409).json({
         success: false,
@@ -154,13 +157,28 @@ export async function register(req: Request<{}, {}, RegisterInput>, res: Respons
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    // Create user record
+    // Assign sequential Employee Code (EMP-001, EMP-002, ...) for first/registered account
+    const staffId = await generateNextStaffId();
+
+    // Create user record with normalized digit phone
     const newUser = await User.create({
-      phone,
+      staffId,
+      phone: normalizedPhone || phone.trim(),
       password: hashedPassword,
       name: name || (assignedRole === "admin" ? "System Admin" : "Field Executive"),
       role: assignedRole,
     });
+
+    // Guard against concurrent initial registration race creating two admin accounts
+    const postCount = await User.countDocuments({ role: "admin" });
+    if (postCount > 1) {
+      await User.findByIdAndDelete(newUser._id);
+      res.status(403).json({
+        success: false,
+        message: "Registration is closed. Please contact your administrator for staff access.",
+      });
+      return;
+    }
 
     // Generate JWT and set HTTP-only cookie
     const token = createToken({
@@ -182,6 +200,7 @@ export async function register(req: Request<{}, {}, RegisterInput>, res: Respons
         phone: newUser.phone,
         name: newUser.name,
         role: newUser.role,
+        staffId: newUser.staffId || staffId,
       },
     });
   } catch (error) {
@@ -200,13 +219,17 @@ export async function register(req: Request<{}, {}, RegisterInput>, res: Respons
 export async function login(req: Request<{}, {}, LoginInput>, res: Response): Promise<void> {
   try {
     const { phone, password } = req.body;
+    const rawPhone = phone.trim();
+    const digitsOnly = rawPhone.replace(/\D/g, "");
+    const tenDigit = digitsOnly.length > 10 ? digitsOnly.slice(-10) : digitsOnly;
+    const candidates = Array.from(new Set([rawPhone, digitsOnly, tenDigit].filter(Boolean)));
 
     // Fetch user and explicitly select password field
-    const user = await User.findOne({ phone }).select("+password");
+    const user = await User.findOne({ phone: { $in: candidates } }).select("+password");
     if (!user) {
       res.status(401).json({
         success: false,
-        message: "No account found with this phone number. Please register first.",
+        message: "Invalid phone number or password.",
       });
       return;
     }
@@ -219,7 +242,16 @@ export async function login(req: Request<{}, {}, LoginInput>, res: Response): Pr
     if (!isMatch) {
       res.status(401).json({
         success: false,
-        message: "Incorrect password. Please verify and try again.",
+        message: "Invalid phone number or password.",
+      });
+      return;
+    }
+
+    // Reject deactivated accounts
+    if (user.status !== "active") {
+      res.status(403).json({
+        success: false,
+        message: "Your account is inactive. Please contact your administrator.",
       });
       return;
     }
@@ -232,6 +264,9 @@ export async function login(req: Request<{}, {}, LoginInput>, res: Response): Pr
 
     setAuthCookie(res, token);
 
+    // Backfill Employee Code automatically for existing accounts registered without one
+    const staffId = await ensureUserStaffId(user.id, user.staffId);
+
     res.json({
       success: true,
       message: `Welcome back, ${user.name || user.phone}!`,
@@ -240,7 +275,7 @@ export async function login(req: Request<{}, {}, LoginInput>, res: Response): Pr
         phone: user.phone,
         name: user.name,
         role: user.role,
-        staffId: user.staffId || "",
+        staffId,
         state: user.state || "",
         district: user.district || "",
       },
@@ -299,6 +334,9 @@ export async function getMe(req: Request, res: Response): Promise<void> {
       return;
     }
 
+    // Backfill Employee Code automatically for existing accounts registered without one
+    const staffId = await ensureUserStaffId(user._id.toString(), user.staffId);
+
     res.json({
       success: true,
       user: {
@@ -316,7 +354,7 @@ export async function getMe(req: Request, res: Response): Promise<void> {
         stateCode: (user as any).stateCode || "33",
         pan: (user as any).pan || "ACHPG4958J",
         photo: user.photo || "",
-        staffId: user.staffId || "",
+        staffId,
         district: user.district || "",
         createdAt: user.createdAt,
       },

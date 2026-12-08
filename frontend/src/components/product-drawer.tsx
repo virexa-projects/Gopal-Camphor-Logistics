@@ -1,6 +1,5 @@
 import * as React from "react";
 import { useFormik } from "formik";
-import { z } from "zod";
 import {
   Package,
   Upload,
@@ -30,60 +29,15 @@ import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { useUploadProductImagesMutation } from "@/hooks/useProducts";
 import { toast } from "sonner";
 import type { ProductItem, CreateProductPayload, UpdateProductPayload } from "@/lib/product-api";
+import {
+  COMMON_CATEGORIES,
+  productClientSchema,
+  type ProductFormValues,
+  getDefaultGstRateForCategory,
+  validateWithZod,
+} from "@/lib/product-form";
 
-const COMMON_CATEGORIES = ["Camphor", "Incense", "Pooja essentials", "Dhoop", "Oils"];
-
-// Zod client schema enforcing product details, pricing, and 1 to 6 photos
-const productClientSchema = z.object({
-  name: z.string().trim().min(2, "Product name must be at least 2 characters"),
-  category: z.string().trim().min(2, "Category is required"),
-  unit: z.string().trim().min(1, "Pack or unit is required (e.g. 1 jar, 500 ml)"),
-  basicRate: z.coerce
-    .number({ invalid_type_error: "Basic rate must be a number" })
-    .min(0, "Basic rate cannot be negative"),
-  gstRate: z.coerce
-    .number({ invalid_type_error: "GST rate must be a number" })
-    .min(0, "GST must be at least 0%")
-    .max(100, "GST cannot exceed 100%"),
-  description: z.string().trim().optional(),
-  images: z
-    .array(z.string().min(1))
-    .min(1, "Please choose at least 1 product image (between 1 and 6)")
-    .max(6, "Maximum 6 product images allowed"),
-  active: z.boolean(),
-});
-
-type ProductFormValues = {
-  name: string;
-  category: string;
-  unit: string;
-  basicRate: number;
-  gstRate: number;
-  description: string;
-  images: string[];
-  active: boolean;
-};
-
-export function getDefaultGstRateForCategory(category?: string): number {
-  const cat = (category || "").trim().toLowerCase();
-  if (cat.includes("camphor") || cat.includes("borneal") || cat.includes("rose water")) return 18;
-  if (cat.includes("sambrani") || cat.includes("pooja powder") || cat.includes("pooja tablet")) return 5;
-  if (cat.includes("kumkum") || cat.includes("vibuthi")) return 0;
-  return 18;
-}
-
-const validateWithZod = (schema: z.ZodSchema) => (values: ProductFormValues) => {
-  const result = schema.safeParse(values);
-  if (result.success) return {};
-  const errors: Record<string, string> = {};
-  for (const issue of result.error.issues) {
-    const key = issue.path[0] as string;
-    if (key && !errors[key]) {
-      errors[key] = issue.message;
-    }
-  }
-  return errors;
-};
+export { getDefaultGstRateForCategory };
 
 interface ProductDrawerProps {
   open: boolean;
@@ -127,6 +81,7 @@ export function ProductDrawer({
     enableReinitialize: true,
     initialValues: {
       name: product?.name || "",
+      productNo: product?.productNo || "",
       category: product?.category || categories[0] || "Camphor",
       unit: product?.unit || "",
       basicRate: typeof product?.basicRate === "number" ? product.basicRate : 0,
@@ -147,6 +102,7 @@ export function ProductDrawer({
         if (isEditing && product) {
           await onSaveUpdate(product.id, {
             name: values.name.trim(),
+            productNo: values.productNo.trim(),
             category: values.category.trim(),
             unit: values.unit.trim(),
             basicRate: Number(values.basicRate) || 0,
@@ -159,6 +115,7 @@ export function ProductDrawer({
         } else {
           await onSaveCreate({
             name: values.name.trim(),
+            productNo: values.productNo.trim(),
             category: values.category.trim(),
             unit: values.unit.trim(),
             basicRate: Number(values.basicRate) || 0,
@@ -180,15 +137,17 @@ export function ProductDrawer({
     },
   });
 
+  const resetForm = formik.resetForm;
+
   // Automatically reset form fields when drawer is closed so Add Product always starts fresh
   React.useEffect(() => {
     if (!open) {
-      formik.resetForm();
+      resetForm();
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
     }
-  }, [open]);
+  }, [open, resetForm]);
 
   // Handle batch file upload and automatic WebP conversion
   const handleFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -387,6 +346,24 @@ export function ProductDrawer({
             />
             {formik.touched.name && formik.errors.name && (
               <p className="mt-1 text-xs text-destructive">{formik.errors.name}</p>
+            )}
+          </div>
+
+          {/* Product No (Optional catalog display badge) */}
+          <div>
+            <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Product No
+            </label>
+            <Input
+              name="productNo"
+              placeholder="e.g. NO.0, No.25 PL"
+              value={formik.values.productNo}
+              onChange={formik.handleChange}
+              onBlur={formik.handleBlur}
+              className="mt-1.5 h-10"
+            />
+            {formik.touched.productNo && formik.errors.productNo && (
+              <p className="mt-1 text-xs text-destructive">{formik.errors.productNo}</p>
             )}
           </div>
 

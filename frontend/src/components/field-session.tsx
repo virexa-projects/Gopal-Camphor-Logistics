@@ -3,33 +3,44 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ClipboardList, History, LogOut } from "lucide-react";
 import { useWorkspaceData, type StaffMember } from "@/lib/workspace-data";
 import { useAuthStore } from "@/store/useAuthStore";
+import { useOrderCartStore } from "@/store/useOrderCartStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
 
-/** Returns the signed-in staff member, supporting both real backend auth and workspace sessions. */
+/** Returns the signed-in non-admin field staff member, blocking Admin accounts back to /admin. */
 export function useRequireStaff(): StaffMember | null {
   const { sessionReady, currentStaff } = useWorkspaceData();
   const { user, isAuthenticated, isLoading } = useAuthStore();
   const navigate = useNavigate();
   useCurrentUser();
 
+  const isAdminSession =
+    user?.role === "admin" || (!user && currentStaff?.role === "Admin");
+
   useEffect(() => {
+    if (isAdminSession) {
+      navigate({ to: "/admin", replace: true });
+      return;
+    }
     if (!isLoading && sessionReady && !isAuthenticated && !currentStaff) {
       navigate({ to: "/login", replace: true });
     }
-  }, [isLoading, sessionReady, isAuthenticated, currentStaff, navigate]);
+  }, [isAdminSession, isLoading, sessionReady, isAuthenticated, currentStaff, navigate]);
+
+  // Never grant a field-sales session handle to an Admin user
+  if (isAdminSession) {
+    return null;
+  }
 
   if (isAuthenticated && user) {
     const roleTitle =
-      user.role === "admin"
-        ? "Admin"
-        : user.role === "marketing"
-          ? "Marketing person"
-          : (user.role || "Marketing person");
+      user.role === "marketing"
+        ? "Marketing person"
+        : (user.role || "Marketing person");
 
     return {
       id: user.id || "staff-user",
-      name: user.name || (user.role === "admin" ? "Admin" : "Field Marketing"),
+      name: user.name || "Field Marketing",
       email: user.email || `${user.phone}@gk.com`,
       phone: user.phone,
       password: "",
@@ -50,8 +61,19 @@ export function useSignOut() {
   const queryClient = useQueryClient();
 
   return async () => {
-    // 1. Immediately clear workspace staff session
+    // 1. Immediately clear workspace staff session & per-user cart/receipt/GPS cache
     signOut();
+    useOrderCartStore.getState().clearCart();
+    useOrderCartStore.getState().setActiveStoreId(null);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem("gopal_camphor_order_cart_v1");
+        window.sessionStorage.removeItem("gk-last-saved-order");
+        window.sessionStorage.removeItem("gk_active_gps_location");
+      } catch {
+        // Ignore storage errors
+      }
+    }
     // 2. Clear client-side Zustand auth state
     clearUser();
     // 3. Clear all cached TanStack queries (including auth and admin queries)
@@ -64,6 +86,7 @@ export function useSignOut() {
       // Backend may be offline or already unauthenticated, continue cleanly
     } finally {
       clearUser();
+      useOrderCartStore.getState().clearCart();
       queryClient.clear();
       window.location.replace("/login");
     }

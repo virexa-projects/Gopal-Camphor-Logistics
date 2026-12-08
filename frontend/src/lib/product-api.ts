@@ -1,7 +1,10 @@
+import { resolveApiUrl } from "@/lib/config";
+
 export interface ProductItem {
   id: string;
   name: string;
   code?: string | undefined;
+  productNo?: string | undefined;
   description: string;
   category: string;
   unit: string;
@@ -33,6 +36,7 @@ export interface ProductCategoriesResponse {
 
 export interface CreateProductPayload {
   name: string;
+  productNo?: string | undefined;
   category: string;
   unit: string;
   description?: string | undefined;
@@ -45,6 +49,7 @@ export interface CreateProductPayload {
 
 export interface UpdateProductPayload {
   name?: string | undefined;
+  productNo?: string | undefined;
   category?: string | undefined;
   unit?: string | undefined;
   description?: string | undefined;
@@ -74,10 +79,8 @@ export interface UploadImagesResponse {
   };
 }
 
-const API_BASE = (import.meta.env["VITE_API_URL"] as string | undefined) || "";
-
 async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${endpoint}`, {
+  const response = await fetch(resolveApiUrl(endpoint), {
     ...options,
     credentials: "include",
     headers: {
@@ -187,7 +190,7 @@ export async function uploadProductImage(file: File): Promise<UploadImageRespons
   const formData = new FormData();
   formData.append("image", file);
 
-  const response = await fetch(`${API_BASE}/api/products/upload-image`, {
+  const response = await fetch(resolveApiUrl("/api/products/upload-image"), {
     method: "POST",
     credentials: "include",
     body: formData,
@@ -214,7 +217,7 @@ export async function uploadProductImages(files: File[]): Promise<UploadImagesRe
     formData.append("images", file);
   }
 
-  const response = await fetch(`${API_BASE}/api/products/upload-images`, {
+  const response = await fetch(resolveApiUrl("/api/products/upload-images"), {
     method: "POST",
     credentials: "include",
     body: formData,
@@ -239,18 +242,19 @@ export interface ImportProductsResponse {
     totalRows: number;
     createdCount: number;
     updatedCount: number;
+    skippedCount?: number;
     products: Array<{ id: string; name: string; code: string; isNew: boolean }>;
   };
 }
 
 /**
- * Bulk import catalog products from CSV or Excel (.xlsx/.xls) spreadsheet (Rule 1 & Rule 8).
+ * Bulk import catalog products from CSV or Excel (.xlsx) spreadsheet (Rule 1 & Rule 8).
  */
 export async function importProductsApi(file: File): Promise<ImportProductsResponse> {
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await fetch(`${API_BASE}/api/products/import`, {
+  const response = await fetch(resolveApiUrl("/api/products/import"), {
     method: "POST",
     credentials: "include",
     body: formData,
@@ -258,7 +262,7 @@ export async function importProductsApi(file: File): Promise<ImportProductsRespo
 
   const data = await response.json().catch(() => ({}));
 
-  if (!response.ok) {
+  if (!response.ok || data.success === false) {
     const errorMsg = data.message || `Product import failed with status ${response.status}`;
     const error = new Error(errorMsg);
     (error as any).status = response.status;

@@ -88,6 +88,11 @@ export function ProfileHero({
                   <Building2 className="size-3" />
                   Company Profile
                 </span>
+                {user?.staffId && (
+                  <span className="inline-flex items-center rounded-full border border-border bg-muted/60 px-2.5 py-0.5 font-mono text-xs font-semibold text-foreground">
+                    {user.staffId}
+                  </span>
+                )}
               </div>
 
               <p className="text-xs text-muted-foreground font-medium">

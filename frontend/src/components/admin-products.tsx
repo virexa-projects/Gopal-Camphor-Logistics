@@ -28,6 +28,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ProductDrawer, getDefaultGstRateForCategory } from "@/components/product-drawer";
 import { ProductDetailsDrawer } from "@/components/product-details-drawer";
+import { downloadAuthenticatedFile } from "@/lib/file-download";
 import { ProductDeleteDialog } from "@/components/product-delete-dialog";
 import { ProductImportDialog } from "@/components/product-import-dialog";
 import {
@@ -46,7 +47,7 @@ import type { ProductItem, CreateProductPayload, UpdateProductPayload } from "@/
 import { exportCatalogCsv } from "@/lib/catalog-export";
 import { toast } from "sonner";
 
-const PRODUCT_COLS = "90px minmax(0,1.8fr) 1fr 0.8fr 110px 85px 85px 110px";
+const PRODUCT_COLS = "90px 115px minmax(0,1.6fr) 1fr 0.8fr 110px 85px 85px 110px";
 const PAGE_SIZE = 12;
 
 interface AdminProductsProps {
@@ -64,6 +65,7 @@ interface AdminProductsProps {
  * Integrated with TanStack Query, MongoDB backend, Zod validation, WebP upload, and reusable slide-over ProductDrawer.
  */
 export function AdminProducts(props: AdminProductsProps = {}) {
+  const { downloadCatalog: propsDownloadCatalog, products: propsProducts } = props;
   const ws = useWorkspaceData();
 
   // Filter & Search states
@@ -82,6 +84,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
 
   // Import spreadsheet dialog state
   const [importOpen, setImportOpen] = React.useState(false);
+  const [isExporting, setIsExporting] = React.useState(false);
 
   // TanStack Query Hooks (Rule 7)
   const productsQuery = useProductsQuery({
@@ -109,6 +112,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
       id: p.id,
       name: p.name,
       code: p.code || "PRD-MOCK",
+      productNo: p.productNo || "",
       description: p.description,
       category: p.category,
       unit: p.unit,
@@ -136,27 +140,25 @@ export function AdminProducts(props: AdminProductsProps = {}) {
 
   // Catalog CSV Export (Rule 1 & Rule 9)
   const downloadCatalog = React.useCallback(async () => {
-    if (props.downloadCatalog) {
-      props.downloadCatalog();
+    if (propsDownloadCatalog) {
+      propsDownloadCatalog();
+      return;
+    }
+    if (propsProducts && !productsQuery.data?.data) {
+      exportCatalogCsv(products);
+      toast.success("Product catalog exported to CSV");
       return;
     }
     try {
-      const res = await fetch("/api/products/export", { credentials: "include" });
-      if (res.ok) {
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = "Gopal_Camphor_Pricing.csv";
-        a.click();
-        URL.revokeObjectURL(url);
-        toast.success("All products exported to CSV");
-        return;
-      }
-    } catch {}
-    exportCatalogCsv(products);
-    toast.success("Product catalog exported to CSV");
-  }, [props.downloadCatalog, products]);
+      setIsExporting(true);
+      await downloadAuthenticatedFile("/api/products/export", "Gopal_Camphor_Pricing.csv");
+      toast.success("All products exported to CSV");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to export product catalog CSV");
+    } finally {
+      setIsExporting(false);
+    }
+  }, [propsDownloadCatalog, propsProducts, productsQuery.data?.data, products]);
 
   // Drawer Save Handlers
   const handleSaveCreate = async (payload: CreateProductPayload) => {
@@ -164,6 +166,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
     // Sync with local workspace data for offline compatibility
     ws.addProduct({
       name: payload.name,
+      productNo: payload.productNo || "",
       category: payload.category,
       unit: payload.unit,
       pack: payload.unit,
@@ -184,6 +187,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
     ws.updateProduct({
       id,
       name: payload.name || editingProduct?.name || "",
+      productNo: payload.productNo !== undefined ? payload.productNo : (editingProduct?.productNo || ""),
       category: payload.category || editingProduct?.category || "",
       unit: payload.unit || editingProduct?.unit || "",
       pack: payload.unit || editingProduct?.pack || editingProduct?.unit || "",
@@ -214,17 +218,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
       });
       toast.success(`${product.name} is now ${!product.active ? "Visible" : "Hidden"}`);
     } catch {
-      // Offline fallback toggle
-      ws.updateProduct({
-        id: product.id,
-        name: product.name,
-        category: product.category,
-        unit: product.unit,
-        description: product.description,
-        image: product.image,
-        images: product.images || [],
-        active: !product.active,
-      });
+      // Error toast is emitted by useToggleProductActiveMutation
     }
   };
 
@@ -276,10 +270,12 @@ export function AdminProducts(props: AdminProductsProps = {}) {
           </Button>
           <Button
             variant="outline"
+            disabled={isExporting}
             className="h-9 px-3.5 text-xs font-semibold gap-2 rounded-lg cursor-pointer"
-            onClick={downloadCatalog}
+            onClick={() => void downloadCatalog()}
           >
-            <FileSpreadsheet className="size-4" /> Export CSV
+            <FileSpreadsheet className="size-4" />
+            {isExporting ? "Exporting..." : "Export CSV"}
           </Button>
           <Button
             className="h-9 px-4 text-xs font-semibold gap-2 rounded-lg shadow-xs cursor-pointer"
@@ -347,8 +343,9 @@ export function AdminProducts(props: AdminProductsProps = {}) {
         <TableSummary shown={products.length} total={totalCount} noun="products" />
 
         <TableScroll>
-          <TableHead cols={PRODUCT_COLS} minWidth="920px">
+          <TableHead cols={PRODUCT_COLS} minWidth="1035px">
             <span>Item Code</span>
+            <span>Product No</span>
             <span>Product</span>
             <span>Category</span>
             <span>Pack</span>
@@ -363,13 +360,24 @@ export function AdminProducts(props: AdminProductsProps = {}) {
               <div
                 key={product.id}
                 className={ROW_CLASS}
-                style={{ gridTemplateColumns: PRODUCT_COLS, minWidth: "920px" }}
+                style={{ gridTemplateColumns: PRODUCT_COLS, minWidth: "1035px" }}
               >
                 {/* Item Code */}
                 <div className="flex items-center">
                   <span className="inline-block text-xs font-bold text-primary ">
                     {product.code || "—"}
                   </span>
+                </div>
+
+                {/* Product No */}
+                <div className="flex min-w-0 items-center">
+                  {product.productNo ? (
+                    <span className="inline-block max-w-full truncate rounded-full border border-border/70 bg-muted/50 px-2 py-0.5 font-mono text-[11px] font-semibold text-foreground">
+                      {product.productNo}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
                 </div>
 
                 {/* Product Name, Image & Description */}
@@ -516,6 +524,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
       <ProductImportDialog
         open={importOpen}
         onClose={() => setImportOpen(false)}
+        onSuccess={() => void productsQuery.refetch()}
       />
     </section>
   );

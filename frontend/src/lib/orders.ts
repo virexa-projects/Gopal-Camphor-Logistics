@@ -1,4 +1,5 @@
 import { APP_CONFIG } from "@/lib/config";
+import { roundQty } from "@/lib/quantity";
 
 export type OrderLine = {
   productId: string;
@@ -13,12 +14,15 @@ export type OrderLine = {
 export type Order = {
   id: string;
   number: string;
+  shareToken?: string | undefined;
   staffId: string;
   staffName: string;
   createdAt: string;
   date: string; // YYYY-MM-DD local
   storeId: string;
   storeName: string;
+  state?: string | undefined;
+  district?: string | undefined;
   area: string;
   city: string;
   agency: string;
@@ -61,11 +65,37 @@ export function nextOrderNumber(orders: Pick<Order, "number">[]) {
 }
 
 /** Totals from stored line prices. Statutory GST is calculated directly on items. */
-export function orderTotals(order: Pick<Order, "lines" | "discount">) {
-  const subtotal = order.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
-  const gst = order.lines.reduce((s, l) => s + l.unitPrice * l.quantity * (l.gstRate / 100), 0);
-  const discount = Math.min(Math.max(order.discount || 0, 0), subtotal);
-  return { subtotal, discount, gst, total: subtotal - discount + gst, items: order.lines.reduce((s, l) => s + l.quantity, 0) };
+export function orderTotals(
+  order: Pick<Order, "lines" | "discount"> &
+    Partial<Pick<Order, "camphorDiscount" | "otherDiscount" | "couponDiscount" | "couponCode">>
+) {
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const subtotal = round2(order.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0));
+  const gst = round2(order.lines.reduce((s, l) => s + l.unitPrice * l.quantity * (l.gstRate / 100), 0));
+  const camphor = round2(order.camphorDiscount || 0);
+  const other = round2(order.otherDiscount || 0);
+  let coupon = round2(order.couponDiscount || 0);
+  const storeDiscountSum = round2(camphor + other);
+
+  // Guard against orders saved prior to backend fix where store discount was copied into couponDiscount
+  if (!order.couponCode && storeDiscountSum > 0 && Math.abs(coupon - storeDiscountSum) < 0.01) {
+    coupon = 0;
+  }
+
+  const effectiveDiscount =
+    camphor > 0 || other > 0 || coupon > 0 ? camphor + other + coupon : order.discount || 0;
+  const discount = round2(Math.min(Math.max(effectiveDiscount, 0), subtotal));
+  const total = Math.max(0, round2(subtotal - discount + gst));
+  return {
+    subtotal,
+    discount,
+    gst,
+    total,
+    items: roundQty(order.lines.reduce((s, l) => s + l.quantity, 0)),
+    camphorDiscount: camphor,
+    otherDiscount: other,
+    couponDiscount: coupon,
+  };
 }
 
 export type OrderFilters = {
@@ -115,7 +145,15 @@ export function groupOrdersByDay(list: Order[]) {
     .map(([date, items]) => ({ date, items: items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)) }));
 }
 
-export function orderWhatsappText(o: Order, storeDetails?: { state?: string | undefined; district?: string | undefined }) {
+export function orderWhatsappText(
+  o: Order,
+  storeDetails?: {
+    state?: string | undefined;
+    district?: string | undefined;
+    camphorDiscount?: number | undefined;
+    otherDiscount?: number | undefined;
+  }
+) {
   const t = orderTotals(o);
   const r = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -127,7 +165,9 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
       ? window.location.origin
       : "");
 
-  const excelUrl = `${origin}/api/orders/${o.number}/excel`;
+  const excelBase = APP_CONFIG.apiUrl.replace(/\/+$/, "") || origin;
+  const tokenQuery = o.shareToken ? `?token=${encodeURIComponent(o.shareToken)}` : "";
+  const excelUrl = `${excelBase}/api/orders/${o.number}/excel${tokenQuery}`;
   const locationUrl =
     o.mapsUrl ||
     (o.latitude && o.longitude ? `https://www.google.com/maps?q=${o.latitude},${o.longitude}` : "");
@@ -157,9 +197,9 @@ export function orderWhatsappText(o: Order, storeDetails?: { state?: string | un
     ...o.lines.map((l) => `• ${l.name} × ${l.quantity} — ${r(l.unitPrice * l.quantity)}`),
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Subtotal: ${r(t.subtotal)}`,
-    `Camphor Discount${(storeDetails as any)?.camphorDiscount ? ` (${(storeDetails as any).camphorDiscount}%)` : ""}: ${o.camphorDiscount && o.camphorDiscount > 0 ? `-${r(o.camphorDiscount)}` : "₹0.00"}`,
-    `Other Product Discount${(storeDetails as any)?.otherDiscount ? ` (${(storeDetails as any).otherDiscount}%)` : ""}: ${o.otherDiscount && o.otherDiscount > 0 ? `-${r(o.otherDiscount)}` : "₹0.00"}`,
-    `Coupon Discount${o.couponCode ? ` (${o.couponCode})` : ""}: ${o.couponDiscount && o.couponDiscount > 0 ? `-${r(o.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `-${r(t.discount)}` : "₹0.00")}`,
+    `Camphor Discount${storeDetails?.camphorDiscount ? ` (${storeDetails.camphorDiscount}%)` : ""}: ${o.camphorDiscount && o.camphorDiscount > 0 ? `-${r(o.camphorDiscount)}` : "₹0.00"}`,
+    `Other Product Discount${storeDetails?.otherDiscount ? ` (${storeDetails.otherDiscount}%)` : ""}: ${o.otherDiscount && o.otherDiscount > 0 ? `-${r(o.otherDiscount)}` : "₹0.00"}`,
+    `Coupon Discount${o.couponCode ? ` (${o.couponCode})` : ""}: ${t.couponDiscount > 0 ? `-${r(t.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `-${r(t.discount)}` : "₹0.00")}`,
     `GST Tax: ${r(t.gst)}`,
     `*TOTAL AMOUNT: ${r(t.total)}*`,
     ...(o.remark?.trim() ? ["", `*Remark:* ${o.remark.trim()}`] : []),

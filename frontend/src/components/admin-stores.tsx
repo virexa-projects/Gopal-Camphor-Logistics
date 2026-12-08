@@ -17,6 +17,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { StoreDrawer } from "@/components/store-drawer";
 import { StoreImportDialog } from "@/components/store-import-export-dialog";
+import { StoreDeleteDialog } from "@/components/store-delete-dialog";
+import { downloadAuthenticatedFile } from "@/lib/file-download";
 import {
   useStoresQuery,
   useStoreFilterOptionsQuery,
@@ -25,14 +27,6 @@ import {
   useDeleteStoreMutation,
 } from "@/hooks/useStores";
 import { useStoreFilterHierarchy } from "@/hooks/useStoreFilterHierarchy";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
 import { toast } from "sonner";
 import type { StoreItem, CreateStorePayload, UpdateStorePayload } from "@/lib/store-api";
 import { useWorkspaceData, type Store as WorkspaceStore } from "@/lib/workspace-data";
@@ -66,6 +60,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [drawerMode, setDrawerMode] = React.useState<"preview" | "edit">("preview");
   const [importOpen, setImportOpen] = React.useState(false);
+  const [isExporting, setIsExporting] = React.useState(false);
   const [editingStore, setEditingStore] = React.useState<StoreItem | null>(null);
 
   // Delete confirmation dialog
@@ -239,14 +234,25 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
+            type="button"
             variant="outline"
             size="sm"
+            disabled={isExporting}
+            onClick={async () => {
+              try {
+                setIsExporting(true);
+                await downloadAuthenticatedFile("/api/stores/export", "Stores_Export.xlsx");
+                toast.success("Stores exported to Excel");
+              } catch (err: any) {
+                toast.error(err?.message || "Failed to export stores");
+              } finally {
+                setIsExporting(false);
+              }
+            }}
             className="h-9 px-3 text-xs font-semibold gap-1.5 rounded-lg border-border cursor-pointer"
-            asChild
           >
-            <a href="/api/stores/export" download="Stores_Export.xlsx">
-              <Download className="size-3.5" /> Export
-            </a>
+            <Download className="size-3.5" />
+            {isExporting ? "Exporting..." : "Export"}
           </Button>
 
           <Button
@@ -557,37 +563,12 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       />
 
       {/* Delete Confirmation Alert Dialog */}
-      <Dialog open={!!deleteTarget} onOpenChange={(v) => !v && setDeleteTarget(null)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle className="text-base font-bold text-destructive">Delete Store Outlet?</DialogTitle>
-            <DialogDescription className="text-xs text-muted-foreground mt-1">
-              Are you sure you want to remove <span className="font-semibold text-foreground">{deleteTarget?.name}</span> ({deleteTarget?.area}, {deleteTarget?.city})? This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="mt-4 flex flex-row items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setDeleteTarget(null)}
-              disabled={deleteMutation.isPending}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              onClick={handleDeleteConfirm}
-              disabled={deleteMutation.isPending}
-              className="gap-1.5"
-            >
-              {deleteMutation.isPending ? "Deleting..." : "Delete Store"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <StoreDeleteDialog
+        store={deleteTarget}
+        isPending={deleteMutation.isPending}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteConfirm}
+      />
     </section>
   );
 }

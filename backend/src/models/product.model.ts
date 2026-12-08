@@ -3,6 +3,7 @@ import mongoose, { Schema, Document } from "mongoose";
 export interface IProduct extends Document {
   name: string;
   code: string;
+  productNo?: string;
   description: string;
   category: string;
   unit: string;
@@ -30,6 +31,11 @@ const productSchema = new Schema<IProduct>(
       unique: true,
       trim: true,
       uppercase: true,
+    },
+    productNo: {
+      type: String,
+      trim: true,
+      default: "",
     },
     description: {
       type: String,
@@ -96,6 +102,7 @@ const productSchema = new Schema<IProduct>(
 // Compound index for category filtering and active status
 productSchema.index({ category: 1, active: 1 });
 productSchema.index({ active: 1, createdAt: -1 });
+productSchema.index({ active: 1, createdAt: 1 });
 productSchema.index({ basicRate: 1 });
 
 // Full-text search index for blazingly fast catalog search
@@ -104,6 +111,7 @@ productSchema.index({
   category: "text",
   description: "text",
   code: "text",
+  productNo: "text",
 });
 
 export const Product = mongoose.model<IProduct>("Product", productSchema);

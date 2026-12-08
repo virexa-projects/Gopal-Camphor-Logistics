@@ -23,11 +23,11 @@ import { importProducts, exportProductsCsv } from "../controllers/product-import
 
 const router = Router();
 
-// Read operations: catalog listing, export and categories for field sales desk (Rule 8 & Rule 10)
-router.get("/", getProducts);
-router.get("/categories", getProductCategories);
-router.get("/export", exportProductsCsv);
-router.get("/:id", getProductById);
+// Read operations: authenticated catalog listing and categories; admin-only CSV export (Rule 8 & Rule 10)
+router.get("/", authenticate, getProducts);
+router.get("/categories", authenticate, getProductCategories);
+router.get("/export", authenticate, requireRole("admin"), exportProductsCsv);
+router.get("/:id", authenticate, getProductById);
 
 // Strictly enforce authentication & Admin role for catalog mutations & uploads (Rule 8)
 router.use(authenticate, requireRole("admin"));

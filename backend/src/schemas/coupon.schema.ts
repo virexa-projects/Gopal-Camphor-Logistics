@@ -15,14 +15,14 @@ export const baseCouponSchema = z.object({
   minOrder: z
     .number({ required_error: "Minimum order subtotal is required" })
     .min(0, "Minimum order must be 0 or more"),
-  maxOrder: z.number().nullable().optional(),
+  maxOrder: z.number().min(0, "Maximum order must be 0 or more").nullable().optional(),
   type: z.enum(["percent", "flat"], {
     required_error: "Discount type must be 'percent' or 'flat'",
   }),
   value: z
     .number({ required_error: "Discount value is required" })
     .min(0, "Value must be positive"),
-  maxDiscount: z.number().nullable().optional(),
+  maxDiscount: z.number().min(0, "Max discount must be 0 or more").nullable().optional(),
   validFrom: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "validFrom must be in YYYY-MM-DD format")
@@ -57,7 +57,20 @@ export const createCouponSchema = baseCouponSchema.refine(
   { message: "Valid till date cannot be before valid from date", path: ["validTill"] }
 );
 
-export const updateCouponSchema = baseCouponSchema.partial();
+export const updateCouponSchema = baseCouponSchema
+  .partial()
+  .refine(
+    (data) => !(data.type === "percent" && data.value !== undefined && data.value > 100),
+    { message: "Percentage discount cannot exceed 100%", path: ["value"] }
+  )
+  .refine(
+    (data) => !(data.maxOrder != null && data.minOrder != null && data.maxOrder <= data.minOrder),
+    { message: "Maximum order value must be greater than minimum order value", path: ["maxOrder"] }
+  )
+  .refine(
+    (data) => !(data.validFrom && data.validTill && data.validTill < data.validFrom),
+    { message: "Valid till date cannot be before valid from date", path: ["validTill"] }
+  );
 
 export const validateCouponSchema = z.object({
   code: z

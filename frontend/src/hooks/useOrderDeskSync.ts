@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { PRODUCTS_QUERY_KEY, PRODUCT_CATEGORIES_KEY } from "./useProducts";
 import { STORES_QUERY_KEY, STORE_FILTER_OPTIONS_KEY } from "./useStores";
@@ -8,7 +8,6 @@ import { toast } from "sonner";
 
 /**
  * Standalone query invalidation for Order Desk data (Rule 1 & Rule 7).
- * Invalidates all products, categories, stores, offers, and locations.
  */
 export async function invalidateOrderDeskQueries(queryClient: ReturnType<typeof useQueryClient>): Promise<void> {
   await Promise.allSettled([
@@ -21,17 +20,24 @@ export async function invalidateOrderDeskQueries(queryClient: ReturnType<typeof 
   ]);
 }
 
+const SYNC_COOLDOWN_MS = 5000;
+
 /**
- * Dedicated synchronization hook for Order Desk / (Rule 1, Rule 2, Rule 7).
- * Ensures that whenever marketing/sales staff navigate to or view http://localhost:5173/,
- * all products, prices, stores, offers, and territories are immediately re-fetched from MongoDB.
+ * Synchronization hook for Order Desk (Rule 1, Rule 2, Rule 7).
+ * Refreshes data on mount and when app returns to foreground, throttled with a 5s cooldown.
  */
 export function useOrderDeskSync() {
   const queryClient = useQueryClient();
   const [isSyncing, setIsSyncing] = useState(false);
+  const lastSyncRef = useRef(0);
 
   const syncAll = useCallback(
     async (showNotification = false) => {
+      const now = Date.now();
+      if (!showNotification && now - lastSyncRef.current < SYNC_COOLDOWN_MS) {
+        return;
+      }
+      lastSyncRef.current = now;
       try {
         setIsSyncing(true);
         await invalidateOrderDeskQueries(queryClient);
@@ -47,22 +53,18 @@ export function useOrderDeskSync() {
     [queryClient]
   );
 
-  // 1. Trigger fresh fetch immediately whenever route / Order Desk is mounted
   useEffect(() => {
     void syncAll(false);
   }, [syncAll]);
 
-  // 2. Trigger fresh fetch whenever field staff brings phone/tab back to active foreground
   useEffect(() => {
     const handleVisibility = () => {
       if (document.visibilityState === "visible") {
         void syncAll(false);
       }
     };
-    window.addEventListener("focus", handleVisibility);
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
-      window.removeEventListener("focus", handleVisibility);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [syncAll]);

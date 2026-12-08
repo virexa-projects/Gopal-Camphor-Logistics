@@ -1,12 +1,35 @@
+import crypto from "crypto";
 import { Request, Response } from "express";
-import { Order, IOrderLine } from "../models/order.model.js";
+import { Order } from "../models/order.model.js";
 import { Store } from "../models/store.model.js";
 import { User } from "../models/user.model.js";
-import { Coupon, ICoupon } from "../models/coupon.model.js";
-import { CreateOrderInput, OrderQueryInput, orderQuerySchema, UpdateOrderStatusInput } from "../schemas/order.schema.js";
+import { CreateOrderInput, orderQuerySchema, UpdateOrderStatusInput } from "../schemas/order.schema.js";
 import { broadcastNewOrder, broadcastOrderStatusUpdated } from "../websocket.js";
 import { renderInvoiceHtml } from "../utils/invoice-template.js";
 import { generateOrderExcelBuffer } from "../utils/order-excel.js";
+import { normalizeOrderDiscounts } from "../utils/order-totals.js";
+import { OrderPricingError, resolveAndComputeOrderPricing } from "../utils/order-pricing.js";
+import { allocateNextSequence } from "../utils/counter.js";
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function canAccessOrderDocument(req: Request, order: { staffId?: string; shareToken?: string }): boolean {
+  if (req.user) {
+    return req.user.role === "admin" || order.staffId === req.user.id;
+  }
+  const token = typeof req.query.token === "string" ? req.query.token.trim() : "";
+  if (order.shareToken) {
+    return Boolean(token && token === order.shareToken);
+  }
+  return false;
+}
 
 // Standardized regional store GPS coordinates across Tamil Nadu (Rule 1 & Rule 9)
 const CITY_FALLBACK_COORDINATES: Record<string, { lat: number; lng: number }> = {
@@ -21,12 +44,8 @@ const CITY_FALLBACK_COORDINATES: Record<string, { lat: number; lng: number }> = 
   palani: { lat: 10.4501, lng: 77.5197 },
 };
 
-/**
- * Generate next sequential order number (e.g. GK-0001, GK-0013).
- * Accurately scans for the true maximum order sequence to prevent duplicate key errors (Rule 8 & Rule 10).
- */
-async function generateOrderNumber(): Promise<string> {
-  const orders = await Order.find({ orderNumber: { $regex: /^GK-\d+$/ } }, { orderNumber: 1 })
+async function resolveMaxOrderSeq(): Promise<number> {
+  const orders = await Order.find({ orderNumber: { $regex: /^GK-\d+$/ } })
     .select("orderNumber")
     .lean();
 
@@ -34,22 +53,28 @@ async function generateOrderNumber(): Promise<string> {
   for (const o of orders) {
     if (o.orderNumber) {
       const match = o.orderNumber.match(/^GK-(\d+)$/);
-      if (match && match[1]) {
+      if (match?.[1]) {
         const num = parseInt(match[1], 10);
-        if (num > maxNum) {
-          maxNum = num;
-        }
+        if (!isNaN(num) && num > maxNum) maxNum = num;
       }
     }
   }
+  return maxNum;
+}
 
-  // Ensure candidate does not conflict with any existing order in the database
-  let candidateNum = maxNum + 1;
-  while (await Order.exists({ orderNumber: `GK-${String(candidateNum).padStart(4, "0")}` })) {
-    candidateNum++;
+/**
+ * Generate next sequential order number (e.g. GK-0001, GK-0013) atomically via Counter (Rule 10).
+ */
+async function generateOrderNumber(): Promise<string> {
+  for (let i = 0; i < 15; i++) {
+    const seq = await allocateNextSequence("order_gk", resolveMaxOrderSeq);
+    const candidate = `GK-${String(seq).padStart(4, "0")}`;
+    const exists = await Order.exists({ orderNumber: candidate });
+    if (!exists) return candidate;
   }
 
-  return `GK-${String(candidateNum).padStart(4, "0")}`;
+  const fallbackSeq = await allocateNextSequence("order_gk", resolveMaxOrderSeq);
+  return `GK-${String(fallbackSeq).padStart(4, "0")}`;
 }
 
 /**
@@ -71,77 +96,14 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
     const staffName = userDoc?.name || authUser.phone || "Field Marketing";
     const staffId = authUser.id;
 
-    // Server-side recalculation of totals to prevent client-side price tampering (Rule 8)
-    const verifiedLines: IOrderLine[] = input.lines.map((l) => {
-      const lineTotal = Math.round(l.unitPrice * l.quantity * 100) / 100;
-      return {
-        productId: l.productId,
-        code: l.code || "",
-        name: l.name,
-        unit: l.unit || "pack",
-        quantity: l.quantity,
-        unitPrice: l.unitPrice,
-        gstRate: l.gstRate,
-        lineTotal,
-      };
-    });
-
-    const subtotal = verifiedLines.reduce((sum, line) => sum + line.lineTotal, 0);
-    const unroundedGst = verifiedLines.reduce(
-      (sum, line) => sum + line.lineTotal * (line.gstRate / 100),
-      0
-    );
-
-    // Guaranteed coupon verification and detailed discount calculation (Rule 8)
-    const camphorDiscount = Math.round((input.camphorDiscount || 0) * 100) / 100;
-    const otherDiscount = Math.round((input.otherDiscount || 0) * 100) / 100;
-    let couponDiscount = Math.round((input.couponDiscount || 0) * 100) / 100;
-    let couponCode = input.couponCode ? input.couponCode.toUpperCase().trim() : undefined;
-    let couponTitle = input.couponTitle;
-    let discountType: "percent" | "flat" | undefined = input.discountType;
-    let discountValue = input.discountValue;
-
-    if (couponCode) {
-      const couponDoc = (await Coupon.findOne({ code: couponCode, active: true }).lean()) as ICoupon | null;
-      if (couponDoc) {
-        couponTitle = couponDoc.title || couponTitle;
-        discountType = couponDoc.type;
-        discountValue = couponDoc.value;
-        const rawDiscount = couponDoc.type === "percent" ? (subtotal * couponDoc.value) / 100 : couponDoc.value;
-        const cappedDiscount = couponDoc.type === "percent" && couponDoc.maxDiscount ? Math.min(rawDiscount, couponDoc.maxDiscount) : rawDiscount;
-        couponDiscount = Math.min(cappedDiscount, subtotal);
-      } else if (input.couponDiscount || input.discount) {
-        couponDiscount = Math.min(input.couponDiscount || input.discount || 0, subtotal);
-      }
-    } else if (input.couponDiscount || input.discount) {
-      couponDiscount = Math.min(input.couponDiscount || input.discount || 0, subtotal);
-    }
-
-    couponDiscount = Math.round(couponDiscount * 100) / 100;
-    const discount = Math.round(Math.min(subtotal, camphorDiscount + otherDiscount + couponDiscount) * 100) / 100;
-    const totalGst = Math.round(unroundedGst * 100) / 100;
-    const finalTotal = Math.round((subtotal - discount + totalGst) * 100) / 100;
-
-    const discountDetails = (discount > 0 || couponCode) ? {
-      code: couponCode,
-      title: couponTitle,
-      type: discountType,
-      value: discountValue,
-      amount: discount,
-      camphorDiscount,
-      otherDiscount,
-      couponDiscount,
-      subtotalBeforeDiscount: Math.round(subtotal * 100) / 100,
-      netSubtotal: Math.round((subtotal - discount) * 100) / 100,
-      appliedAt: new Date().toISOString(),
-    } : undefined;
-
-    const date = new Date().toISOString().slice(0, 10);
+    // Resolve authoritative prices, store category discounts, GST, and coupon eligibility (Rule 8)
+    const pricing = await resolveAndComputeOrderPricing(input);
+    const date = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
     // Guaranteed GPS coordinates: use client coordinates or resolve regional outlet coordinates (Rule 1 & Rule 9)
     let latitude = input.latitude;
     let longitude = input.longitude;
-    let accuracy = input.accuracy ?? 18;
+    const accuracy = input.accuracy ?? 18;
     let mapsUrl = input.mapsUrl;
     let visitLocation = input.visitLocation;
 
@@ -156,6 +118,7 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
       }
     }
 
+    const shareToken = crypto.randomBytes(16).toString("hex");
     let orderNumber = await generateOrderNumber();
     let newOrder;
     let attempts = 0;
@@ -164,32 +127,32 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
       try {
         newOrder = await Order.create({
           orderNumber,
+          shareToken,
           staffId,
           staffName,
           date,
-          storeId: input.storeId,
-          storeName: input.storeName,
-          state: input.state || "",
-          district: input.district || "",
-          city: input.city,
-          area: input.area || "",
+          storeId: pricing.storeDoc?._id?.toString() || input.storeId,
+          storeName: pricing.storeDoc?.name || input.storeName,
+          state: pricing.storeDoc?.state || input.state || "",
+          district: pricing.storeDoc?.district || input.district || "",
+          city: pricing.storeDoc?.city || input.city,
+          area: pricing.storeDoc?.area || input.area || "",
           agency: input.agency || "All agencies",
-          lines: verifiedLines,
-          subtotal: Math.round(subtotal * 100) / 100,
-          discount,
-          camphorDiscount,
-          otherDiscount,
-          couponDiscount,
-          gst: totalGst,
-          total: finalTotal,
-          couponCode,
-          couponTitle,
-          discountType,
-          discountValue,
-          discountDetails,
+          lines: pricing.verifiedLines,
+          subtotal: pricing.subtotal,
+          discount: pricing.discount,
+          camphorDiscount: pricing.camphorDiscount,
+          otherDiscount: pricing.otherDiscount,
+          couponDiscount: pricing.couponDiscount,
+          gst: pricing.totalGst,
+          total: pricing.finalTotal,
+          couponCode: pricing.couponCode,
+          couponTitle: pricing.couponTitle,
+          discountType: pricing.discountType,
+          discountValue: pricing.discountValue,
+          discountDetails: pricing.discountDetails,
           remark: input.remark || "",
           status: "pending",
-          // High-accuracy GPS Visit Proof
           visitLocation: visitLocation || `${input.storeName}, ${input.city}`,
           latitude,
           longitude,
@@ -211,9 +174,11 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
       throw new Error("Failed to allocate a unique order number. Please try again.");
     }
 
-    // Realtime notification to all active Admin dashboards via WebSocket
+    const normalizedCreated = normalizeOrderDiscounts(newOrder.toObject() as any);
+
+    // Realtime notification to authorized Admin/owner clients via WebSocket
     try {
-      broadcastNewOrder(newOrder);
+      broadcastNewOrder(normalizedCreated);
     } catch (wsErr) {
       console.warn("[Order Controller] WebSocket broadcast notice:", wsErr);
     }
@@ -221,9 +186,16 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
     res.status(201).json({
       success: true,
       message: "Order placed successfully",
-      data: newOrder,
+      data: normalizedCreated,
     });
   } catch (error) {
+    if (error instanceof OrderPricingError) {
+      res.status(error.status).json({
+        success: false,
+        message: error.message,
+      });
+      return;
+    }
     console.error("[Order Controller] createOrder error:", error);
     res.status(500).json({
       success: false,
@@ -239,25 +211,36 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
 export async function getOrders(req: Request, res: Response): Promise<void> {
   try {
     const parseRes = orderQuerySchema.safeParse(req.query);
-    const queryParams: OrderQueryInput = parseRes.success
-      ? parseRes.data
-      : { page: 1, limit: 20 };
+    if (!parseRes.success) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid order query parameters",
+        errors: parseRes.error.format(),
+      });
+      return;
+    }
 
-    const { page, limit, search, storeId, staffId, city, agency, from, to } =
-      queryParams;
+    const { page, limit, search, storeId, store, staffId, status, city, agency, from, to } =
+      parseRes.data;
 
+    const escapeRegex = (val: string) => val.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const filter: Record<string, unknown> = {};
 
-    // Filter by staff or role
-    if (staffId) {
-      filter["staffId"] = staffId;
-    } else if (req.user?.role === "marketing") {
-      // Marketing persons see their own orders
+    // Strict RBAC ownership scoping: only Admins can query across staff members
+    if (req.user?.role === "admin") {
+      if (staffId) filter["staffId"] = staffId;
+    } else if (req.user) {
       filter["staffId"] = req.user.id;
     }
 
     if (storeId) filter["storeId"] = storeId;
-    if (city) filter["city"] = city;
+    if (store && store !== "All stores") {
+      filter["storeName"] = new RegExp(`^${escapeRegex(store)}$`, "i");
+    }
+    if (status) filter["status"] = status;
+    if (city && city !== "All cities") {
+      filter["city"] = new RegExp(`^${escapeRegex(city)}$`, "i");
+    }
     if (agency && agency !== "All agencies") filter["agency"] = agency;
 
     if (from || to) {
@@ -268,7 +251,7 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
     }
 
     if (search) {
-      const regex = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+      const regex = new RegExp(escapeRegex(search), "i");
       filter["$or"] = [
         { orderNumber: regex },
         { storeName: regex },
@@ -279,23 +262,29 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
 
     const skip = (page - 1) * limit;
 
-    const [orders, total] = await Promise.all([
+    const [orders, total, totalAgg] = await Promise.all([
       Order.find(filter)
         .sort({ createdAt: -1, orderNumber: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
       Order.countDocuments(filter),
+      Order.aggregate<{ _id: null; totalAmount: number }>([
+        { $match: filter },
+        { $group: { _id: null, totalAmount: { $sum: "$total" } } },
+      ]),
     ]);
+    const totalAmount = Math.round((totalAgg[0]?.totalAmount ?? 0) * 100) / 100;
 
     res.json({
       success: true,
-      data: orders,
+      data: orders.map((order) => normalizeOrderDiscounts(order)),
       pagination: {
         page,
         limit,
         total,
         totalPages: Math.ceil(total / limit) || 1,
+        totalAmount,
       },
     });
   } catch (error) {
@@ -324,7 +313,12 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    res.json({ success: true, data: order });
+    if (req.user?.role !== "admin" && order.staffId !== req.user?.id) {
+      res.status(403).json({ success: false, message: "Forbidden: You cannot access another staff member's order" });
+      return;
+    }
+
+    res.json({ success: true, data: normalizeOrderDiscounts(order) });
   } catch (error) {
     console.error("[Order Controller] getOrderById error:", error);
     res.status(500).json({ success: false, message: "Failed to retrieve order" });
@@ -351,10 +345,15 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
         <head><title>Invoice Not Found</title></head>
         <body style="font-family: -apple-system, sans-serif; text-align: center; padding: 60px 20px; color: #475569;">
           <h2 style="color: #e11d48; margin-bottom: 8px;">Order Invoice Not Found</h2>
-          <p>The requested order "${idStr}" could not be located in our records.</p>
+          <p>The requested order "${escapeHtml(idStr)}" could not be located in our records.</p>
         </body>
         </html>
       `);
+      return;
+    }
+
+    if (!canAccessOrderDocument(req, order)) {
+      res.status(403).send("Access denied: valid sign-in session or share token required.");
       return;
     }
 
@@ -373,9 +372,11 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
       }).lean();
     }
 
+    const normalizedOrder = normalizeOrderDiscounts(order.toObject() as any);
+
     // Direct download as Excel if requested via format=excel
     if (req.query.format === "excel" || req.query.download === "excel") {
-      const excelBuffer = await generateOrderExcelBuffer(order, store);
+      const excelBuffer = await generateOrderExcelBuffer(normalizedOrder, store);
       const fileName = `Order_${order.orderNumber}.xlsx`;
       res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
@@ -384,7 +385,7 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
       return;
     }
 
-    const html = renderInvoiceHtml(order.toObject() as any, store as any);
+    const html = renderInvoiceHtml(normalizedOrder as any, store as any);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(html);
   } catch (error) {
@@ -406,7 +407,12 @@ export async function getOrderExcel(req: Request, res: Response): Promise<void> 
     });
 
     if (!order) {
-      res.status(404).json({ success: false, message: `Order "${idStr}" not found` });
+      res.status(404).json({ success: false, message: `Order "${escapeHtml(idStr)}" not found` });
+      return;
+    }
+
+    if (!canAccessOrderDocument(req, order)) {
+      res.status(403).json({ success: false, message: "Access denied: valid sign-in session or share token required." });
       return;
     }
 
@@ -424,7 +430,8 @@ export async function getOrderExcel(req: Request, res: Response): Promise<void> 
         name: new RegExp(`^${order.storeName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
       }).lean();
     }
-    const excelBuffer = await generateOrderExcelBuffer(order, store);
+    const normalizedOrder = normalizeOrderDiscounts(order.toObject() as any);
+    const excelBuffer = await generateOrderExcelBuffer(normalizedOrder, store);
     const fileName = `Order_${order.orderNumber}.xlsx`;
 
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
@@ -490,9 +497,11 @@ export async function updateOrderStatus(req: Request, res: Response): Promise<vo
       return;
     }
 
-    // Broadcast status change immediately to both marketing staff and admin dashboards
+    const normalizedUpdated = normalizeOrderDiscounts(updatedOrder as any);
+
+    // Broadcast status change immediately to authorized Admin/owner clients
     try {
-      broadcastOrderStatusUpdated(updatedOrder);
+      broadcastOrderStatusUpdated(normalizedUpdated);
     } catch (wsErr) {
       console.warn("[Order Controller] WebSocket broadcast notice:", wsErr);
     }
@@ -500,7 +509,7 @@ export async function updateOrderStatus(req: Request, res: Response): Promise<vo
     res.json({
       success: true,
       message: `Order marked as ${status}`,
-      data: updatedOrder,
+      data: normalizedUpdated,
     });
   } catch (error) {
     console.error("[Order Controller] updateOrderStatus error:", error);

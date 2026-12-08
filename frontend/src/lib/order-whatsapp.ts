@@ -6,6 +6,7 @@ import { orderTotals, type Order } from "@/lib/orders";
 
 export interface WhatsappOrderParams {
   orderNumber: string;
+  shareToken?: string | undefined;
   selectedStore: Store | undefined;
   city: string;
   agency: string;
@@ -38,7 +39,7 @@ export interface CreateOrderPayloadParams {
   city: string;
   agency: string;
   cartDetails: Array<{
-    product: { id: string; code?: string | undefined; name: string; unit?: string | undefined };
+    product: { id: string; code?: string | undefined; category?: string | undefined; name: string; unit?: string | undefined };
     price?: { amount: number; gstRate?: number | undefined } | undefined;
     quantity: number;
     lineTotal: number;
@@ -159,8 +160,11 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
     visitLocation,
   } = params;
 
+  const resolvedCity =
+    city || selectedStore.city || selectedStore.district || selectedStore.state || "Coimbatore";
+
   // Resolve authentic GPS or accurate city-level store coordinates so MongoDB always saves valid lat/lng
-  const cityKey = (city || selectedStore.city || "").toLowerCase().trim();
+  const cityKey = resolvedCity.toLowerCase().trim();
   const fallbackCoords = STORE_CITY_COORDINATES[cityKey] || { lat: 11.016844, lng: 76.955832 };
 
   const latitude = accurateLocation?.latitude ?? fallbackCoords.lat;
@@ -172,14 +176,14 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
   const address =
     accurateLocation?.address ||
     (visitLocation && visitLocation !== "Not captured" ? visitLocation : "") ||
-    `${selectedStore.name}, ${selectedStore.area ? `${selectedStore.area}, ` : ""}${city || selectedStore.city}`;
+    `${selectedStore.name}, ${selectedStore.area ? `${selectedStore.area}, ` : ""}${resolvedCity}`;
 
   return {
     storeId: selectedStore.id,
     storeName: selectedStore.name,
     state: selectedStore.state || state,
     district: selectedStore.district || district,
-    city: city || selectedStore.city,
+    city: resolvedCity,
     area: selectedStore.area || "",
     agency,
     lines: cartDetails.map((l) => ({
@@ -190,6 +194,7 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
       unitPrice: l.price?.amount ?? 0,
       gstRate: l.price?.gstRate ?? 0,
       ...(l.product.code ? { code: l.product.code } : {}),
+      ...(l.product.category ? { category: l.product.category } : {}),
     })),
     discount,
     camphorDiscount: camphorDiscount ?? 0,
@@ -215,6 +220,7 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
 export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
   const {
     orderNumber,
+    shareToken,
     selectedStore,
     city,
     agency,
@@ -244,7 +250,9 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
       ? window.location.origin
       : "");
 
-  const excelUrl = `${origin}/api/orders/${orderNumber}/excel`;
+  const excelBase = APP_CONFIG.apiUrl.replace(/\/+$/, "") || origin;
+  const tokenQs = shareToken ? `?token=${encodeURIComponent(shareToken)}` : "";
+  const excelUrl = `${excelBase}/api/orders/${orderNumber}/excel${tokenQs}`;
   const cityKey = (city || selectedStore?.city || "").toLowerCase().trim();
   const fallbackCoords = STORE_CITY_COORDINATES[cityKey] || { lat: 11.016844, lng: 76.955832 };
   const effectiveLat = accurateLocation?.latitude ?? fallbackCoords.lat;
@@ -321,6 +329,7 @@ export function buildWhatsappUrlFromOrder(
 
   return buildWhatsappOrderUrl({
     orderNumber: order.number,
+    shareToken: order.shareToken,
     selectedStore: storeInfo,
     city: order.city,
     agency: order.agency,
@@ -338,7 +347,7 @@ export function buildWhatsappUrlFromOrder(
     camphorDiscountRate: (matchedStore as any)?.camphorDiscount,
     otherDiscount: order.otherDiscount,
     otherDiscountRate: (matchedStore as any)?.otherDiscount,
-    couponDiscount: order.couponDiscount,
+    couponDiscount: t.couponDiscount,
     gstAfterDiscount: t.gst,
     total: t.total,
     appliedCoupon: order.couponCode

@@ -17,6 +17,13 @@ export const createProductSchema = z.object({
     .string({ required_error: "Unit / pack specification is required" })
     .trim()
     .min(1, "Unit cannot be empty"),
+  pack: z.string().trim().max(80).optional(),
+  productNo: z
+    .string()
+    .trim()
+    .max(60, "Product No cannot exceed 60 characters")
+    .optional()
+    .default(""),
   description: z
     .string()
     .trim()
@@ -56,10 +63,12 @@ export const updateProductSchema = z.object({
   name: z.string().trim().min(2).max(120).optional(),
   category: z.string().trim().min(2).optional(),
   unit: z.string().trim().min(1).optional(),
+  pack: z.string().trim().max(80).optional(),
+  productNo: z.string().trim().max(60, "Product No cannot exceed 60 characters").optional(),
   description: z.string().trim().max(500).optional(),
   basicRate: z.coerce.number().min(0, "Basic rate cannot be negative").optional(),
   gstRate: z.coerce.number().min(0, "GST rate must be at least 0%").max(100, "GST rate cannot exceed 100%").optional(),
-  image: z.string().trim().optional(),
+  image: z.string().trim().min(1, "Cover image cannot be empty").optional(),
   images: z.array(z.string().trim()).optional(),
   active: z.boolean().optional(),
 });

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Link } from "@tanstack/react-router";
-import { useRequireStaff, useSignOut } from "@/components/field-session";
+import { useWorkspaceData } from "@/lib/workspace-data";
+import { useSignOut } from "@/components/field-session";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,7 +20,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ChevronDown, LogOut, RefreshCw, User } from "lucide-react";
+import { ChevronDown, History, LogOut, RefreshCw, User } from "lucide-react";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useCompanyInfo } from "@/hooks/useAuth";
 import { SafeImage } from "@/components/ui/safe-image";
@@ -28,11 +29,20 @@ import { SafeImage } from "@/components/ui/safe-image";
  * Clickable staff profile button that opens an account & logout dropdown menu (Rule 3 & Rule 4).
  */
 export function FieldProfileDropdown() {
-  const staff = useRequireStaff();
+  const { currentStaff } = useWorkspaceData();
   const handleSignOut = useSignOut();
   const { user } = useAuthStore();
   const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false);
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
+
+  const staff = user
+    ? {
+        name: user.name || (user.role === "admin" ? "Admin" : "Field Marketing"),
+        phone: user.phone,
+        role: user.role === "admin" ? "Admin" : user.role === "marketing" ? "Marketing person" : user.role,
+        agency: user.district ? `${user.district}, ${user.state || ""}` : "All agencies",
+      }
+    : currentStaff;
 
   if (!staff) {
     return (
@@ -149,6 +159,16 @@ export function FieldProfileDropdown() {
           </DropdownMenuLabel>
 
           <DropdownMenuSeparator />
+
+          <DropdownMenuItem asChild>
+            <Link
+              to="/orders"
+              className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium cursor-pointer"
+            >
+              <History className="size-4 text-muted-foreground" />
+              <span>Order History</span>
+            </Link>
+          </DropdownMenuItem>
 
           <DropdownMenuItem asChild>
             <Link
