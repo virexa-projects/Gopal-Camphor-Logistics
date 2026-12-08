@@ -1,4 +1,4 @@
-import { APP_CONFIG } from "@/lib/config";
+import { APP_CONFIG, resolveApiUrl } from "@/lib/config";
 import { formatRupees, type Store } from "@/lib/workspace-data";
 import type { AccurateLocation } from "@/lib/use-accurate-geolocation";
 import type { ClientCreateOrderInput } from "@/lib/order-api";
@@ -250,9 +250,8 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
       ? window.location.origin
       : "");
 
-  const excelBase = APP_CONFIG.apiUrl.replace(/\/+$/, "") || origin;
   const tokenQs = shareToken ? `?token=${encodeURIComponent(shareToken)}` : "";
-  const excelUrl = `${excelBase}/api/orders/${orderNumber}/excel${tokenQs}`;
+  const excelUrl = resolveApiUrl(`/api/orders/${orderNumber}/excel${tokenQs}`, APP_CONFIG.apiUrl || origin);
   const cityKey = (city || selectedStore?.city || "").toLowerCase().trim();
   const fallbackCoords = STORE_CITY_COORDINATES[cityKey] || { lat: 11.016844, lng: 76.955832 };
   const effectiveLat = accurateLocation?.latitude ?? fallbackCoords.lat;

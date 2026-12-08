@@ -33,13 +33,20 @@ export const APP_CONFIG = {
 /**
  * Resolves a backend API path against APP_CONFIG.apiUrl so separated frontend/backend
  * deployments route requests to the backend origin instead of the frontend origin (Rule 1 & Rule 3).
+ * Safely avoids duplicate "/api/api/..." segments when VITE_API_URL ends with "/api".
  */
-export function resolveApiUrl(path: string): string {
-  const base = APP_CONFIG.apiUrl.replace(/\/+$/, "");
+export function resolveApiUrl(path: string, baseOverride: string = APP_CONFIG.apiUrl): string {
+  const base = (baseOverride || "").trim().replace(/\/+$/, "");
   if (!base || /^https?:\/\//i.test(path) || path.startsWith("data:") || path.startsWith("blob:")) {
     return path;
   }
-  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const cleanBase =
+    base.toLowerCase().endsWith("/api") &&
+    (normalizedPath.startsWith("/api/") || normalizedPath === "/api" || normalizedPath.startsWith("/uploads/"))
+      ? base.slice(0, -4)
+      : base;
+  return `${cleanBase}${normalizedPath}`;
 }
 
 /**

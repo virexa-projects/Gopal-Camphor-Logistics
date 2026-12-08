@@ -1,4 +1,4 @@
-import { APP_CONFIG } from "@/lib/config";
+import { resolveApiUrl } from "@/lib/config";
 
 export interface LocationItem {
   id: string;
@@ -53,10 +53,8 @@ export interface BulkCreateLocationPayload {
 
 export type UpdateLocationPayload = Partial<CreateLocationPayload>;
 
-const API_BASE = APP_CONFIG.apiUrl;
-
 async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${endpoint}`, {
+  const response = await fetch(resolveApiUrl(endpoint), {
     ...options,
     credentials: "include",
     headers: {

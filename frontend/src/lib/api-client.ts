@@ -1,3 +1,5 @@
+import { resolveApiUrl } from "@/lib/config";
+
 export interface AuthUser {
   id: string;
   phone: string;
@@ -74,14 +76,8 @@ export interface ChangePasswordPayload {
   newPassword: string;
 }
 
-const API_BASE = (import.meta.env["VITE_API_URL"] as string | undefined) || "";
-
-/**
- * Common fetch helper ensuring HTTP-only cookies are passed and errors are thrown
- * with descriptive human-readable messages (Rules 8 & 9).
- */
 async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${endpoint}`, {
+  const response = await fetch(resolveApiUrl(endpoint), {
     ...options,
     credentials: "include", // Send and receive HTTP-only cookies
     headers: {
@@ -187,7 +183,7 @@ export async function uploadProfilePhoto(file: File): Promise<{ success: boolean
   const formData = new FormData();
   formData.append("photo", file);
 
-  const response = await fetch(`${API_BASE}/api/auth/upload-photo`, {
+  const response = await fetch(resolveApiUrl("/api/auth/upload-photo"), {
     method: "POST",
     credentials: "include",
     body: formData,

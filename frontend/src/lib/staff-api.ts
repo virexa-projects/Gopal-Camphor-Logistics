@@ -1,3 +1,5 @@
+import { resolveApiUrl } from "@/lib/config";
+
 export interface StaffItem {
   id: string;
   staffId?: string;
@@ -46,10 +48,8 @@ export interface UpdateStaffPayload {
   status?: ("active" | "inactive") | undefined;
 }
 
-const API_BASE = (import.meta.env["VITE_API_URL"] as string | undefined) || "";
-
 async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${endpoint}`, {
+  const response = await fetch(resolveApiUrl(endpoint), {
     ...options,
     credentials: "include", // Send & receive HTTP-only cookies
     headers: {
@@ -148,7 +148,7 @@ export async function uploadStaffPhoto(file: File): Promise<{ success: boolean; 
   const formData = new FormData();
   formData.append("photo", file);
 
-  const response = await fetch(`${API_BASE}/api/staff/upload-photo`, {
+  const response = await fetch(resolveApiUrl("/api/staff/upload-photo"), {
     method: "POST",
     credentials: "include",
     body: formData,
