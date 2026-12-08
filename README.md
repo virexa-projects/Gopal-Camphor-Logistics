@@ -58,7 +58,7 @@ JWT_SECRET=replace_with_strong_random_secret_in_production_min_32_chars
 COOKIE_NAME=token
 COOKIE_SECRET=replace_with_strong_cookie_secret_in_production
 CLIENT_URL=https://marketing.gopalcamphor.in
-CORS_ORIGINS=https://marketing.gopalcamphor.in,https://gopalcamphor.in,https://www.gopalcamphor.in
+CORS_ORIGINS=https://marketing.gopalcamphor.in,https://www.marketing.gopalcamphor.in,https://gopalcamphor.in,https://www.gopalcamphor.in
 COOKIE_SAME_SITE=lax
 COOKIE_SECURE=true
 ```
