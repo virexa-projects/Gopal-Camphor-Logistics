@@ -67,9 +67,9 @@ async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise
 
   if (!response.ok) {
     const errorMsg = data.message || `Request failed with status ${response.status}`;
-    const error = new Error(errorMsg);
-    (error as any).status = response.status;
-    (error as any).errors = data.errors;
+    const error = new Error(errorMsg) as Error & { status?: number; errors?: unknown };
+    error.status = response.status;
+    error.errors = data.errors;
     throw error;
   }
 
