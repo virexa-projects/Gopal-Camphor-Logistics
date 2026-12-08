@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+  workflow_dispatch:
 
 concurrency:
   group: hostinger-production-deploy
@@ -73,19 +74,12 @@ jobs:
           fi
 
           install -m 700 -d ~/.ssh
-          trap 'rm -f ~/.ssh/hostinger_deploy_key' EXIT
+          trap 'rm -f ~/.ssh/hostinger_deploy_key ~/.ssh/deploy.sh' EXIT
           # Strip Windows CRLF characters so copied private keys load cleanly in OpenSSH
           printf '%s\n' "$SSH_KEY" | tr -d '\r' > ~/.ssh/hostinger_deploy_key
           chmod 600 ~/.ssh/hostinger_deploy_key
-          ssh-keyscan -T 15 -p "$PORT" -H "$SSH_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
 
-          ssh -i ~/.ssh/hostinger_deploy_key \
-            -p "$PORT" \
-            -o BatchMode=yes \
-            -o ConnectTimeout=20 \
-            -o StrictHostKeyChecking=accept-new \
-            "${SSH_USER}@${SSH_HOST}" \
-            bash -s -- "$TARGET_DIR" "$DEPLOY_BRANCH" "$B64_BACKEND_ENV" "$B64_FRONTEND_ENV" << 'ENDSSH'
+          cat > ~/.ssh/deploy.sh << 'ENDSSH'
           set -euo pipefail
           TARGET_DIR="$1"
           DEPLOY_BRANCH="$2"
@@ -98,6 +92,12 @@ jobs:
             . "$NVM_DIR/nvm.sh"
           fi
           export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
+
+          # Auto-resolve active VPS folder if an old HOSTINGER_APP_DIR lacks backend/.env
+          DEFAULT_DIR="/var/www/gopalcamphor/Gopal-Camphor-Logistics"
+          if [ ! -f "$TARGET_DIR/backend/.env" ] && [ -f "$DEFAULT_DIR/backend/.env" ]; then
+            TARGET_DIR="$DEFAULT_DIR"
+          fi
 
           echo "==> Deploying branch '$DEPLOY_BRANCH' in $TARGET_DIR"
           cd "$TARGET_DIR"
@@ -130,17 +130,43 @@ jobs:
             mv "$BACKEND_ENV_BAK" backend/.env
             BACKEND_ENV_BAK=""
           fi
+
           if [ -n "$B64_FRONTEND_ENV" ]; then
             printf '%s' "$B64_FRONTEND_ENV" | base64 -d > frontend/.env
           elif [ -n "$FRONTEND_ENV_BAK" ]; then
             mv "$FRONTEND_ENV_BAK" frontend/.env
             FRONTEND_ENV_BAK=""
+          elif [ ! -f frontend/.env ]; then
+            echo "==> Creating default production frontend/.env for marketing.gopalcamphor.in"
+            printf '%s\n' \
+              'NITRO_PRESET=node_server' \
+              'VITE_APP_NAME="Gopal Karpooram Logistics"' \
+              'VITE_WHATSAPP_TARGET_PHONE=918098777777' \
+              'VITE_APP_ENV=production' \
+              'VITE_PORT=3000' \
+              'VITE_BACKEND_TARGET=https://marketing.gopalcamphor.in' \
+              'VITE_API_URL=https://marketing.gopalcamphor.in/api' \
+              'VITE_WS_URL=wss://marketing.gopalcamphor.in/ws' \
+              'VITE_PUBLIC_APP_URL=https://marketing.gopalcamphor.in' \
+              > frontend/.env
+          elif [ ! -f frontend/.env ]; then
+            echo "==> Creating default production frontend/.env for marketing.gopalcamphor.in"
+            printf '%s\n' \
+              'NITRO_PRESET=node_server' \
+              'VITE_APP_NAME="Gopal Karpooram Logistics"' \
+              'VITE_WHATSAPP_TARGET_PHONE=918098777777' \
+              'VITE_APP_ENV=production' \
+              'VITE_PORT=3000' \
+              'VITE_BACKEND_TARGET=https://marketing.gopalcamphor.in' \
+              'VITE_API_URL=https://marketing.gopalcamphor.in/api' \
+              'VITE_WS_URL=wss://marketing.gopalcamphor.in/ws' \
+              'VITE_PUBLIC_APP_URL=https://marketing.gopalcamphor.in' \
+              > frontend/.env
           fi
 
-          if [ ! -f backend/.env ] || [ ! -f frontend/.env ]; then
-            [ ! -f backend/.env ] && echo "ERROR: Missing backend/.env in $TARGET_DIR"
-            [ ! -f frontend/.env ] && echo "ERROR: Missing frontend/.env in $TARGET_DIR"
-            echo "Create the missing .env file(s) on the server OR add HOSTINGER_BACKEND_ENV / HOSTINGER_FRONTEND_ENV secrets in GitHub."
+          if [ ! -f backend/.env ]; then
+            echo "ERROR: Missing backend/.env in $TARGET_DIR"
+            echo "Create backend/.env on the server OR add HOSTINGER_BACKEND_ENV secret in GitHub."
             exit 1
           fi
 
@@ -162,8 +188,27 @@ jobs:
           pm2 save
 
           echo "==> Running post-deploy health checks"
-          sleep 3
-          curl -fsS http://127.0.0.1:5000/health
-          curl -fsS -o /dev/null http://127.0.0.1:3000/
-          echo "==> Deployment complete"
+          for i in 1 2 3 4 5; do
+            if curl -fsS http://127.0.0.1:5000/health >/dev/null && curl -fsS -o /dev/null http://127.0.0.1:3000/; then
+              curl -fsS http://127.0.0.1:5000/health
+              echo "==> Deployment complete"
+              exit 0
+            fi
+            sleep 3
+          done
+
+          echo "ERROR: Post-deploy health check failed"
+          pm2 logs --lines 25 --nostream
+          exit 1
           ENDSSH
+
+          # Single clean SSH connection (avoids ssh-keyscan multi-connection preauth bursts)
+          ssh -i ~/.ssh/hostinger_deploy_key \
+            -p "$PORT" \
+            -o BatchMode=yes \
+            -o ConnectTimeout=25 \
+            -o ServerAliveInterval=15 \
+            -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null \
+            "${SSH_USER}@${SSH_HOST}" \
+            bash -s -- "$TARGET_DIR" "$DEPLOY_BRANCH" "$B64_BACKEND_ENV" "$B64_FRONTEND_ENV" < ~/.ssh/deploy.sh
