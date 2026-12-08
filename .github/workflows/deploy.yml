@@ -50,6 +50,8 @@ jobs:
           SSH_KEY: ${{ secrets.HOSTINGER_SSH_KEY }}
           SSH_PORT: ${{ secrets.HOSTINGER_PORT }}
           APP_DIR: ${{ secrets.HOSTINGER_APP_DIR }}
+          BACKEND_ENV_CONTENT: ${{ secrets.HOSTINGER_BACKEND_ENV }}
+          FRONTEND_ENV_CONTENT: ${{ secrets.HOSTINGER_FRONTEND_ENV }}
           DEPLOY_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
@@ -61,6 +63,14 @@ jobs:
 
           PORT="${SSH_PORT:-22}"
           TARGET_DIR="${APP_DIR:-/var/www/gopalcamphor/Gopal-Camphor-Logistics}"
+          B64_BACKEND_ENV=""
+          B64_FRONTEND_ENV=""
+          if [ -n "${BACKEND_ENV_CONTENT:-}" ]; then
+            B64_BACKEND_ENV="$(printf '%s\n' "$BACKEND_ENV_CONTENT" | tr -d '\r' | base64 -w0)"
+          fi
+          if [ -n "${FRONTEND_ENV_CONTENT:-}" ]; then
+            B64_FRONTEND_ENV="$(printf '%s\n' "$FRONTEND_ENV_CONTENT" | tr -d '\r' | base64 -w0)"
+          fi
 
           install -m 700 -d ~/.ssh
           trap 'rm -f ~/.ssh/hostinger_deploy_key' EXIT
@@ -75,10 +85,12 @@ jobs:
             -o ConnectTimeout=20 \
             -o StrictHostKeyChecking=accept-new \
             "${SSH_USER}@${SSH_HOST}" \
-            bash -s -- "$TARGET_DIR" "$DEPLOY_BRANCH" << 'ENDSSH'
+            bash -s -- "$TARGET_DIR" "$DEPLOY_BRANCH" "$B64_BACKEND_ENV" "$B64_FRONTEND_ENV" << 'ENDSSH'
           set -euo pipefail
           TARGET_DIR="$1"
           DEPLOY_BRANCH="$2"
+          B64_BACKEND_ENV="${3:-}"
+          B64_FRONTEND_ENV="${4:-}"
 
           # Ensure NVM-managed Node/PM2 binaries are loaded in non-interactive SSH shells
           export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
@@ -112,17 +124,23 @@ jobs:
           git checkout "$DEPLOY_BRANCH"
           git reset --hard "origin/$DEPLOY_BRANCH"
 
-          if [ -n "$BACKEND_ENV_BAK" ]; then
+          if [ -n "$B64_BACKEND_ENV" ]; then
+            printf '%s' "$B64_BACKEND_ENV" | base64 -d > backend/.env
+          elif [ -n "$BACKEND_ENV_BAK" ]; then
             mv "$BACKEND_ENV_BAK" backend/.env
             BACKEND_ENV_BAK=""
           fi
-          if [ -n "$FRONTEND_ENV_BAK" ]; then
+          if [ -n "$B64_FRONTEND_ENV" ]; then
+            printf '%s' "$B64_FRONTEND_ENV" | base64 -d > frontend/.env
+          elif [ -n "$FRONTEND_ENV_BAK" ]; then
             mv "$FRONTEND_ENV_BAK" frontend/.env
             FRONTEND_ENV_BAK=""
           fi
 
           if [ ! -f backend/.env ] || [ ! -f frontend/.env ]; then
-            echo "ERROR: Production backend/.env or frontend/.env missing on Hostinger server."
+            [ ! -f backend/.env ] && echo "ERROR: Missing backend/.env in $TARGET_DIR"
+            [ ! -f frontend/.env ] && echo "ERROR: Missing frontend/.env in $TARGET_DIR"
+            echo "Create the missing .env file(s) on the server OR add HOSTINGER_BACKEND_ENV / HOSTINGER_FRONTEND_ENV secrets in GitHub."
             exit 1
           fi
 
