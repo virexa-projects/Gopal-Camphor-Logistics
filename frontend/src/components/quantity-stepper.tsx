@@ -9,11 +9,12 @@ export interface QuantityStepperProps {
   className?: string;
   min?: number;
   max?: number;
+  variant?: "default" | "card";
 }
 
 /**
  * Reusable Quantity Stepper Component with Decimal Manual Input (Rule 3).
- * Matches exact UI: Circular Minus Button + Rectangular Input Box + Circular Plus Button.
+ * Supports default circular steppers (cart/review) and full-width Swiggy-style inline card steppers.
  */
 export function QuantityStepper({
   label,
@@ -22,6 +23,7 @@ export function QuantityStepper({
   className = "",
   min = 0,
   max = 99999,
+  variant = "default",
 }: QuantityStepperProps) {
   const [inputValue, setInputValue] = useState(String(value));
   const inputRefStr = useRef(inputValue);
@@ -81,6 +83,49 @@ export function QuantityStepper({
       onChange(stepQty(value, -1, min, max));
     }
   };
+
+  if (variant === "card") {
+    return (
+      <div
+        className={`flex h-8 sm:h-9 w-full min-w-0 items-center overflow-hidden rounded-lg border border-primary/50 bg-primary/5 shadow-2xs ${className}`}
+        aria-label={`${label} quantity`}
+      >
+        <button
+          type="button"
+          className="flex h-full w-8 sm:w-9 shrink-0 items-center justify-center text-primary hover:bg-primary/15 active:scale-95 transition-colors cursor-pointer"
+          aria-label={`Remove one ${label}`}
+          onClick={() => onChange(stepQty(value, -1, min, max))}
+        >
+          <Minus className="size-3.5 stroke-[2.25]" />
+        </button>
+
+        <input
+          type="text"
+          inputMode="decimal"
+          aria-label={`${label} quantity`}
+          value={inputValue}
+          onChange={handleInputChange}
+          onBlur={handleBlur}
+          onFocus={(e) => {
+            const input = e.target;
+            const len = input.value.length;
+            input.setSelectionRange(len, len);
+          }}
+          onKeyDown={handleKeyDown}
+          className="h-full min-w-0 flex-1 border-x border-primary/20 bg-background px-1 text-center text-xs sm:text-sm font-bold tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-inset focus:ring-primary/40 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+        />
+
+        <button
+          type="button"
+          className="flex h-full w-8 sm:w-9 shrink-0 items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90 active:scale-95 transition-colors cursor-pointer"
+          aria-label={`Add one ${label}`}
+          onClick={() => onChange(stepQty(value, 1, min, max))}
+        >
+          <Plus className="size-3.5 stroke-[2.25]" />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div

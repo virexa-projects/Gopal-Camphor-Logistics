@@ -35,8 +35,8 @@ export function citiesForDistrict(stores: Store[], state: string, district?: str
   return Array.from(set).sort();
 }
 
-/** Returns distinct store names for a given hierarchy (State, District, City). */
-export function storeNamesForHierarchy(
+/** Returns distinct sorted non-empty areas/localities for a given state, district, and city. */
+export function areasForCity(
   stores: Store[],
   state: string,
   district?: string,
@@ -51,29 +51,56 @@ export function storeNamesForHierarchy(
     if (targetState && s.state?.trim().toLowerCase() !== targetState) continue;
     if (targetDistrict && s.district?.trim().toLowerCase() !== targetDistrict) continue;
     if (targetCity && s.city?.trim().toLowerCase() !== targetCity) continue;
+    if (s.area?.trim()) set.add(s.area.trim());
+  }
+  return Array.from(set).sort();
+}
+
+/** Returns distinct store names for a given hierarchy (State, District, City, optional Area). */
+export function storeNamesForHierarchy(
+  stores: Store[],
+  state: string,
+  district?: string,
+  city?: string,
+  area?: string,
+): string[] {
+  const set = new Set<string>();
+  const targetState = state.trim().toLowerCase();
+  const targetDistrict = district?.trim().toLowerCase();
+  const targetCity = city?.trim().toLowerCase();
+  const targetArea = area?.trim().toLowerCase();
+
+  for (const s of stores) {
+    if (targetState && s.state?.trim().toLowerCase() !== targetState) continue;
+    if (targetDistrict && s.district?.trim().toLowerCase() !== targetDistrict) continue;
+    if (targetCity && s.city?.trim().toLowerCase() !== targetCity) continue;
+    if (targetArea && s.area?.trim().toLowerCase() !== targetArea) continue;
     if (s.name?.trim()) set.add(s.name.trim());
   }
   return Array.from(set).sort();
 }
 
-/** Returns specific outlets/addresses matching state, district, city, and store name. */
+/** Returns specific outlets/addresses matching state, district, city, store name, and optional area. */
 export function outletsForHierarchy(
   stores: Store[],
   state: string,
   district: string | undefined,
   city: string,
   storeName: string,
+  area?: string,
 ): Store[] {
   if (!storeName) return [];
   const targetState = state.trim().toLowerCase();
   const targetDistrict = district?.trim().toLowerCase();
   const targetCity = city.trim().toLowerCase();
   const targetStore = storeName.trim().toLowerCase();
+  const targetArea = area?.trim().toLowerCase();
 
   return stores.filter((s) => {
     if (targetState && s.state?.trim().toLowerCase() !== targetState) return false;
     if (targetDistrict && s.district?.trim().toLowerCase() !== targetDistrict) return false;
     if (targetCity && s.city?.trim().toLowerCase() !== targetCity) return false;
+    if (targetArea && s.area?.trim().toLowerCase() !== targetArea) return false;
     return s.name.trim().toLowerCase() === targetStore;
   });
 }

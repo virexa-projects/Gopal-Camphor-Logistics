@@ -23,6 +23,29 @@ async function resolveMaxStoreSeq(): Promise<number> {
   return maxSeq;
 }
 
+function formatStoreResponse(s: any) {
+  return {
+    id: s._id.toString(),
+    name: s.name,
+    code: s.code || "",
+    city: s.city,
+    state: s.state,
+    area: s.area,
+    district: s.district || "",
+    address: s.address || "",
+    contactPhone: s.contactPhone || "",
+    contactPhone2: s.contactPhone2 || "",
+    gst: s.gst || "",
+    type: s.type || "store",
+    status: s.status || "active",
+    camphorDiscount: s.camphorDiscount ?? 0,
+    otherDiscount: s.otherDiscount ?? 0,
+    otherProductDiscount: s.otherDiscount ?? 0,
+    createdAt: s.createdAt,
+    updatedAt: s.updatedAt,
+  };
+}
+
 /**
  * Helper to atomically generate the next unique store code (STR-1001, STR-1002, etc.) (Rule 10).
  */
@@ -116,6 +139,8 @@ export async function getStores(req: Request, res: Response) {
           { code: searchRegex },
           { address: searchRegex },
           { gst: searchRegex },
+          { contactPhone: searchRegex },
+          { contactPhone2: searchRegex },
         ],
       });
     }
@@ -127,7 +152,7 @@ export async function getStores(req: Request, res: Response) {
     // Execute query with projection and limit (Rule 10)
     const [stores, total] = await Promise.all([
       Store.find(query)
-        .select("name code city state area district address contactPhone gst type status camphorDiscount otherDiscount createdAt updatedAt")
+        .select("name code city state area district address contactPhone contactPhone2 gst type status camphorDiscount otherDiscount createdAt updatedAt")
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
@@ -135,25 +160,7 @@ export async function getStores(req: Request, res: Response) {
       Store.countDocuments(query),
     ]);
 
-    const formatted = stores.map((s: any) => ({
-      id: s._id.toString(),
-      name: s.name,
-      code: s.code || "",
-      city: s.city,
-      state: s.state,
-      area: s.area,
-      district: s.district || "",
-      address: s.address || "",
-      contactPhone: s.contactPhone || "",
-      gst: s.gst || "",
-      type: s.type || "store",
-      status: s.status || "active",
-      camphorDiscount: s.camphorDiscount ?? 0,
-      otherDiscount: s.otherDiscount ?? 0,
-      otherProductDiscount: s.otherDiscount ?? 0,
-      createdAt: s.createdAt,
-      updatedAt: s.updatedAt,
-    }));
+    const formatted = stores.map((s: any) => formatStoreResponse(s));
 
     res.json({
       success: true,
@@ -269,25 +276,7 @@ export async function getStoreById(req: Request, res: Response) {
 
     res.json({
       success: true,
-      data: {
-        id: (store as any)._id.toString(),
-        name: store.name,
-        code: store.code || "",
-        city: store.city,
-        state: store.state,
-        area: store.area,
-        district: store.district || "",
-        address: store.address || "",
-        contactPhone: store.contactPhone || "",
-        gst: store.gst || "",
-        type: store.type || "store",
-        status: store.status,
-        camphorDiscount: store.camphorDiscount ?? 0,
-        otherDiscount: store.otherDiscount ?? 0,
-        otherProductDiscount: store.otherDiscount ?? 0,
-        createdAt: store.createdAt,
-        updatedAt: store.updatedAt,
-      },
+      data: formatStoreResponse(store),
     });
   } catch (error: any) {
     res.status(500).json({
@@ -320,6 +309,7 @@ export async function createStore(req: Request, res: Response) {
         district: body.district?.trim() || "",
         address: body.address?.trim() || "",
         contactPhone: body.contactPhone?.trim() || "",
+        contactPhone2: body.contactPhone2?.trim() || "",
         gst: body.gst?.trim().toUpperCase() || "",
         type: body.type || "store",
         status: body.status || "active",
@@ -338,6 +328,7 @@ export async function createStore(req: Request, res: Response) {
           district: body.district?.trim() || "",
           address: body.address?.trim() || "",
           contactPhone: body.contactPhone?.trim() || "",
+          contactPhone2: body.contactPhone2?.trim() || "",
           gst: body.gst?.trim().toUpperCase() || "",
           type: body.type || "store",
           status: body.status || "active",
@@ -352,25 +343,7 @@ export async function createStore(req: Request, res: Response) {
     res.status(201).json({
       success: true,
       message: `Store outlet ${store.name} (${store.code}) created successfully`,
-      data: {
-        id: store._id.toString(),
-        name: store.name,
-        code: store.code,
-        city: store.city,
-        state: store.state,
-        area: store.area,
-        district: store.district,
-        address: store.address,
-        contactPhone: store.contactPhone,
-        gst: store.gst,
-        type: store.type,
-        status: store.status,
-        camphorDiscount: store.camphorDiscount ?? 0,
-        otherDiscount: store.otherDiscount ?? 0,
-        otherProductDiscount: store.otherDiscount ?? 0,
-        createdAt: store.createdAt,
-        updatedAt: store.updatedAt,
-      },
+      data: formatStoreResponse(store),
     });
 
     try {
@@ -416,6 +389,7 @@ export async function updateStore(req: Request, res: Response) {
     if (body.district !== undefined) store.district = body.district.trim();
     if (body.address !== undefined) store.address = body.address.trim();
     if (body.contactPhone !== undefined) store.contactPhone = body.contactPhone.trim();
+    if (body.contactPhone2 !== undefined) store.contactPhone2 = body.contactPhone2.trim();
     if (body.gst !== undefined) store.gst = body.gst.trim().toUpperCase();
     if (body.type !== undefined) store.type = body.type;
     if (body.status !== undefined) store.status = body.status;
@@ -428,24 +402,7 @@ export async function updateStore(req: Request, res: Response) {
     res.json({
       success: true,
       message: `Store ${store.name} updated successfully`,
-      data: {
-        id: store._id.toString(),
-        name: store.name,
-        code: store.code,
-        city: store.city,
-        state: store.state,
-        area: store.area,
-        district: store.district,
-        address: store.address,
-        contactPhone: store.contactPhone,
-        gst: store.gst,
-        type: store.type,
-        status: store.status,
-        camphorDiscount: store.camphorDiscount ?? 0,
-        otherDiscount: store.otherDiscount ?? 0,
-        otherProductDiscount: store.otherDiscount ?? 0,
-        updatedAt: store.updatedAt,
-      },
+      data: formatStoreResponse(store),
     });
 
     try {

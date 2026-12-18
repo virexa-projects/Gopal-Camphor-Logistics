@@ -1,13 +1,14 @@
-import { ArrowLeft, RefreshCw, Store as StoreIcon } from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import type { Store } from "@/lib/workspace-data";
 import { FieldProfileDropdown } from "@/components/field-header";
 
 interface OrderInnerHeaderProps {
   title: string;
-  onBack: () => void;
+  onBack?: (() => void) | undefined;
   selectedStore?: Store | null | undefined;
   onRefresh?: () => void;
   isRefreshing?: boolean;
+  visible?: boolean;
 }
 
 /**
@@ -21,20 +22,28 @@ export function OrderInnerHeader({
   selectedStore,
   onRefresh,
   isRefreshing,
+  visible = true,
 }: OrderInnerHeaderProps) {
   return (
-    <header className="sticky top-0 z-40 flex h-14 w-full max-w-full items-center justify-between border-b border-border bg-card/95 px-3 sm:px-4 backdrop-blur shadow-2xs lg:h-[66px] lg:px-6 xl:px-8">
-      {/* Left: Back Arrow Button + Page Title */}
+    <header
+      data-scroll-visible={visible ? "true" : "false"}
+      className={`sticky top-0 z-40 flex h-14 w-full max-w-full items-center justify-between border-b border-border bg-card px-3 shadow-2xs transition-transform duration-200 ease-out sm:px-4 lg:h-[66px] lg:px-6 xl:px-8 ${
+        visible ? "translate-y-0" : "-translate-y-full pointer-events-none"
+      }`}
+    >
+      {/* Left: Back Arrow Button (when allowed) + Page Title */}
       <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-        <button
-          id="order-inner-back-btn"
-          type="button"
-          onClick={onBack}
-          aria-label="Go back"
-          className="grid size-9 place-items-center rounded-full bg-muted/80 text-foreground hover:bg-muted active:scale-95 transition-all cursor-pointer shrink-0"
-        >
-          <ArrowLeft className="size-5 pointer-events-none" />
-        </button>
+        {onBack && (
+          <button
+            id="order-inner-back-btn"
+            type="button"
+            onClick={onBack}
+            aria-label="Go back"
+            className="grid size-9 place-items-center rounded-full bg-muted/80 text-foreground hover:bg-muted active:scale-95 transition-all cursor-pointer shrink-0"
+          >
+            <ArrowLeft className="size-5 pointer-events-none" />
+          </button>
+        )}
         <h1 className="text-base sm:text-lg font-bold tracking-tight text-foreground truncate">
           {title}
         </h1>

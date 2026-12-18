@@ -43,7 +43,8 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
         const parsed = JSON.parse(stored) as AccurateLocation;
         const age = Date.now() - new Date(parsed.timestamp).getTime();
         if (age < MAX_SESSION_CACHE_AGE_MS && parsed.latitude && parsed.longitude) {
-          return parsed;
+          // Always clear transient isRefining flag on reload so UI never stays stuck refining
+          return { ...parsed, isRefining: false };
         }
       }
     } catch {
@@ -123,6 +124,9 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
   const captureLocation = useCallback(async (options?: { silent?: boolean }): Promise<AccurateLocation | null> => {
     if (typeof window === "undefined" || !navigator.geolocation) {
       const err = "Geolocation is not supported by your browser";
+      bestPositionRef.current = null;
+      setLocation(null);
+      saveToSession(null);
       if (!options?.silent) setError(err);
       return null;
     }
@@ -131,6 +135,9 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
     const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
     if (!window.isSecureContext && !isLocalhost) {
       const err = "Mobile GPS requires HTTPS. Please open using the secure tunnel link or localhost.";
+      bestPositionRef.current = null;
+      setLocation(null);
+      saveToSession(null);
       if (!options?.silent) setError(err);
       return null;
     }
@@ -145,6 +152,7 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
       watchTimeoutRef.current = null;
     }
 
+    bestPositionRef.current = null;
     setError(null);
     setLocating(true);
     hasSettledRef.current = false;
@@ -228,12 +236,19 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
             handleNewPosition(satellitePos, satellitePos.coords.accuracy <= 20);
           },
           (err) => {
-            // Permission denied (code 1) is terminal
+            // Permission denied (code 1) is terminal — clear stale coords so CTAs cannot stay enabled
             if (err.code === 1) {
               if (activeWatchIdRef.current !== null) {
                 navigator.geolocation.clearWatch(activeWatchIdRef.current);
                 activeWatchIdRef.current = null;
               }
+              if (watchTimeoutRef.current !== null) {
+                clearTimeout(watchTimeoutRef.current);
+                watchTimeoutRef.current = null;
+              }
+              bestPositionRef.current = null;
+              setLocation(null);
+              saveToSession(null);
               const errMsg = "Location permission denied. Please allow location access in your browser settings.";
               setError(errMsg);
               setLocating(false);
@@ -267,6 +282,10 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
           if (resolvedLocation) {
             resolve(resolvedLocation);
           } else {
+            // Clear stale cached location if current GPS acquisition failed so CTAs stay disabled
+            bestPositionRef.current = null;
+            setLocation(null);
+            saveToSession(null);
             setError("Could not acquire GPS fix. Please ensure location/GPS is turned on in your device.");
             resolve(null);
           }
@@ -283,10 +302,20 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
       navigator.permissions.query({ name: "geolocation" as PermissionName }).then((permissionStatus) => {
         if (permissionStatus.state === "granted") {
           void captureLocation({ silent: true });
+        } else if (permissionStatus.state === "denied") {
+          bestPositionRef.current = null;
+          setLocation(null);
+          saveToSession(null);
         }
         permissionStatus.onchange = () => {
           if (permissionStatus.state === "granted") {
             void captureLocation({ silent: true });
+          } else if (permissionStatus.state === "denied") {
+            bestPositionRef.current = null;
+            setLocation(null);
+            saveToSession(null);
+            setLocating(false);
+            setError("Location permission denied. Please allow location access in your browser settings.");
           }
         };
       }).catch(() => {
@@ -295,7 +324,7 @@ export function useAccurateGeolocation(initialAddress?: string): UseAccurateGeol
     } catch {
       // Ignore
     }
-  }, [captureLocation]);
+  }, [captureLocation, saveToSession]);
 
   const clearLocation = useCallback(() => {
     if (activeWatchIdRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {

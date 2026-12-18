@@ -6,6 +6,7 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { useOrderCartStore } from "@/store/useOrderCartStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
+import { resolveStaffDisplayName } from "@/lib/staff-display";
 
 /** Returns the signed-in non-admin field staff member, blocking Admin accounts back to /admin. */
 export function useRequireStaff(): StaffMember | null {
@@ -38,14 +39,18 @@ export function useRequireStaff(): StaffMember | null {
         ? "Marketing person"
         : (user.role || "Marketing person");
 
+    const agencyLabel =
+      ("agency" in user && typeof user.agency === "string" ? user.agency : "") ||
+      (user.district ? `${user.district}, ${user.state || ""}` : "All agencies");
+
     return {
       id: user.id || "staff-user",
-      name: user.name || "Field Marketing",
+      name: resolveStaffDisplayName(user.name, user.phone, "Field Marketing"),
       email: user.email || `${user.phone}@gk.com`,
       phone: user.phone,
       password: "",
-      role: roleTitle as any,
-      agency: (user as any).agency || (user.district ? `${user.district}, ${user.state || ""}` : "All agencies"),
+      role: roleTitle as StaffMember["role"],
+      agency: agencyLabel,
       permissions: ["Create orders", "View catalog"],
       status: "Active",
     };

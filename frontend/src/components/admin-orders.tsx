@@ -20,7 +20,7 @@ import {
 import { OrderPanel } from "@/components/admin-order-panel";
 import { Button } from "@/components/ui/button";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
-import { filterOrders, formatOrderDate, orderTotals, type Order } from "@/lib/orders";
+import { filterOrders, formatOrderDate, isStoreVisitOrder, orderTotals, type Order } from "@/lib/orders";
 import { mapOrderItemToOrder } from "@/lib/order-mapper";
 import { getOrders } from "@/lib/order-api";
 import { downloadOrdersCsv } from "@/lib/order-export";
@@ -312,6 +312,7 @@ export function AdminOrders() {
           ) : (
             visible.map((o) => {
               const t = orderTotals(o);
+              const isVisit = isStoreVisitOrder(o);
               return (
                 <div
                   key={o.id}
@@ -332,11 +333,21 @@ export function AdminOrders() {
                   <span className={CELL}>{o.staffName}</span>
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium text-foreground">{o.storeName}</span>
-                    <span className="block truncate text-xs text-muted-foreground">{o.area}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {isVisit && o.remark ? `${o.area ? `${o.area} · ` : ""}${o.remark}` : o.area}
+                    </span>
                   </span>
                   <span className={CELL}>{o.city}</span>
-                  <span className={`${CELL} text-right tabular-nums`}>{t.items}</span>
-                  <span className={MONEY}>{formatRupees(t.total)}</span>
+                  <span className={`${CELL} text-right tabular-nums`}>
+                    {isVisit ? (
+                      <span className="inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                        Store Visit
+                      </span>
+                    ) : (
+                      t.items
+                    )}
+                  </span>
+                  <span className={MONEY}>{isVisit ? "—" : formatRupees(t.total)}</span>
                   <div className="flex items-center justify-end" onClick={(e) => e.stopPropagation()}>
                     <Button
                       size="sm"

@@ -148,7 +148,7 @@ export async function seedProductsFromCsv(csvPath?: string) {
   const items = readPricingCsv(resolvedCsv);
   console.log(`📦 Found ${items.length} product records to seed into database.`);
 
-  const DEFAULT_IMAGE = "/uploads/products/gopal-camphor-original.webp";
+  const DEFAULT_IMAGE = "";
   let createdCount = 0;
   let updatedCount = 0;
 

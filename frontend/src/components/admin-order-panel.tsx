@@ -2,7 +2,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Download, ExternalLink, FileText, MapPin, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { resolveApiUrl } from "@/lib/config";
-import { formatOrderDate, orderTotals, type Order } from "@/lib/orders";
+import { formatOrderDate, isStoreVisitOrder, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { useProductsQuery } from "@/hooks/useProducts";
 import { useStoresQuery } from "@/hooks/useStores";
@@ -52,6 +52,7 @@ export function OrderPanel({
   );
 
   const t = orderTotals(o);
+  const isVisit = isStoreVisitOrder(o);
   const googleMapsUrl =
     o.mapsUrl ||
     (o.latitude && o.longitude ? `https://www.google.com/maps?q=${o.latitude},${o.longitude}` : null);
@@ -67,7 +68,9 @@ export function OrderPanel({
         >
           <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-6">
             <div className="min-w-0">
-              <Dialog.Title className="font-display text-lg font-semibold">Order {o.number}</Dialog.Title>
+              <Dialog.Title className="font-display text-lg font-semibold">
+                {isVisit ? `Store Visit ${o.number}` : `Order ${o.number}`}
+              </Dialog.Title>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {formatOrderDate(o.date)} ·{" "}
                 {new Date(o.createdAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
@@ -150,134 +153,162 @@ export function OrderPanel({
               </dd>
             </dl>
 
-            <div>
-              <div className="mb-2.5 flex items-center justify-between">
-                <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  Products ({o.lines.length})
-                </h3>
+            {isVisit ? (
+              <div className="rounded-xl border border-primary/25 bg-primary/5 p-4 space-y-1.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-primary">
+                  Store Visited — No Order Taken
+                </p>
+                <p className="text-sm text-foreground break-words">
+                  {o.remark || "Store visited"}
+                </p>
               </div>
-              <div className="overflow-x-auto rounded-lg border border-border bg-card">
-                <table className="w-full min-w-[560px] text-left text-xs">
-                  <thead className="border-b border-border bg-muted/40 font-semibold uppercase tracking-wider text-muted-foreground">
-                    <tr>
-                      <th className="px-3.5 py-2.5">Item Details</th>
-                      <th className="px-2.5 py-2.5">Code</th>
-                      <th className="px-2.5 py-2.5">Unit</th>
-                      <th className="px-2.5 py-2.5 text-right">Qty</th>
-                      <th className="px-2.5 py-2.5 text-right">Rate</th>
-                      <th className="px-2.5 py-2.5 text-right">GST</th>
-                      <th className="px-3.5 py-2.5 text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {o.lines.map((l, idx) => {
-                      const matchedProd = allCatalog.find(
-                        (p) =>
-                          p.id === l.productId ||
-                          p._id === l.productId ||
-                          p.name.trim().toLowerCase() === l.name.trim().toLowerCase()
-                      );
-                      const code = l.code || matchedProd?.code || PRODUCT_CODE_FALLBACKS[l.name.trim()] || "PRD";
-                      const unit = l.unit || matchedProd?.unit || "pack";
-                      const lineAmt = l.unitPrice * l.quantity;
-                      return (
-                        <tr key={l.productId + idx} className="transition-colors hover:bg-muted/30">
-                          <td className="px-3.5 py-2.5 align-middle">
-                            <span className="font-medium leading-snug text-foreground">{l.name}</span>
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2.5 align-middle">
-                            <span className="inline-flex items-center rounded border border-border bg-muted/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
-                              {code}
-                            </span>
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2.5 align-middle text-muted-foreground">
-                            {unit}
-                          </td>
-                          <td className="px-2.5 py-2.5 text-right align-middle font-semibold tabular-nums text-foreground">
-                            {l.quantity}
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2.5 text-right align-middle tabular-nums text-muted-foreground">
-                            {formatRupees(l.unitPrice)}
-                          </td>
-                          <td className="whitespace-nowrap px-2.5 py-2.5 text-right align-middle tabular-nums text-muted-foreground">
-                            {l.gstRate}%
-                          </td>
-                          <td className="whitespace-nowrap px-3.5 py-2.5 text-right align-middle font-semibold tabular-nums text-foreground">
-                            {formatRupees(lineAmt)}
-                          </td>
+            ) : (
+              <>
+                <div>
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                      Products ({o.lines.length})
+                    </h3>
+                  </div>
+                  <div className="overflow-x-auto rounded-lg border border-border bg-card">
+                    <table className="w-full min-w-[560px] text-left text-xs">
+                      <thead className="border-b border-border bg-muted/40 font-semibold uppercase tracking-wider text-muted-foreground">
+                        <tr>
+                          <th className="px-3.5 py-2.5">Item Details</th>
+                          <th className="px-2.5 py-2.5">Code</th>
+                          <th className="px-2.5 py-2.5">Unit</th>
+                          <th className="px-2.5 py-2.5 text-right">Qty</th>
+                          <th className="px-2.5 py-2.5 text-right">Rate</th>
+                          <th className="px-2.5 py-2.5 text-right">GST</th>
+                          <th className="px-3.5 py-2.5 text-right">Amount</th>
                         </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {o.lines.map((l, idx) => {
+                          const matchedProd = allCatalog.find(
+                            (p) =>
+                              p.id === l.productId ||
+                              p._id === l.productId ||
+                              p.name.trim().toLowerCase() === l.name.trim().toLowerCase()
+                          );
+                          const code = l.code || matchedProd?.code || PRODUCT_CODE_FALLBACKS[l.name.trim()] || "PRD";
+                          const unit = l.unit || matchedProd?.unit || "pack";
+                          const lineAmt = l.unitPrice * l.quantity;
+                          return (
+                            <tr key={l.productId + idx} className="transition-colors hover:bg-muted/30">
+                              <td className="px-3.5 py-2.5 align-middle">
+                                <span className="font-medium leading-snug text-foreground">{l.name}</span>
+                                {l.specification?.trim() && (
+                                  <p className="mt-0.5 text-[11px] text-primary break-words">
+                                    Spec: {l.specification.trim()}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="whitespace-nowrap px-2.5 py-2.5 align-middle">
+                                <span className="inline-flex items-center rounded border border-border bg-muted/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                                  {code}
+                                </span>
+                              </td>
+                              <td className="whitespace-nowrap px-2.5 py-2.5 align-middle text-muted-foreground">
+                                {unit}
+                              </td>
+                              <td className="px-2.5 py-2.5 text-right align-middle font-semibold tabular-nums text-foreground">
+                                {l.quantity}
+                              </td>
+                              <td className="whitespace-nowrap px-2.5 py-2.5 text-right align-middle tabular-nums text-muted-foreground">
+                                {formatRupees(l.unitPrice)}
+                              </td>
+                              <td className="whitespace-nowrap px-2.5 py-2.5 text-right align-middle tabular-nums text-muted-foreground">
+                                {l.gstRate}%
+                              </td>
+                              <td className="whitespace-nowrap px-3.5 py-2.5 text-right align-middle font-semibold tabular-nums text-foreground">
+                                {formatRupees(lineAmt)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
 
-            <dl className="space-y-1.5 text-xs">
-              <div className="flex justify-between">
-                <dt className="text-muted-foreground">Subtotal</dt>
-                <dd className="font-medium tabular-nums">{formatRupees(t.subtotal)}</dd>
-              </div>
-              <div className="flex justify-between font-medium text-success">
-                <dt>Camphor discount{matchedStore?.camphorDiscount ? ` (${matchedStore.camphorDiscount}%)` : ""}</dt>
-                <dd className="tabular-nums">
-                  {t.camphorDiscount > 0 ? `−${formatRupees(t.camphorDiscount)}` : "₹0.00"}
-                </dd>
-              </div>
-              <div className="flex justify-between font-medium text-success">
-                <dt>Other product discount{matchedStore?.otherDiscount ? ` (${matchedStore.otherDiscount}%)` : ""}</dt>
-                <dd className="tabular-nums">
-                  {t.otherDiscount > 0 ? `−${formatRupees(t.otherDiscount)}` : "₹0.00"}
-                </dd>
-              </div>
-              <div className="flex justify-between font-medium text-success">
-                <dt>Coupon discount{o.couponCode ? ` (${o.couponCode})` : ""}</dt>
-                <dd className="tabular-nums">
-                  {t.couponDiscount > 0
-                    ? `−${formatRupees(t.couponDiscount)}`
-                    : o.couponCode && t.discount > 0 && !t.camphorDiscount && !t.otherDiscount
-                    ? `−${formatRupees(t.discount)}`
-                    : "₹0.00"}
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-muted-foreground">GST</dt>
-                <dd className="tabular-nums">{formatRupees(t.gst)}</dd>
-              </div>
-              <div className="flex justify-between border-t border-border pt-2 text-base font-semibold">
-                <dt>Order total</dt>
-                <dd className="tabular-nums">{formatRupees(t.total)}</dd>
-              </div>
-            </dl>
+                <dl className="space-y-1.5 text-xs">
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">Subtotal</dt>
+                    <dd className="font-medium tabular-nums">{formatRupees(t.subtotal)}</dd>
+                  </div>
+                  <div className="flex justify-between font-medium text-success">
+                    <dt>Camphor discount{matchedStore?.camphorDiscount ? ` (${matchedStore.camphorDiscount}%)` : ""}</dt>
+                    <dd className="tabular-nums">
+                      {t.camphorDiscount > 0 ? `−${formatRupees(t.camphorDiscount)}` : "₹0.00"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between font-medium text-success">
+                    <dt>Other product discount{matchedStore?.otherDiscount ? ` (${matchedStore.otherDiscount}%)` : ""}</dt>
+                    <dd className="tabular-nums">
+                      {t.otherDiscount > 0 ? `−${formatRupees(t.otherDiscount)}` : "₹0.00"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between font-medium text-success">
+                    <dt>Coupon discount{o.couponCode ? ` (${o.couponCode})` : ""}</dt>
+                    <dd className="tabular-nums">
+                      {t.couponDiscount > 0
+                        ? `−${formatRupees(t.couponDiscount)}`
+                        : o.couponCode && t.discount > 0 && !t.camphorDiscount && !t.otherDiscount
+                        ? `−${formatRupees(t.discount)}`
+                        : "₹0.00"}
+                    </dd>
+                  </div>
+                  {t.discount > 0 && (
+                    <div className="flex justify-between border-t border-dashed border-border/70 pt-1.5">
+                      <dt className="text-muted-foreground">Taxable subtotal</dt>
+                      <dd className="font-medium tabular-nums">
+                        {formatRupees(Math.max(0, t.subtotal - t.discount))}
+                      </dd>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <dt className="text-muted-foreground">GST</dt>
+                    <dd className="tabular-nums">{formatRupees(t.gst)}</dd>
+                  </div>
+                  <div className="flex justify-between border-t border-border pt-2 text-base font-semibold">
+                    <dt>Order total</dt>
+                    <dd className="tabular-nums">{formatRupees(t.total)}</dd>
+                  </div>
+                </dl>
 
-            {o.remark && (
-              <div>
-                <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  Remark
-                </h3>
-                <p>{o.remark}</p>
-              </div>
+                {o.remark && (
+                  <div>
+                    <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                      Remark
+                    </h3>
+                    <p>{o.remark}</p>
+                  </div>
+                )}
+              </>
             )}
           </div>
 
-          <div className="flex flex-col gap-3 border-t border-border px-4 py-4 sm:flex-row sm:px-6">
-            <a
-              href={resolveApiUrl(`/api/orders/${o.number}/excel${tokenQuery}`)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-primary px-4 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-            >
-              <Download className="size-3.5" /> Download Excel (.xlsx) <ExternalLink className="size-3" />
-            </a>
-            <a
-              href={resolveApiUrl(`/api/orders/${o.number}/invoice${tokenQuery}`)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
-            >
-              <FileText className="size-3.5" /> View Tax Invoice <ExternalLink className="size-3" />
-            </a>
-          </div>
+          {!isVisit && (
+            <div className="flex flex-col gap-3 border-t border-border px-4 py-4 sm:flex-row sm:px-6">
+              <a
+                href={resolveApiUrl(`/api/orders/${o.number}/excel${tokenQuery}`)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-primary px-4 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                <Download className="size-3.5" /> Download Excel (.xlsx) <ExternalLink className="size-3" />
+              </a>
+              <a
+                href={resolveApiUrl(`/api/orders/${o.number}/invoice${tokenQuery}`)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+              >
+                <FileText className="size-3.5" /> View Tax Invoice <ExternalLink className="size-3" />
+              </a>
+            </div>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
