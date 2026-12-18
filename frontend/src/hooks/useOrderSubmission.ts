@@ -188,6 +188,7 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
           lines: params.cartDetails.map((l) => ({
             productId: l.product.id,
             code: l.product.code,
+            productNo: l.product.productNo,
             name: l.product.name,
             unit: l.product.unit,
             quantity: l.quantity,

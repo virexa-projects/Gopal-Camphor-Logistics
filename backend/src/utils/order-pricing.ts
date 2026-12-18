@@ -94,7 +94,7 @@ export async function resolveAndComputeOrderPricing(
       ...(codeCandidates.length > 0 ? [{ code: { $in: codeCandidates } }] : []),
     ],
   })
-    .select("name code category unit pack basicRate gstRate active")
+    .select("name code productNo category unit pack basicRate gstRate active")
     .lean();
 
   const byId = new Map(productDocs.map((p: any) => [p._id.toString(), p]));
@@ -118,6 +118,7 @@ export async function resolveAndComputeOrderPricing(
     return {
       productId: dbProduct ? dbProduct._id.toString() : l.productId,
       code: dbProduct?.code || l.code || "",
+      productNo: dbProduct?.productNo || l.productNo || "",
       category: dbProduct?.category || l.category || "",
       name: dbProduct?.name || l.name,
       unit: dbProduct?.unit || dbProduct?.pack || l.unit || "pack",

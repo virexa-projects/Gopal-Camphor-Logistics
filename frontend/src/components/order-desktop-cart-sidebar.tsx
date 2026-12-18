@@ -5,11 +5,13 @@ import { PriceBreakdown } from "@/components/order-offers";
 import { formatRupees, type Store } from "@/lib/workspace-data";
 import type { AccurateLocation } from "@/lib/use-accurate-geolocation";
 
+import { ProductCodeBadges } from "@/components/product-no-badge";
+
 interface CartLineItem {
   productId: string;
   quantity: number;
   specification?: string | undefined;
-  product: { id: string; name: string; code?: string | undefined; unit: string };
+  product: { id: string; name: string; code?: string | undefined; productNo?: string | undefined; unit: string };
   price: { amount: number; gstRate: number } | undefined;
   lineTotal: number;
 }
@@ -144,11 +146,14 @@ export function OrderDesktopCartSidebar({
                 {cartDetails.map((line) => (
                   <div key={line.productId} className="py-3 flex items-center justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        {line.product.code && (
-                          <span className="rounded bg-secondary px-1 py-0.5 text-[9px] font-bold text-foreground shrink-0">
-                            {line.product.code}
-                          </span>
+                      <div className="min-w-0">
+                        {(line.product.code || line.product.productNo) && (
+                          <ProductCodeBadges
+                            code={line.product.code}
+                            productNo={line.product.productNo}
+                            size="xs"
+                            className="mb-0.5"
+                          />
                         )}
                         <p className="truncate text-xs font-semibold">{line.product.name}</p>
                       </div>

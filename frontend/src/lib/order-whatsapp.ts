@@ -14,7 +14,7 @@ export interface WhatsappOrderParams {
   accurateLocation: AccurateLocation | null;
   visitLocation: string;
   cartDetails: Array<{
-    product: { name: string };
+    product: { name: string; code?: string | undefined; productNo?: string | undefined };
     quantity: number;
     specification?: string | undefined;
     lineTotal: number;
@@ -42,7 +42,7 @@ export interface CreateOrderPayloadParams {
   agency: string;
   orderType?: "order" | "visit" | undefined;
   cartDetails: Array<{
-    product: { id: string; code?: string | undefined; category?: string | undefined; name: string; unit?: string | undefined };
+    product: { id: string; code?: string | undefined; productNo?: string | undefined; category?: string | undefined; name: string; unit?: string | undefined };
     price?: { amount: number; gstRate?: number | undefined } | undefined;
     quantity: number;
     specification?: string | undefined;
@@ -235,6 +235,7 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
           unitPrice: l.price?.amount ?? 0,
           gstRate: l.price?.gstRate ?? 0,
           ...(l.product.code ? { code: l.product.code } : {}),
+          ...(l.product.productNo ? { productNo: l.product.productNo } : {}),
           ...(l.product.category ? { category: l.product.category } : {}),
           ...(l.specification?.trim() ? { specification: l.specification.trim() } : {}),
         })),

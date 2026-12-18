@@ -11,6 +11,7 @@ import { generateOrdersReportExcelBuffer } from "../utils/order-report-excel.js"
 import { buildOrderFilter } from "../utils/order-query.js";
 import { normalizeOrderDiscounts } from "../utils/order-totals.js";
 import { OrderPricingError, resolveAndComputeOrderPricing } from "../utils/order-pricing.js";
+import { enrichOrdersWithProductNo } from "../utils/order-product-no.js";
 import { allocateNextSequence } from "../utils/counter.js";
 
 function escapeHtml(value: string): string {
@@ -252,9 +253,11 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
     ]);
     const totalAmount = Math.round((totalAgg[0]?.totalAmount ?? 0) * 100) / 100;
 
+    const enrichedOrders = await enrichOrdersWithProductNo(orders);
+
     res.json({
       success: true,
-      data: orders.map((order) => normalizeOrderDiscounts(order)),
+      data: enrichedOrders.map((order) => normalizeOrderDiscounts(order)),
       pagination: {
         page,
         limit,
@@ -315,7 +318,8 @@ export async function getOrdersReportExcel(req: Request, res: Response): Promise
       reportStaffName = staffDoc?.name || orders[0]?.staffName || "Field Staff";
     }
 
-    const normalizedOrders = orders.map((order) => normalizeOrderDiscounts(order));
+    const enrichedOrders = await enrichOrdersWithProductNo(orders);
+    const normalizedOrders = enrichedOrders.map((order) => normalizeOrderDiscounts(order));
     const excelBuffer = await generateOrdersReportExcelBuffer(normalizedOrders as any, {
       from: from || undefined,
       to: to || undefined,
@@ -361,7 +365,8 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    res.json({ success: true, data: normalizeOrderDiscounts(order) });
+    const [enrichedOrder] = await enrichOrdersWithProductNo([order]);
+    res.json({ success: true, data: normalizeOrderDiscounts(enrichedOrder) });
   } catch (error) {
     console.error("[Order Controller] getOrderById error:", error);
     res.status(500).json({ success: false, message: "Failed to retrieve order" });
@@ -415,7 +420,8 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
       }).lean();
     }
 
-    const normalizedOrder = normalizeOrderDiscounts(order.toObject() as any);
+    const [enrichedOrder] = await enrichOrdersWithProductNo([order.toObject() as any]);
+    const normalizedOrder = normalizeOrderDiscounts(enrichedOrder);
 
     // Direct download as Excel if requested via format=excel
     if (req.query.format === "excel" || req.query.download === "excel") {
@@ -473,7 +479,8 @@ export async function getOrderExcel(req: Request, res: Response): Promise<void> 
         name: new RegExp(`^${order.storeName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
       }).lean();
     }
-    const normalizedOrder = normalizeOrderDiscounts(order.toObject() as any);
+    const [enrichedOrder] = await enrichOrdersWithProductNo([order.toObject() as any]);
+    const normalizedOrder = normalizeOrderDiscounts(enrichedOrder);
     const excelBuffer = await generateOrderExcelBuffer(normalizedOrder, store);
     const fileName = `Order_${order.orderNumber}.xlsx`;
 

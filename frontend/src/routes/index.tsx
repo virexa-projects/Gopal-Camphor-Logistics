@@ -16,6 +16,7 @@ import { OrderMobileBars } from "@/components/order-mobile-bars";
 import { OrderInnerHeader } from "@/components/order-inner-header";
 import { useAccurateGeolocation } from "@/lib/use-accurate-geolocation";
 import { useWorkspaceData, type Product, type Store, type RegionalPrice } from "@/lib/workspace-data";
+import { matchesProductSearch, rankProductSearchMatch } from "@/lib/product-search";
 import { matchAnyLocation } from "@/lib/price-resolver";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useOrderSubmission } from "@/hooks/useOrderSubmission";
@@ -276,23 +277,16 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     const isAll = !selected || selected === "all items" || selected === "all" || selected === "all categories";
     const q = search.trim().toLowerCase();
 
-    return availableProducts.filter((product) => {
+    const matches = availableProducts.filter((product) => {
       const prodCat = (product.category || "").trim().toLowerCase();
       if (!isAll && prodCat !== selected) return false;
-
-      if (!q) return true;
-      const name = (product.name || "").toLowerCase();
-      const code = (product.code || "").toLowerCase();
-      const productNo = (product.productNo || "").toLowerCase();
-      const desc = (product.description || "").toLowerCase();
-      return (
-        name.includes(q) ||
-        code.includes(q) ||
-        productNo.includes(q) ||
-        desc.includes(q) ||
-        prodCat.includes(q)
-      );
+      return matchesProductSearch(product, q);
     });
+
+    if (!q) return matches;
+    return [...matches].sort(
+      (a, b) => rankProductSearchMatch(a, q) - rankProductSearchMatch(b, q)
+    );
   }, [availableProducts, search, category]);
 
   const activeProduct = availableProducts.find((product) => product.id === activeProductId) ?? null;

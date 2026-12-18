@@ -294,7 +294,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
         <TableToolbar>
           <TableSearch
             label="Search catalog"
-            placeholder="Search name, code, or category..."
+            placeholder="Search name, code, product no, or category..."
             value={search}
             onChange={(v) => {
               setSearch(v);

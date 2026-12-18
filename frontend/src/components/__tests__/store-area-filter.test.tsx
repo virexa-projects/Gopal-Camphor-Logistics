@@ -127,8 +127,21 @@ describe("Area / Locality filter after City", () => {
     // Confirm DOM order: CITY -> AREA / LOCALITY -> STORE
     expect(cityTrigger.compareDocumentPosition(areaTrigger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(areaTrigger.compareDocumentPosition(storeTrigger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(areaTrigger).toHaveTextContent(/select an area/i);
 
     fireEvent.click(areaTrigger);
+    expect(screen.queryByRole("button", { name: /all areas/i })).not.toBeInTheDocument();
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toContain("h-[82dvh]");
+    expect(dialog.className).toContain("lg:h-[520px]");
+
+    const searchInput = screen.getByRole("textbox", { name: /search select area or locality/i });
+    fireEvent.change(searchInput, { target: { value: "Kala" } });
+    expect(dialog.className).toContain("h-[82dvh]");
+    expect(screen.getByRole("button", { name: "Kalapatti" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Singanallur" })).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: "Kalapatti" }));
     expect(onAreaChange).toHaveBeenCalledWith("Kalapatti");
   });
