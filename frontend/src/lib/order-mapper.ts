@@ -47,7 +47,10 @@ export function mapOrderItemToOrder(o: OrderItem): Order {
     discount: o.discount || 0,
     camphorDiscount: o.camphorDiscount || 0,
     otherDiscount: o.otherDiscount || 0,
+    camphorDiscountRate: o.camphorDiscountRate,
+    otherDiscountRate: o.otherDiscountRate,
     couponDiscount: o.couponDiscount || 0,
+    roundOff: o.roundOff,
     remark: o.remark,
   };
 }

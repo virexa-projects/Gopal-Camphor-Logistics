@@ -3,7 +3,7 @@ import { Store } from "../models/store.model.js";
 import { Product } from "../models/product.model.js";
 import type { IOrderLine } from "../models/order.model.js";
 import type { CreateOrderInput } from "../schemas/order.schema.js";
-import { computeDiscountedOrderGst, isCamphorOrderLine } from "./order-totals.js";
+import { applyOrderRoundOff, computeDiscountedOrderGst, isCamphorOrderLine } from "./order-totals.js";
 
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -33,8 +33,11 @@ export interface ComputedOrderPricing {
   discount: number;
   camphorDiscount: number;
   otherDiscount: number;
+  camphorDiscountRate: number;
+  otherDiscountRate: number;
   couponDiscount: number;
   totalGst: number;
+  roundOff: number;
   finalTotal: number;
   couponCode?: string | undefined;
   couponTitle?: string | undefined;
@@ -48,6 +51,8 @@ export interface ComputedOrderPricing {
     amount: number;
     camphorDiscount: number;
     otherDiscount: number;
+    camphorDiscountRate: number;
+    otherDiscountRate: number;
     couponDiscount: number;
     subtotalBeforeDiscount: number;
     netSubtotal: number;
@@ -76,8 +81,11 @@ export async function resolveAndComputeOrderPricing(
       discount: 0,
       camphorDiscount: 0,
       otherDiscount: 0,
+      camphorDiscountRate: 0,
+      otherDiscountRate: 0,
       couponDiscount: 0,
       totalGst: 0,
+      roundOff: 0,
       finalTotal: 0,
       storeDoc,
     };
@@ -143,10 +151,10 @@ export async function resolveAndComputeOrderPricing(
     }
   }
 
-  const camphorRate = Number((storeDoc as any)?.camphorDiscount) || 0;
-  const otherRate = Number((storeDoc as any)?.otherDiscount) || 0;
-  const camphorDiscount = round2((camphorSubtotal * Math.max(0, Math.min(100, camphorRate))) / 100);
-  const otherDiscount = round2((otherSubtotal * Math.max(0, Math.min(100, otherRate))) / 100);
+  const camphorRate = Math.max(0, Math.min(100, Number((storeDoc as any)?.camphorDiscount) || 0));
+  const otherRate = Math.max(0, Math.min(100, Number((storeDoc as any)?.otherDiscount) || 0));
+  const camphorDiscount = round2((camphorSubtotal * camphorRate) / 100);
+  const otherDiscount = round2((otherSubtotal * otherRate) / 100);
 
   // Strictly validate promo coupon against DB rules if supplied
   let couponDiscount = 0;
@@ -198,7 +206,8 @@ export async function resolveAndComputeOrderPricing(
 
   const discount = round2(Math.min(subtotal, camphorDiscount + otherDiscount + couponDiscount));
   const totalGst = computeDiscountedOrderGst(verifiedLines, camphorDiscount, otherDiscount, discount);
-  const finalTotal = Math.max(0, round2(subtotal - discount + totalGst));
+  const preRoundTotal = Math.max(0, round2(subtotal - discount + totalGst));
+  const { roundOff, total: finalTotal } = applyOrderRoundOff(preRoundTotal);
 
   const discountDetails =
     discount > 0 || couponCode
@@ -210,6 +219,8 @@ export async function resolveAndComputeOrderPricing(
           amount: discount,
           camphorDiscount,
           otherDiscount,
+          camphorDiscountRate: camphorRate,
+          otherDiscountRate: otherRate,
           couponDiscount,
           subtotalBeforeDiscount: subtotal,
           netSubtotal: Math.max(0, round2(subtotal - discount)),
@@ -223,8 +234,11 @@ export async function resolveAndComputeOrderPricing(
     discount,
     camphorDiscount,
     otherDiscount,
+    camphorDiscountRate: camphorRate,
+    otherDiscountRate: otherRate,
     couponDiscount,
     totalGst,
+    roundOff,
     finalTotal,
     couponCode,
     couponTitle,

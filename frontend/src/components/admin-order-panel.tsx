@@ -2,33 +2,11 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { Download, ExternalLink, MapPin, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { resolveApiUrl } from "@/lib/config";
-import { formatOrderDate, isStoreVisitOrder, orderTotals, type Order } from "@/lib/orders";
-import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
+import { formatOrderDate, isStoreVisitOrder, type Order } from "@/lib/orders";
+import { useWorkspaceData } from "@/lib/workspace-data";
+import { OrderInvoiceItems, type CatalogProductRef } from "@/components/order-invoice-items";
 import { useProductsQuery } from "@/hooks/useProducts";
 import { useStoresQuery } from "@/hooks/useStores";
-
-const PRODUCT_CODE_FALLBACKS: Record<string, string> = {
-  "Camphor Tablets (Pure Ritual Jar)": "PRD-1001",
-  "Pure Bhimseni Camphor Crystals": "PRD-1002",
-  "Gopal Premium Camphor Cubes": "PRD-1003",
-  "Sandalwood Incense Sticks (Chandan)": "PRD-1004",
-  "Rose & Jasmine Agarbatti Combo": "PRD-1005",
-  "Traditional Pancha Deepam Pooja Oil": "PRD-1006",
-  "Handmade Round Cotton Wicks": "PRD-1007",
-  "Long Akhand Jyot Braided Wicks": "PRD-1008",
-  "Sambrani Herbal Dhoop Cups": "PRD-1009",
-};
-
-import { ProductNoBadge } from "@/components/product-no-badge";
-
-interface CatalogProductRef {
-  id?: string | undefined;
-  _id?: string | undefined;
-  code?: string | undefined;
-  productNo?: string | undefined;
-  unit?: string | undefined;
-  name: string;
-}
 
 /**
  * Slide-over inspection drawer for an admin order with live store & catalog metadata,
@@ -54,7 +32,6 @@ export function OrderPanel({
     (s) => s.id === o.storeId || s.name.trim().toLowerCase() === o.storeName.trim().toLowerCase()
   );
 
-  const t = orderTotals(o);
   const isVisit = isStoreVisitOrder(o);
   const googleMapsUrl =
     o.mapsUrl ||
@@ -67,7 +44,7 @@ export function OrderPanel({
         <Dialog.Overlay className="fixed inset-0 z-50 bg-foreground/40" />
         <Dialog.Content
           aria-describedby={undefined}
-          className="fixed inset-y-0 right-0 z-50 flex w-full max-w-2xl flex-col border-l border-border bg-background outline-none shadow-2xl"
+          className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l border-border bg-background outline-none shadow-2xl sm:max-w-3xl lg:max-w-[1000px] xl:max-w-[1240px]"
         >
           <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-6">
             <div className="min-w-0">
@@ -167,127 +144,7 @@ export function OrderPanel({
               </div>
             ) : (
               <>
-                <div>
-                  <div className="mb-2.5 flex items-center justify-between">
-                    <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                      Products ({o.lines.length})
-                    </h3>
-                  </div>
-                  <div className="overflow-x-auto rounded-lg border border-border bg-card">
-                    <table className="w-full min-w-[600px] text-left text-xs">
-                      <thead className="border-b border-border bg-muted/40 font-semibold uppercase tracking-wider text-muted-foreground">
-                        <tr>
-                          <th className="px-3.5 py-2.5">Item Details</th>
-                          <th className="px-2.5 py-2.5">Code</th>
-                          <th className="px-2.5 py-2.5">Product No</th>
-                          <th className="px-2.5 py-2.5">Unit</th>
-                          <th className="px-2.5 py-2.5 text-right">Qty</th>
-                          <th className="px-2.5 py-2.5 text-right">Rate</th>
-                          <th className="px-2.5 py-2.5 text-right">GST</th>
-                          <th className="px-3.5 py-2.5 text-right">Amount</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border">
-                        {o.lines.map((l, idx) => {
-                          const matchedProd = allCatalog.find(
-                            (p) =>
-                              p.id === l.productId ||
-                              p._id === l.productId ||
-                              p.name.trim().toLowerCase() === l.name.trim().toLowerCase()
-                          );
-                          const code = l.code || matchedProd?.code || PRODUCT_CODE_FALLBACKS[l.name.trim()] || "PRD";
-                          const productNo = l.productNo || matchedProd?.productNo || "";
-                          const unit = l.unit || matchedProd?.unit || "pack";
-                          const lineAmt = l.unitPrice * l.quantity;
-                          return (
-                            <tr key={l.productId + idx} className="transition-colors hover:bg-muted/30">
-                              <td className="px-3.5 py-2.5 align-middle">
-                                <span className="font-medium leading-snug text-foreground">{l.name}</span>
-                                {l.specification?.trim() && (
-                                  <p className="mt-0.5 text-[11px] text-primary break-words">
-                                    Spec: {l.specification.trim()}
-                                  </p>
-                                )}
-                              </td>
-                              <td className="whitespace-nowrap px-2.5 py-2.5 align-middle">
-                                <span className="inline-flex items-center rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-foreground">
-                                  {code}
-                                </span>
-                              </td>
-                              <td className="whitespace-nowrap px-2.5 py-2.5 align-middle">
-                                {productNo ? (
-                                  <ProductNoBadge value={productNo} size="sm" />
-                                ) : (
-                                  <span className="text-muted-foreground">—</span>
-                                )}
-                              </td>
-                              <td className="whitespace-nowrap px-2.5 py-2.5 align-middle text-muted-foreground">
-                                {unit}
-                              </td>
-                              <td className="px-2.5 py-2.5 text-right align-middle font-semibold tabular-nums text-foreground">
-                                {l.quantity}
-                              </td>
-                              <td className="whitespace-nowrap px-2.5 py-2.5 text-right align-middle tabular-nums text-muted-foreground">
-                                {formatRupees(l.unitPrice)}
-                              </td>
-                              <td className="whitespace-nowrap px-2.5 py-2.5 text-right align-middle tabular-nums text-muted-foreground">
-                                {l.gstRate}%
-                              </td>
-                              <td className="whitespace-nowrap px-3.5 py-2.5 text-right align-middle font-semibold tabular-nums text-foreground">
-                                {formatRupees(lineAmt)}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                <dl className="space-y-1.5 text-xs">
-                  <div className="flex justify-between">
-                    <dt className="text-muted-foreground">Subtotal</dt>
-                    <dd className="font-medium tabular-nums">{formatRupees(t.subtotal)}</dd>
-                  </div>
-                  <div className="flex justify-between font-medium text-success">
-                    <dt>Camphor discount{matchedStore?.camphorDiscount ? ` (${matchedStore.camphorDiscount}%)` : ""}</dt>
-                    <dd className="tabular-nums">
-                      {t.camphorDiscount > 0 ? `−${formatRupees(t.camphorDiscount)}` : "₹0.00"}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between font-medium text-success">
-                    <dt>Other product discount{matchedStore?.otherDiscount ? ` (${matchedStore.otherDiscount}%)` : ""}</dt>
-                    <dd className="tabular-nums">
-                      {t.otherDiscount > 0 ? `−${formatRupees(t.otherDiscount)}` : "₹0.00"}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between font-medium text-success">
-                    <dt>Coupon discount{o.couponCode ? ` (${o.couponCode})` : ""}</dt>
-                    <dd className="tabular-nums">
-                      {t.couponDiscount > 0
-                        ? `−${formatRupees(t.couponDiscount)}`
-                        : o.couponCode && t.discount > 0 && !t.camphorDiscount && !t.otherDiscount
-                        ? `−${formatRupees(t.discount)}`
-                        : "₹0.00"}
-                    </dd>
-                  </div>
-                  {t.discount > 0 && (
-                    <div className="flex justify-between border-t border-dashed border-border/70 pt-1.5">
-                      <dt className="text-muted-foreground">Taxable subtotal</dt>
-                      <dd className="font-medium tabular-nums">
-                        {formatRupees(Math.max(0, t.subtotal - t.discount))}
-                      </dd>
-                    </div>
-                  )}
-                  <div className="flex justify-between">
-                    <dt className="text-muted-foreground">GST</dt>
-                    <dd className="tabular-nums">{formatRupees(t.gst)}</dd>
-                  </div>
-                  <div className="flex justify-between border-t border-border pt-2 text-base font-semibold">
-                    <dt>Order total</dt>
-                    <dd className="tabular-nums">{formatRupees(t.total)}</dd>
-                  </div>
-                </dl>
+                <OrderInvoiceItems order={o} catalog={allCatalog} />
 
                 {o.remark && (
                   <div>

@@ -331,7 +331,8 @@ export function StoreDrawer({
             />
           </div>
 
-          {/* Store Type & Status */}
+          {/* Store Type. There is no Status picker: new stores default to "active" and
+              edits keep the store's existing status (see formik initialValues). */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="store-type" className="block text-xs font-semibold text-muted-foreground mb-1">
@@ -349,27 +350,6 @@ export function StoreDrawer({
                 ]}
                 placeholder="Select type..."
                 searchPlaceholder="Search type..."
-                searchable={true}
-                creatable={false}
-                triggerClassName="h-10 text-sm bg-background border-input"
-              />
-            </div>
-            <div>
-              <label htmlFor="store-status" className="block text-xs font-semibold text-muted-foreground mb-1">
-                Status
-              </label>
-              <DropdownSelect
-                id="store-status"
-                name="status"
-                value={formik.values.status || "active"}
-                onChange={(val) => formik.setFieldValue("status", val)}
-                onBlur={() => formik.setFieldTouched("status", true)}
-                options={[
-                  { value: "active", label: "Active" },
-                  { value: "inactive", label: "Inactive" },
-                ]}
-                placeholder="Select status..."
-                searchPlaceholder="Search status..."
                 searchable={true}
                 creatable={false}
                 triggerClassName="h-10 text-sm bg-background border-input"

@@ -8,6 +8,7 @@ import {
   type Coupon,
 } from "@/lib/coupons";
 import { formatRupees } from "@/lib/workspace-data";
+import { applyOrderRoundOff, formatSignedRupees, splitCgstSgst, type OrderGstSlab } from "@/lib/orders";
 import { toast } from "sonner";
 
 export interface OffersCardProps {
@@ -201,6 +202,8 @@ export function OffersCard({
 export interface PriceBreakdownProps {
   subtotal: number;
   gst: number;
+  gstSlabs?: OrderGstSlab[] | undefined;
+  roundOff?: number | undefined;
   total: number;
   discount?: number;
   code?: string | undefined;
@@ -218,6 +221,8 @@ export interface PriceBreakdownProps {
 export function PriceBreakdown({
   subtotal,
   gst,
+  gstSlabs,
+  roundOff,
   total,
   discount = 0,
   code,
@@ -237,6 +242,9 @@ export function PriceBreakdown({
       : 0;
   const totalSavings =
     discount > 0 ? discount : camphorDiscount + otherDiscount + effectiveCouponDiscount;
+  const { cgst, sgst } = splitCgstSgst(gst);
+  const taxableSubtotal = Math.max(0, subtotal - totalSavings);
+  const resolvedRoundOff = roundOff ?? applyOrderRoundOff(taxableSubtotal + gst).roundOff;
 
   return (
     <div className="space-y-2 text-xs">
@@ -275,9 +283,36 @@ export function PriceBreakdown({
         </div>
       )}
 
+      {gstSlabs && gstSlabs.length > 0 ? (
+        gstSlabs.map((slab) => (
+          <div key={slab.gstRate} className="space-y-2">
+            <div className="flex items-center justify-between text-muted-foreground">
+              <span>{slab.gstRate}% CGST ({slab.cgstRate}%)</span>
+              <span className="tabular-nums font-medium">{formatRupees(slab.cgstAmount)}</span>
+            </div>
+            <div className="flex items-center justify-between text-muted-foreground">
+              <span>{slab.gstRate}% SGST ({slab.sgstRate}%)</span>
+              <span className="tabular-nums font-medium">{formatRupees(slab.sgstAmount)}</span>
+            </div>
+          </div>
+        ))
+      ) : (
+        <>
+          <div className="flex items-center justify-between text-muted-foreground">
+            <span>CGST</span>
+            <span className="tabular-nums font-medium">{formatRupees(cgst)}</span>
+          </div>
+
+          <div className="flex items-center justify-between text-muted-foreground">
+            <span>SGST</span>
+            <span className="tabular-nums font-medium">{formatRupees(sgst)}</span>
+          </div>
+        </>
+      )}
+
       <div className="flex items-center justify-between text-muted-foreground">
-        <span>GST tax</span>
-        <span className="tabular-nums font-medium">{formatRupees(gst)}</span>
+        <span>Round off</span>
+        <span className="tabular-nums font-medium">{formatSignedRupees(resolvedRoundOff)}</span>
       </div>
 
       <div className="mt-3 flex items-end justify-between border-t border-border pt-3">

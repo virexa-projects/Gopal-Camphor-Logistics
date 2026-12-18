@@ -240,13 +240,13 @@ export function OrderCatalogStep({
                   <div className="mt-auto pt-2 sm:pt-2.5">
                     <div className="flex items-baseline justify-between gap-1.5">
                       <span className="truncate text-[11px] sm:text-xs text-muted-foreground">Price</span>
-                      <div className="text-right shrink-0">
+                      <div className="min-w-0 text-right">
                         <span className="text-xs sm:text-sm md:text-base font-bold tabular-nums text-foreground">
                           {price ? formatRupees(price.amount) : "Not set"}
                         </span>
                         {price && (price.gstRate ?? 0) > 0 && (
-                          <span className="block text-[9px] sm:text-[10px] text-muted-foreground font-medium">
-                            +{price.gstRate}% GST ({formatRupees(price.amount * (1 + price.gstRate / 100))})
+                          <span className="block text-[9px] sm:text-[10px] leading-tight text-muted-foreground font-medium">
+                            +{price.gstRate / 2}% CGST + {price.gstRate / 2}% SGST ({formatRupees(price.amount * (1 + price.gstRate / 100))})
                           </span>
                         )}
                       </div>

@@ -34,27 +34,34 @@ function setAuthCookie(res: Response, token: string): void {
 
 /**
 /**
- * Helper to fetch the official enterprise company admin profile (prioritizes admin with uploaded logo).
+ * Fetches the authoritative enterprise admin company profile (prioritizing admins with saved branding/GSTIN).
  */
-async function getEnterpriseAdmin() {
+export async function getEnterpriseAdmin() {
   return (
+    (await User.findOne({
+      role: "admin",
+      gstin: { $exists: true, $ne: "" },
+    })
+      .sort({ updatedAt: -1 })
+      .select("companyName photo tagline address city state stateCode gstin pan email phone")
+      .lean()) ||
     (await User.findOne({
       role: "admin",
       photo: { $exists: true, $ne: "" },
     })
       .sort({ updatedAt: -1 })
-      .select("companyName photo tagline address email phone gstin")
+      .select("companyName photo tagline address city state stateCode gstin pan email phone")
       .lean()) ||
     (await User.findOne({
       role: "admin",
       companyName: { $exists: true, $ne: "Gopal Karpooram" },
     })
       .sort({ updatedAt: -1 })
-      .select("companyName photo tagline address email phone gstin")
+      .select("companyName photo tagline address city state stateCode gstin pan email phone")
       .lean()) ||
     (await User.findOne({ role: "admin" })
       .sort({ updatedAt: -1 })
-      .select("companyName photo tagline address email phone gstin")
+      .select("companyName photo tagline address city state stateCode gstin pan email phone")
       .lean())
   );
 }
@@ -419,7 +426,7 @@ export async function updateProfile(req: Request, res: Response): Promise<void> 
       if (city !== undefined) enterpriseSync["city"] = city.trim();
       if (state !== undefined) enterpriseSync["state"] = state.trim();
       if (stateCode !== undefined) enterpriseSync["stateCode"] = stateCode.trim();
-      if (updateFields["pan"]) enterpriseSync["pan"] = updateFields["pan"];
+      if (updateFields["pan"] !== undefined) enterpriseSync["pan"] = updateFields["pan"];
       if (photo !== undefined) enterpriseSync["photo"] = photo.trim();
       if (Object.keys(enterpriseSync).length > 0) {
         await User.updateMany({ role: "admin" }, { $set: enterpriseSync });

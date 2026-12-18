@@ -39,12 +39,14 @@ export interface StoreFilterOptionsResponse {
   states: string[];
   districts: string[];
   cities: string[];
+  areas?: string[] | undefined;
   names?: string[] | undefined;
   stores?: Array<{
     name: string;
     state: string;
     district: string;
     city: string;
+    area?: string | undefined;
   }> | undefined;
 }
 
@@ -115,6 +117,7 @@ export async function getStores(params: {
   city?: string | undefined;
   state?: string | undefined;
   district?: string | undefined;
+  area?: string | undefined;
   type?: string | undefined;
   status?: string | undefined;
 } = {}): Promise<StoreListResponse> {
@@ -125,6 +128,7 @@ export async function getStores(params: {
   if (params.city && params.city !== "All" && params.city !== "All cities") query.set("city", params.city);
   if (params.state && params.state !== "All" && params.state !== "All states") query.set("state", params.state);
   if (params.district && params.district !== "All" && params.district !== "All districts") query.set("district", params.district);
+  if (params.area && params.area !== "All" && params.area !== "All areas") query.set("area", params.area);
   if (params.type && params.type !== "All" && params.type !== "all") query.set("type", params.type);
   if (params.status && params.status !== "All" && params.status !== "all") query.set("status", params.status);
 

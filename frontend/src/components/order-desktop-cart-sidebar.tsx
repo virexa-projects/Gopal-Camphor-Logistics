@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { PriceBreakdown } from "@/components/order-offers";
 import { formatRupees, type Store } from "@/lib/workspace-data";
+import { computeOrderGstSlabs } from "@/lib/orders";
 import type { AccurateLocation } from "@/lib/use-accurate-geolocation";
 
 import { ProductCodeBadges } from "@/components/product-no-badge";
@@ -11,7 +12,7 @@ interface CartLineItem {
   productId: string;
   quantity: number;
   specification?: string | undefined;
-  product: { id: string; name: string; code?: string | undefined; productNo?: string | undefined; unit: string };
+  product: { id: string; name: string; code?: string | undefined; productNo?: string | undefined; category?: string | undefined; unit: string };
   price: { amount: number; gstRate: number } | undefined;
   lineTotal: number;
 }
@@ -26,6 +27,7 @@ interface OrderDesktopCartSidebarProps {
   subtotal: number;
   gst?: number;
   gstAfterDiscount?: number;
+  roundOff?: number | undefined;
   total: number;
   discount: number;
   camphorDiscount?: number | undefined;
@@ -53,6 +55,7 @@ export function OrderDesktopCartSidebar({
   subtotal,
   gst,
   gstAfterDiscount,
+  roundOff,
   total,
   discount,
   camphorDiscount = 0,
@@ -184,6 +187,16 @@ export function OrderDesktopCartSidebar({
               <PriceBreakdown
                 subtotal={subtotal}
                 gst={gst ?? gstAfterDiscount ?? 0}
+                gstSlabs={computeOrderGstSlabs(
+                  cartDetails.map((line) => ({
+                    name: line.product.name,
+                    category: line.product.category,
+                    lineTotal: line.lineTotal,
+                    gstRate: line.price?.gstRate ?? 0,
+                  })),
+                  { camphorDiscount, otherDiscount, totalDiscount: discount }
+                )}
+                roundOff={roundOff}
                 total={total}
                 discount={discount}
                 code={couponCode}

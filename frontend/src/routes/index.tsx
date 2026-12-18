@@ -508,7 +508,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
                 subtotal={subtotal} discount={discount}
                 camphorDiscount={discounts.camphorDiscountAmount} camphorDiscountRate={discounts.camphorDiscountRate}
                 otherDiscount={discounts.otherDiscountAmount} otherDiscountRate={discounts.otherDiscountRate}
-                couponDiscount={discounts.couponDiscountAmount} gstAfterDiscount={gst} total={total}
+                couponDiscount={discounts.couponDiscountAmount} gstAfterDiscount={gst} roundOff={discounts.roundOff} total={total}
                 remark={remark} shareNote={shareNote} savedOrderNumber={savedOrderNumber}
                 isSaved={isOrderSaved} isSubmitting={isSubmitting} submitError={submitError}
                 onSetRemark={setRemark} onApplyCoupon={(code) => setAppliedCode(code)} onSetOfferNote={setOfferNote}
@@ -522,6 +522,7 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
             <OrderDesktopCartSidebar
               step={step} selectedStore={activeStore} city={city} accurateLocation={accurateLocation}
               cartDetails={cartDetails} itemCount={itemCount} subtotal={subtotal} gstAfterDiscount={gst}
+              roundOff={discounts.roundOff}
               total={total} discount={discount}
               camphorDiscount={discounts.camphorDiscountAmount} camphorDiscountRate={discounts.camphorDiscountRate}
               otherDiscount={discounts.otherDiscountAmount} otherDiscountRate={discounts.otherDiscountRate}

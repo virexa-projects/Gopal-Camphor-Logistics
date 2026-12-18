@@ -5,6 +5,8 @@ import type { StoreItem, StoreFilterOptionsResponse } from "@/lib/store-api";
 interface UseStoreFilterHierarchyProps {
   stateFilter: string;
   districtFilter: string;
+  /** Optional: narrows the Area options to the selected city. */
+  cityFilter?: string | undefined;
   stores: StoreItem[];
   filterOptionsData?:
     | StoreFilterOptionsResponse
@@ -12,12 +14,14 @@ interface UseStoreFilterHierarchyProps {
         states?: string[] | undefined;
         districts?: string[] | undefined;
         cities?: string[] | undefined;
+        areas?: string[] | undefined;
         stores?:
           | Array<{
               name: string;
               state: string;
               district: string;
               city: string;
+              area?: string | undefined;
             }>
           | undefined;
       }
@@ -33,6 +37,7 @@ interface UseStoreFilterHierarchyProps {
 export function useStoreFilterHierarchy({
   stateFilter,
   districtFilter,
+  cityFilter = "All cities",
   stores,
   filterOptionsData,
 }: UseStoreFilterHierarchyProps) {
@@ -176,9 +181,30 @@ export function useStoreFilterHierarchy({
     locationCities,
   ]);
 
+  // 4. Available Areas: areas only live on store records (there is no area master),
+  // so derive them from the filter-options store list plus the current page, narrowed
+  // by whichever of state / district / city is selected. With nothing selected, fall
+  // back to the server's full distinct area list.
+  const availableAreas = React.useMemo(() => {
+    const eq = (a: string | undefined, b: string) =>
+      (a || "").trim().toLowerCase() === b.trim().toLowerCase();
+    const matches = (s: { state?: string; district?: string; city?: string }) =>
+      (stateFilter === "All states" || eq(s.state, stateFilter)) &&
+      (districtFilter === "All districts" || eq(s.district, districtFilter) || eq(s.city, districtFilter)) &&
+      (cityFilter === "All cities" || eq(s.city, cityFilter));
+
+    const noneSelected =
+      stateFilter === "All states" && districtFilter === "All districts" && cityFilter === "All cities";
+    const fromQuery = noneSelected ? filterOptionsData?.areas || [] : [];
+    const fromMaster = allMasterStores.filter(matches).map((s) => s.area || "");
+    const fromCurrent = stores.filter(matches).map((s) => s.area || "");
+    return dedupeCaseInsensitive([...fromQuery, ...fromMaster, ...fromCurrent]);
+  }, [stateFilter, districtFilter, cityFilter, filterOptionsData?.areas, allMasterStores, stores]);
+
   return {
     availableStates,
     availableDistricts,
     availableCities,
+    availableAreas,
   };
 }
