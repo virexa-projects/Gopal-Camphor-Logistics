@@ -1,5 +1,7 @@
 import { APP_CONFIG, resolveApiUrl } from "@/lib/config";
 import { roundQty } from "@/lib/quantity";
+import { applyOrderRoundOff, formatSignedRupees } from "@/lib/order-rounding";
+export { applyOrderRoundOff, formatSignedRupees };
 
 export type OrderLine = {
   productId: string;
@@ -40,7 +42,10 @@ export type Order = {
   discount: number;
   camphorDiscount?: number | undefined;
   otherDiscount?: number | undefined;
+  camphorDiscountRate?: number | undefined;
+  otherDiscountRate?: number | undefined;
   couponDiscount?: number | undefined;
+  roundOff?: number | undefined;
   remark?: string | undefined;
   status?: "pending" | "approved" | "rejected" | "submitted" | "processing" | "completed" | "cancelled" | undefined;
   approvedBy?: string | undefined;
@@ -73,9 +78,9 @@ export function nextOrderNumber(orders: Pick<Order, "number">[]) {
 }
 
 export interface GstDiscountInput {
-  camphorDiscount?: number;
-  otherDiscount?: number;
-  totalDiscount?: number;
+  camphorDiscount?: number | undefined;
+  otherDiscount?: number | undefined;
+  totalDiscount?: number | undefined;
 }
 
 export interface GstLineInput {
@@ -92,21 +97,42 @@ export function isCamphorProductLine(name?: string, category?: string): boolean 
   return /camphor|karpooram/i.test(name || "");
 }
 
+export function splitCgstSgst(totalGst: number): { cgst: number; sgst: number } {
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const gst = Math.max(0, round2(totalGst));
+  const cgst = round2(gst / 2);
+  const sgst = round2(gst - cgst);
+  return { cgst, sgst };
+}
+
+export interface OrderLineBreakdown {
+  amount: number;
+  discountRate: number;
+  discount: number;
+  taxableAmount: number;
+  gstRate: number;
+  cgstRate: number;
+  sgstRate: number;
+  gstAmount: number;
+  cgstAmount: number;
+  sgstAmount: number;
+  netTotal: number;
+}
+
 /**
- * Calculates GST strictly on the taxable subtotal AFTER all store & coupon discounts,
- * allocating store discounts to their respective product categories before coupon reductions.
+ * Computes per-line Discount, Taxable Value, CGST, SGST, and Net Total matching order-level discount allocation.
  */
-export function computeDiscountedOrderGst(
+export function computeOrderLineBreakdowns(
   lines: GstLineInput[],
   { camphorDiscount = 0, otherDiscount = 0, totalDiscount = 0 }: GstDiscountInput
-): number {
-  if (!lines || lines.length === 0) return 0;
+): OrderLineBreakdown[] {
+  if (!lines || lines.length === 0) return [];
   const round2 = (n: number) => Math.round(n * 100) / 100;
 
   let camphorSubtotal = 0;
   let otherSubtotal = 0;
   const parsed = lines.map((line) => {
-    const amount = Math.max(0, line.lineTotal ?? (line.unitPrice || 0) * (line.quantity || 0));
+    const amount = Math.max(0, round2(line.lineTotal ?? (line.unitPrice || 0) * (line.quantity || 0)));
     const camphor = isCamphorProductLine(line.name, line.category);
     if (camphor) {
       camphorSubtotal += amount;
@@ -117,7 +143,74 @@ export function computeDiscountedOrderGst(
   });
 
   const subtotal = camphorSubtotal + otherSubtotal;
-  if (subtotal <= 0) return 0;
+  const appliedCamphorDisc = Math.min(camphorSubtotal, Math.max(0, camphorDiscount));
+  const appliedOtherDisc = Math.min(otherSubtotal, Math.max(0, otherDiscount));
+  const camphorFactor = camphorSubtotal > 0 ? Math.max(0, camphorSubtotal - appliedCamphorDisc) / camphorSubtotal : 1;
+  const otherFactor = otherSubtotal > 0 ? Math.max(0, otherSubtotal - appliedOtherDisc) / otherSubtotal : 1;
+
+  const afterStoreTotal = Math.max(0, subtotal - appliedCamphorDisc - appliedOtherDisc);
+  const effectiveTotalDiscount = Math.min(subtotal, Math.max(0, totalDiscount));
+  const orderLevelDiscount = Math.max(0, effectiveTotalDiscount - appliedCamphorDisc - appliedOtherDisc);
+  const orderLevelFactor = afterStoreTotal > 0 ? Math.max(0, afterStoreTotal - orderLevelDiscount) / afterStoreTotal : 0;
+
+  return parsed.map((item) => {
+    const taxableRaw = item.amount * (item.camphor ? camphorFactor : otherFactor) * orderLevelFactor;
+    const discount = subtotal > 0 ? Math.max(0, round2(item.amount - taxableRaw)) : 0;
+    const discountRate = item.amount > 0 && discount > 0 ? round2((discount / item.amount) * 100) : 0;
+    const taxableAmount = Math.max(0, round2(item.amount - discount));
+    const gstAmount = round2(taxableRaw * (item.gstRate / 100));
+    const { cgst: cgstAmount, sgst: sgstAmount } = splitCgstSgst(gstAmount);
+    const halfRate = round2(item.gstRate / 2);
+
+    return {
+      amount: item.amount,
+      discountRate,
+      discount,
+      taxableAmount,
+      gstRate: item.gstRate,
+      cgstRate: halfRate,
+      sgstRate: halfRate,
+      gstAmount,
+      cgstAmount,
+      sgstAmount,
+      netTotal: round2(taxableAmount + gstAmount),
+    };
+  });
+}
+
+export interface OrderGstSlab {
+  gstRate: number;
+  cgstRate: number;
+  sgstRate: number;
+  taxableAmount: number;
+  totalGst: number;
+  cgstAmount: number;
+  sgstAmount: number;
+}
+
+/**
+ * Dynamically groups order lines by their active GST slab (e.g. 5%, 12%, 18%, or any future slab)
+ * and computes post-discount taxable subtotal, CGST, and SGST per slab reconciling to order GST.
+ */
+export function computeOrderGstSlabs(
+  lines: GstLineInput[],
+  { camphorDiscount = 0, otherDiscount = 0, totalDiscount = 0 }: GstDiscountInput
+): OrderGstSlab[] {
+  if (!lines || lines.length === 0) return [];
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+
+  let camphorSubtotal = 0;
+  let otherSubtotal = 0;
+  const parsed = lines.map((line) => {
+    const amount = Math.max(0, line.lineTotal ?? (line.unitPrice || 0) * (line.quantity || 0));
+    const camphor = isCamphorProductLine(line.name, line.category);
+    if (camphor) camphorSubtotal += amount;
+    else otherSubtotal += amount;
+    return { amount, camphor, gstRate: Math.max(0, Number(line.gstRate) || 0) };
+  });
+
+  const subtotal = camphorSubtotal + otherSubtotal;
+  if (subtotal <= 0) return [];
 
   const appliedCamphorDisc = Math.min(camphorSubtotal, Math.max(0, camphorDiscount));
   const appliedOtherDisc = Math.min(otherSubtotal, Math.max(0, otherDiscount));
@@ -129,13 +222,107 @@ export function computeDiscountedOrderGst(
   const orderLevelDiscount = Math.max(0, effectiveTotalDiscount - appliedCamphorDisc - appliedOtherDisc);
   const orderLevelFactor = afterStoreTotal > 0 ? Math.max(0, afterStoreTotal - orderLevelDiscount) / afterStoreTotal : 0;
 
-  const rawGst = parsed.reduce((sum, item) => {
-    const afterStore = item.amount * (item.camphor ? camphorFactor : otherFactor);
-    const taxableValue = afterStore * orderLevelFactor;
-    return sum + taxableValue * (item.gstRate / 100);
-  }, 0);
+  const slabMap = new Map<number, { taxableRaw: number; gstRaw: number }>();
 
-  return round2(rawGst);
+  for (const item of parsed) {
+    if (item.gstRate <= 0 || item.amount <= 0) continue;
+    const taxableRaw = item.amount * (item.camphor ? camphorFactor : otherFactor) * orderLevelFactor;
+    const gstRaw = taxableRaw * (item.gstRate / 100);
+
+    const current = slabMap.get(item.gstRate) ?? { taxableRaw: 0, gstRaw: 0 };
+    current.taxableRaw += taxableRaw;
+    current.gstRaw += gstRaw;
+    slabMap.set(item.gstRate, current);
+  }
+
+  if (slabMap.size === 0) return [];
+
+  // Tally-style tax split: CGST and SGST are each computed separately at half the slab
+  // rate on the slab's taxable value and rounded on their own, so they are always equal
+  // (e.g. 9% of 336.14 = 30.25 for both). Total GST for the slab is simply CGST + SGST.
+  // Previously the combined 18% was rounded first and then halved, which produced
+  // 1-paisa mismatches like CGST 30.26 / SGST 30.25.
+  return Array.from(slabMap.entries())
+    .sort(([a], [b]) => a - b)
+    .map(([gstRate, data]) => {
+      const halfRate = gstRate / 2;
+      const half = round2(data.taxableRaw * (halfRate / 100));
+      return {
+        gstRate,
+        cgstRate: round2(halfRate),
+        sgstRate: round2(halfRate),
+        taxableAmount: round2(data.taxableRaw),
+        totalGst: round2(half * 2),
+        cgstAmount: half,
+        sgstAmount: half,
+      };
+    });
+}
+
+/**
+ * Calculates GST strictly on the taxable subtotal AFTER all store & coupon discounts,
+ * allocating store discounts to their respective product categories before coupon reductions.
+ */
+export function computeDiscountedOrderGst(
+  lines: GstLineInput[],
+  { camphorDiscount = 0, otherDiscount = 0, totalDiscount = 0 }: GstDiscountInput
+): number {
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  // Total GST is defined as the sum of the per-slab CGST + SGST (each rounded on its own),
+  // so the order total, round off, invoice, Excel and drawer always agree to the paisa.
+  const slabs = computeOrderGstSlabs(lines, { camphorDiscount, otherDiscount, totalDiscount });
+  return round2(slabs.reduce((sum, s) => sum + s.totalGst, 0));
+}
+
+/**
+ * Resolves the effective category discount percentages for an order:
+ * prefers the snapshot rate saved on the order, derives from saved discount amounts for older
+ * records so subsequent store edits never alter past order labels, and falls back to live store
+ * rates only when no category discount was applied.
+ */
+export function resolveOrderDiscountRates(
+  order: Pick<Order, "lines"> &
+    Partial<Pick<Order, "camphorDiscount" | "otherDiscount" | "camphorDiscountRate" | "otherDiscountRate">>,
+  storeDetails?: { camphorDiscount?: number | undefined; otherDiscount?: number | undefined } | null
+): { camphorDiscountRate: number; otherDiscountRate: number } {
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const camphorDisc = round2(order.camphorDiscount || 0);
+  const otherDisc = round2(order.otherDiscount || 0);
+  let camphorSubtotal = 0;
+  let otherSubtotal = 0;
+
+  for (const line of order.lines) {
+    const lineAmt = line.unitPrice * line.quantity;
+    if (isCamphorProductLine(line.name, (line as GstLineInput).category)) {
+      camphorSubtotal += lineAmt;
+    } else {
+      otherSubtotal += lineAmt;
+    }
+  }
+
+  let camphorDiscountRate =
+    typeof order.camphorDiscountRate === "number" && Number.isFinite(order.camphorDiscountRate)
+      ? round2(order.camphorDiscountRate)
+      : undefined;
+  if (camphorDiscountRate === undefined) {
+    camphorDiscountRate =
+      camphorDisc > 0 && camphorSubtotal > 0
+        ? round2((camphorDisc / camphorSubtotal) * 100)
+        : Math.max(0, round2(Number(storeDetails?.camphorDiscount) || 0));
+  }
+
+  let otherDiscountRate =
+    typeof order.otherDiscountRate === "number" && Number.isFinite(order.otherDiscountRate)
+      ? round2(order.otherDiscountRate)
+      : undefined;
+  if (otherDiscountRate === undefined) {
+    otherDiscountRate =
+      otherDisc > 0 && otherSubtotal > 0
+        ? round2((otherDisc / otherSubtotal) * 100)
+        : Math.max(0, round2(Number(storeDetails?.otherDiscount) || 0));
+  }
+
+  return { camphorDiscountRate, otherDiscountRate };
 }
 
 /** Totals from stored line prices with GST applied strictly on the discounted subtotal. */
@@ -163,11 +350,21 @@ export function orderTotals(
     otherDiscount: other,
     totalDiscount: discount,
   });
-  const total = Math.max(0, round2(subtotal - discount + gst));
+  const gstSlabs = computeOrderGstSlabs(order.lines, {
+    camphorDiscount: camphor,
+    otherDiscount: other,
+    totalDiscount: discount,
+  });
+  const { cgst, sgst } = splitCgstSgst(gst);
+  const { roundOff, total } = applyOrderRoundOff(subtotal - discount + gst);
   return {
     subtotal,
     discount,
     gst,
+    cgst,
+    sgst,
+    gstSlabs,
+    roundOff,
     total,
     items: roundQty(order.lines.reduce((s, l) => s + l.quantity, 0)),
     camphorDiscount: camphor,
@@ -257,6 +454,8 @@ export function orderWhatsappText(
     o.area,
   ].filter(Boolean);
 
+  const { camphorDiscountRate, otherDiscountRate } = resolveOrderDiscountRates(o, storeDetails);
+
   const lines = [
     `*GOPAL KARPOORAM — SALES ORDER CONFIRMATION*`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
@@ -275,10 +474,17 @@ export function orderWhatsappText(
     ...o.lines.map((l) => `• ${l.name} × ${l.quantity} — ${r(l.unitPrice * l.quantity)}`),
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Subtotal: ${r(t.subtotal)}`,
-    `Camphor Discount${storeDetails?.camphorDiscount ? ` (${storeDetails.camphorDiscount}%)` : ""}: ${o.camphorDiscount && o.camphorDiscount > 0 ? `-${r(o.camphorDiscount)}` : "₹0.00"}`,
-    `Other Product Discount${storeDetails?.otherDiscount ? ` (${storeDetails.otherDiscount}%)` : ""}: ${o.otherDiscount && o.otherDiscount > 0 ? `-${r(o.otherDiscount)}` : "₹0.00"}`,
+    `Camphor Discount${camphorDiscountRate > 0 ? ` (${camphorDiscountRate}%)` : ""}: ${o.camphorDiscount && o.camphorDiscount > 0 ? `-${r(o.camphorDiscount)}` : "₹0.00"}`,
+    `Other Product Discount${otherDiscountRate > 0 ? ` (${otherDiscountRate}%)` : ""}: ${o.otherDiscount && o.otherDiscount > 0 ? `-${r(o.otherDiscount)}` : "₹0.00"}`,
     `Coupon Discount${o.couponCode ? ` (${o.couponCode})` : ""}: ${t.couponDiscount > 0 ? `-${r(t.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `-${r(t.discount)}` : "₹0.00")}`,
-    `GST Tax: ${r(t.gst)}`,
+    `Taxable Subtotal: ${r(Math.max(0, t.subtotal - t.discount))}`,
+    ...(t.gstSlabs.length > 0
+      ? t.gstSlabs.flatMap((slab) => [
+          `${slab.gstRate}% CGST (${slab.cgstRate}%): ${r(slab.cgstAmount)}`,
+          `${slab.gstRate}% SGST (${slab.sgstRate}%): ${r(slab.sgstAmount)}`,
+        ])
+      : [`CGST Tax: ${r(t.cgst)}`, `SGST Tax: ${r(t.sgst)}`]),
+    `Round Off: ${formatSignedRupees(t.roundOff, true)}`,
     `*TOTAL AMOUNT: ${r(t.total)}*`,
     ...(o.remark?.trim() ? ["", `*Remark:* ${o.remark.trim()}`] : []),
     "",
@@ -297,33 +503,49 @@ const csvCell = (v: string | number) => {
 
 /** One CSV row per product line; order details repeat so the file filters cleanly in Excel. */
 export function ordersToCsv(list: Order[]) {
-  const head = ["Order no", "Date", "Staff", "Store", "Address", "City", "Agency", "Latitude", "Longitude", "Accuracy", "Maps URL", "Product", "Unit", "Qty", "Unit price", "GST %", "Line amount", "Coupon", "Order discount", "Order GST", "Order total", "Remark"];
+  const head = ["Order no", "Date", "Staff", "Store", "Address", "City", "Agency", "Latitude", "Longitude", "Accuracy", "Maps URL", "Product", "Unit", "Qty", "Unit price", "Discount %", "Discount", "CGST %", "CGST", "SGST %", "SGST", "Line amount", "Coupon", "Order discount", "Order CGST", "Order SGST", "Order GST", "Round off", "Order total", "Remark"];
   const rows = list.flatMap((o) => {
     const t = orderTotals(o);
-    return o.lines.map((l) => [
-      o.number,
-      o.date,
-      o.staffName,
-      o.storeName,
-      o.area,
-      o.city,
-      o.agency,
-      o.latitude ?? "",
-      o.longitude ?? "",
-      o.accuracy ? `±${o.accuracy}m` : "",
-      o.mapsUrl ?? "",
-      l.name,
-      l.unit,
-      l.quantity,
-      l.unitPrice.toFixed(2),
-      l.gstRate,
-      (l.unitPrice * l.quantity).toFixed(2),
-      o.couponCode ?? "",
-      t.discount.toFixed(2),
-      t.gst.toFixed(2),
-      t.total.toFixed(2),
-      o.remark ?? "",
-    ]);
+    const breakdowns = computeOrderLineBreakdowns(o.lines, {
+      camphorDiscount: t.camphorDiscount,
+      otherDiscount: t.otherDiscount,
+      totalDiscount: t.discount,
+    });
+    return o.lines.map((l, idx) => {
+      const b = breakdowns[idx];
+      return [
+        o.number,
+        o.date,
+        o.staffName,
+        o.storeName,
+        o.area,
+        o.city,
+        o.agency,
+        o.latitude ?? "",
+        o.longitude ?? "",
+        o.accuracy ? `±${o.accuracy}m` : "",
+        o.mapsUrl ?? "",
+        l.name,
+        l.unit,
+        l.quantity,
+        l.unitPrice.toFixed(2),
+        b?.discountRate ?? 0,
+        (b?.discount ?? 0).toFixed(2),
+        b?.cgstRate ?? l.gstRate / 2,
+        (b?.cgstAmount ?? 0).toFixed(2),
+        b?.sgstRate ?? l.gstRate / 2,
+        (b?.sgstAmount ?? 0).toFixed(2),
+        (l.unitPrice * l.quantity).toFixed(2),
+        o.couponCode ?? "",
+        t.discount.toFixed(2),
+        t.cgst.toFixed(2),
+        t.sgst.toFixed(2),
+        t.gst.toFixed(2),
+        t.roundOff.toFixed(2),
+        t.total.toFixed(2),
+        o.remark ?? "",
+      ];
+    });
   });
   return [head, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
 }

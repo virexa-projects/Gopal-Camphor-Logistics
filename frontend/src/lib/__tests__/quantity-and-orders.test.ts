@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseDecimalQty, roundQty, sanitizeDecimalInput, stepQty } from "../quantity";
-import { orderTotals, type Order } from "../orders";
+import { applyOrderRoundOff, computeOrderGstSlabs, computeOrderLineBreakdowns, formatSignedRupees, orderTotals, orderWhatsappText, resolveOrderDiscountRates, splitCgstSgst, type Order } from "../orders";
 import { couponDiscount, eligibleCoupons, isCouponEligible, type Coupon } from "../coupons";
 import { calculateStoreOrderDiscounts } from "../order-whatsapp";
 import { clientOrderLineSchema } from "../order-api";
@@ -98,10 +98,51 @@ describe("orderTotals and store discount calculations", () => {
     const totals = orderTotals(order);
     expect(totals.items).toBe(0.3);
     expect(totals.subtotal).toBe(200);
-    expect(totals.gst).toBe(26.11);
+    // Tally-style: CGST and SGST are each computed at half the slab rate and are always equal.
+    // 18% slab: 85.1351 × 9% = 7.66 each; 12% slab: 89.8649 × 6% = 5.39 each → GST 26.10
+    expect(totals.gst).toBe(26.1);
+    expect(totals.cgst).toBe(13.05);
+    expect(totals.sgst).toBe(13.05);
     expect(totals.discount).toBe(25);
     expect(totals.couponDiscount).toBe(10);
-    expect(totals.total).toBe(201.11);
+    expect(totals.roundOff).toBe(-0.1);
+    expect(totals.total).toBe(201);
+
+    const breakdowns = computeOrderLineBreakdowns(order.lines, {
+      camphorDiscount: order.camphorDiscount,
+      otherDiscount: order.otherDiscount,
+      totalDiscount: totals.discount,
+    });
+    expect(breakdowns).toHaveLength(2);
+    expect(breakdowns[0]?.discount).toBeGreaterThan(0);
+    expect(breakdowns[0]?.discountRate).toBeGreaterThan(0);
+    expect(splitCgstSgst(totals.gst)).toEqual({ cgst: 13.05, sgst: 13.05 });
+
+    const waText = orderWhatsappText(order);
+    expect(waText).toContain("12% CGST (6%):");
+    expect(waText).toContain("12% SGST (6%):");
+    expect(waText).toContain("18% CGST (9%):");
+    expect(waText).toContain("18% SGST (9%):");
+    expect(waText).not.toContain("\nGST Tax:");
+
+    // Mixed 5% + 12% + 18% dynamic slab reconciliation
+    const multiSlabs = computeOrderGstSlabs(
+      [
+        { name: "Sarvaa Pooja Powder", category: "Pooja", lineTotal: 343, gstRate: 5 },
+        { name: "Special Dhoop", category: "Agarbatti", lineTotal: 100, gstRate: 12 },
+        { name: "GOPAL CAMPHOR", category: "Camphor", lineTotal: 160.44, gstRate: 18 },
+      ],
+      { camphorDiscount: 3.21, otherDiscount: 44.3, totalDiscount: 47.51 }
+    );
+    expect(multiSlabs.map((s) => s.gstRate)).toEqual([5, 12, 18]);
+    expect(multiSlabs[0]).toMatchObject({ cgstRate: 2.5, sgstRate: 2.5 });
+    expect(multiSlabs[1]).toMatchObject({ cgstRate: 6, sgstRate: 6 });
+    expect(multiSlabs[2]).toMatchObject({ cgstRate: 9, sgstRate: 9 });
+    // CGST and SGST amounts must always be equal (no 1-paisa split mismatch)
+    for (const slab of multiSlabs) {
+      expect(slab.cgstAmount).toBe(slab.sgstAmount);
+      expect(slab.totalGst).toBe(Math.round(slab.cgstAmount * 2 * 100) / 100);
+    }
   });
 
   it("calculates GST strictly on discounted subtotal for camphor and mixed category orders", () => {
@@ -129,7 +170,10 @@ describe("orderTotals and store discount calculations", () => {
     expect(camphorOnly.camphorDiscountAmount).toBe(32.66);
     expect(camphorOnly.netSubtotal).toBe(1600.34);
     expect(camphorOnly.gstAfterDiscount).toBe(288.06);
-    expect(camphorOnly.finalTotal).toBe(1888.4);
+    expect(camphorOnly.cgstAfterDiscount).toBe(144.03);
+    expect(camphorOnly.sgstAfterDiscount).toBe(144.03);
+    expect(camphorOnly.roundOff).toBe(-0.4);
+    expect(camphorOnly.finalTotal).toBe(1888);
 
     const mixedBreakdown = calculateStoreOrderDiscounts({
       cartDetails: [
@@ -157,8 +201,116 @@ describe("orderTotals and store discount calculations", () => {
     expect(mixedBreakdown.totalDiscount).toBe(175);
     expect(mixedBreakdown.netSubtotal).toBe(1325);
     // Remaining coupon discount (50) scales post-store-discount lines (900 + 475 = 1375 -> factor 1325/1375)
-    expect(mixedBreakdown.gstAfterDiscount).toBe(211.04);
-    expect(mixedBreakdown.finalTotal).toBe(1536.04);
+    // 18%: 867.2727 × 9% = 78.05 ×2 = 156.10; 12%: 457.7273 × 6% = 27.46 ×2 = 54.92 → 211.02
+    expect(mixedBreakdown.gstAfterDiscount).toBe(211.02);
+    expect(mixedBreakdown.roundOff).toBe(-0.02);
+    expect(mixedBreakdown.finalTotal).toBe(1536);
+  });
+
+  it("rounds final order total to nearest rupee with signed round-off adjustment (509.67 -> 510, +0.33)", () => {
+    expect(applyOrderRoundOff(509.67)).toEqual({ exactTotal: 509.67, roundOff: 0.33, total: 510 });
+    expect(applyOrderRoundOff(509.25)).toEqual({ exactTotal: 509.25, roundOff: -0.25, total: 509 });
+    expect(applyOrderRoundOff(509.5)).toEqual({ exactTotal: 509.5, roundOff: 0.5, total: 510 });
+    expect(applyOrderRoundOff(510)).toEqual({ exactTotal: 510, roundOff: 0, total: 510 });
+    expect(formatSignedRupees(0.33)).toBe("+₹0.33");
+    expect(formatSignedRupees(-0.25)).toBe("−₹0.25");
+    expect(formatSignedRupees(-0.25, true)).toBe("-₹0.25");
+
+    const mixedOrder: Order = {
+      id: "ord-510",
+      number: "GK-0010",
+      staffId: "staff-1",
+      staffName: "Field Marketing",
+      createdAt: "2026-12-18T11:29:00.000Z",
+      date: "2026-12-18",
+      storeId: "s-1",
+      storeName: "Sample Store",
+      area: "RS Puram",
+      city: "Coimbatore",
+      agency: "Store",
+      discount: 37.51,
+      camphorDiscount: 3.21,
+      otherDiscount: 34.3,
+      lines: [
+        { productId: "p1", name: "Sarvaa Pooja Powder 10 Gr", unit: "Pouch", quantity: 1, unitPrice: 60, gstRate: 5 },
+        { productId: "p2", name: "Sarvaa Pooja Powder 50 Gr", unit: "Pouch", quantity: 1, unitPrice: 283, gstRate: 5 },
+        { productId: "p3", name: "GOPAL CAMPHOR G0", unit: "Box", quantity: 1, unitPrice: 35, gstRate: 18 },
+        { productId: "p4", name: "GOPAL CAMPHOR G1", unit: "Box", quantity: 2, unitPrice: 62.72, gstRate: 18 },
+      ],
+    };
+
+    const t = orderTotals(mixedOrder);
+    expect(t.subtotal).toBe(503.44);
+    expect(t.gst).toBe(43.74);
+    expect(t.roundOff).toBe(0.33);
+    expect(t.total).toBe(510);
+
+    const waText = orderWhatsappText(mixedOrder);
+    expect(waText).toContain("Round Off: +₹0.33");
+    expect(waText).toContain("*TOTAL AMOUNT: ₹510.00*");
+  });
+
+  it("updates store discounts dynamically for 9%, 7%, and 6% rates while preserving historical order rate labels", () => {
+    for (const rate of [9, 7, 6]) {
+      const updated = calculateStoreOrderDiscounts({
+        cartDetails: [
+          { lineTotal: 1000, price: { gstRate: 5 }, product: { category: "Pooja Powder", name: "Sarvaa Pooja Powder" } },
+        ],
+        store: {
+          id: "s-custom",
+          name: "Custom Rate Store",
+          state: "Tamil Nadu",
+          city: "Coimbatore",
+          area: "RS Puram",
+          address: "Main",
+          camphorDiscount: 2,
+          otherDiscount: rate,
+        },
+        subtotal: 1000,
+        appliedCoupon: null,
+        isCouponValid: false,
+      });
+
+      expect(updated.otherDiscountRate).toBe(rate);
+      expect(updated.otherDiscountAmount).toBe(rate * 10);
+      expect(updated.netSubtotal).toBe(1000 - rate * 10);
+    }
+
+    const olderOrder: Order = {
+      id: "ord-hist",
+      number: "GK-0050",
+      staffId: "staff-1",
+      staffName: "Murugan",
+      createdAt: "2026-12-18T10:00:00.000Z",
+      date: "2026-12-18",
+      storeId: "s-custom",
+      storeName: "Custom Rate Store",
+      area: "RS Puram",
+      city: "Coimbatore",
+      agency: "Store",
+      discount: 100,
+      camphorDiscount: 0,
+      otherDiscount: 100,
+      lines: [
+        {
+          productId: "p-powder",
+          name: "Sarvaa Pooja Powder",
+          unit: "Jar",
+          quantity: 1,
+          unitPrice: 1000,
+          gstRate: 5,
+        },
+      ],
+    };
+
+    const editedStoreNowAt6 = { camphorDiscount: 2, otherDiscount: 6 };
+    expect(resolveOrderDiscountRates(olderOrder, editedStoreNowAt6)).toEqual({
+      camphorDiscountRate: 2,
+      otherDiscountRate: 10,
+    });
+    const waText = orderWhatsappText(olderOrder, editedStoreNowAt6);
+    expect(waText).toContain("Other Product Discount (10%): -₹100.00");
+    expect(waText).not.toContain("Other Product Discount (6%)");
   });
 });
 

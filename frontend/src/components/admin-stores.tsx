@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Store as StoreIcon, Plus, MapPin, Pencil, Trash2, RefreshCw, Phone, Upload, Download } from "lucide-react";
+import { Store as StoreIcon, Plus, RefreshCw, Upload, Download } from "lucide-react";
 import {
   TableShell,
   TableToolbar,
@@ -10,10 +10,8 @@ import {
   TableHead,
   TablePager,
   TableEmpty,
-  StatusBadge,
-  ROW_CLASS,
-  ROW_INTERACTIVE,
 } from "@/components/admin-table";
+import { StoreTableHead, StoreTableRow } from "@/components/store-table-row";
 import { Button } from "@/components/ui/button";
 import { StoreDrawer } from "@/components/store-drawer";
 import { StoreImportDialog } from "@/components/store-import-export-dialog";
@@ -31,7 +29,6 @@ import { toast } from "sonner";
 import type { StoreItem, CreateStorePayload, UpdateStorePayload } from "@/lib/store-api";
 import { useWorkspaceData, type Store as WorkspaceStore } from "@/lib/workspace-data";
 
-const STORE_COLS = "minmax(180px,1.4fr) 95px 85px 150px 135px 130px minmax(160px,1.2fr) 135px 135px 110px 85px 75px";
 const PAGE_SIZE = 12;
 
 interface AdminStoresProps {
@@ -51,9 +48,9 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
   const [search, setSearch] = React.useState("");
   const [typeFilter, setTypeFilter] = React.useState("All types");
   const [cityFilter, setCityFilter] = React.useState("All cities");
+  const [areaFilter, setAreaFilter] = React.useState("All areas");
   const [stateFilter, setStateFilter] = React.useState("All states");
   const [districtFilter, setDistrictFilter] = React.useState("All districts");
-  const [statusFilter, setStatusFilter] = React.useState("all");
   const [page, setPage] = React.useState(0);
 
   // Drawer & Edit states
@@ -73,9 +70,9 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
     search: search.trim() || undefined,
     type: typeFilter !== "All types" ? typeFilter.toLowerCase() : undefined,
     city: cityFilter !== "All cities" ? cityFilter : undefined,
+    area: areaFilter !== "All areas" ? areaFilter : undefined,
     state: stateFilter !== "All states" ? stateFilter : undefined,
     district: districtFilter !== "All districts" ? districtFilter : undefined,
-    status: statusFilter !== "all" ? statusFilter : undefined,
   });
 
   const filterOptionsQuery = useStoreFilterOptionsQuery();
@@ -98,18 +95,18 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
         (s) =>
           s.name.toLowerCase().includes(q) ||
           s.area.toLowerCase().includes(q) ||
-          s.city.toLowerCase().includes(q)
+          s.city.toLowerCase().includes(q) ||
+          (s.district || "").toLowerCase().includes(q)
       );
     }
     if (typeFilter !== "All types") {
       filtered = filtered.filter((s) => (s.type || "store") === typeFilter.toLowerCase());
     }
     if (cityFilter !== "All cities") {
-      filtered = filtered.filter(
-        (s) =>
-          s.city.toLowerCase() === cityFilter.toLowerCase() ||
-          s.area.toLowerCase() === cityFilter.toLowerCase()
-      );
+      filtered = filtered.filter((s) => s.city.toLowerCase() === cityFilter.toLowerCase());
+    }
+    if (areaFilter !== "All areas") {
+      filtered = filtered.filter((s) => s.area.toLowerCase() === areaFilter.toLowerCase());
     }
     if (stateFilter !== "All states") {
       filtered = filtered.filter(
@@ -142,15 +139,16 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       camphorDiscount: s.camphorDiscount ?? 0,
       otherDiscount: s.otherDiscount ?? 0,
     }));
-  }, [storesQuery.data, ws.stores, search, typeFilter, cityFilter, stateFilter, districtFilter]);
+  }, [storesQuery.data, ws.stores, search, typeFilter, cityFilter, areaFilter, stateFilter, districtFilter]);
 
   const totalCount = storesQuery.data?.pagination?.total ?? stores.length;
   const pageCount = storesQuery.data?.pagination?.totalPages ?? Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
   // Compute hierarchical State, District, and City filter options (Rule 1, Rule 2, Rule 7)
-  const { availableStates, availableDistricts, availableCities } = useStoreFilterHierarchy({
+  const { availableStates, availableDistricts, availableCities, availableAreas } = useStoreFilterHierarchy({
     stateFilter,
     districtFilter,
+    cityFilter,
     stores,
     filterOptionsData: filterOptionsQuery.data,
   });
@@ -284,7 +282,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
         <TableToolbar>
           <TableSearch
             label="Search outlets"
-            placeholder="Search name, code, area, city..."
+            placeholder="Search name, code, area, city, district..."
             value={search}
             onChange={(v) => {
               setSearch(v);
@@ -298,6 +296,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
               setStateFilter(v);
               setDistrictFilter("All districts");
               setCityFilter("All cities");
+              setAreaFilter("All areas");
               setPage(0);
             }}
           >
@@ -315,6 +314,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             onChange={(v) => {
               setDistrictFilter(v);
               setCityFilter("All cities");
+              setAreaFilter("All areas");
               setPage(0);
             }}
           >
@@ -331,6 +331,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             value={cityFilter}
             onChange={(v) => {
               setCityFilter(v);
+              setAreaFilter("All areas");
               setPage(0);
             }}
           >
@@ -338,6 +339,23 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             {availableCities.map((city) => (
               <option key={city} value={city}>
                 {city}
+              </option>
+            ))}
+          </TableFilter>
+
+          {/* Area filter: searchable dropdown, options narrow to the selected state/district/city */}
+          <TableFilter
+            label="Filter by area"
+            value={areaFilter}
+            onChange={(v) => {
+              setAreaFilter(v);
+              setPage(0);
+            }}
+          >
+            <option>All areas</option>
+            {availableAreas.map((area) => (
+              <option key={area} value={area}>
+                {area}
               </option>
             ))}
           </TableFilter>
@@ -354,38 +372,12 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             <option value="agency">Agency</option>
             <option value="store">Store</option>
           </TableFilter>
-
-          <TableFilter
-            label="Filter by status"
-            value={statusFilter}
-            onChange={(v) => {
-              setStatusFilter(v);
-              setPage(0);
-            }}
-          >
-            <option value="all">All statuses</option>
-            <option value="active">Active only</option>
-            <option value="inactive">Inactive only</option>
-          </TableFilter>
         </TableToolbar>
 
         <TableSummary shown={stores.length} total={totalCount} noun="outlets" />
 
         <TableScroll>
-          <TableHead cols={STORE_COLS} minWidth="1560px">
-            <span>Outlet / Store</span>
-            <span>Code</span>
-            <span>Type</span>
-            <span>GST Number</span>
-            <span>State & District</span>
-            <span>City & Area</span>
-            <span>Address</span>
-            <span>Contact 1</span>
-            <span>Contact 2</span>
-            <span>Discounts</span>
-            <span>Status</span>
-            <span className="text-right">Actions</span>
-          </TableHead>
+          <StoreTableHead />
 
           {storesQuery.isLoading ? (
             <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">
@@ -394,149 +386,13 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             </div>
           ) : stores.length > 0 ? (
             stores.map((store) => (
-              <div
+              <StoreTableRow
                 key={store.id}
-                role="row"
-                tabIndex={0}
-                onClick={() => { setEditingStore(store); setDrawerMode("preview"); setDrawerOpen(true); }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setEditingStore(store); setDrawerMode("preview"); setDrawerOpen(true);
-                  }
-                }}
-                className={`${ROW_CLASS} ${ROW_INTERACTIVE} cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary/40`}
-                style={{ gridTemplateColumns: STORE_COLS, minWidth: "1560px" }}
-              >
-                {/* 1. Store Name */}
-                <div className="min-w-0 pr-2">
-                  <span className="block truncate text-sm font-semibold text-foreground" title={store.name}>
-                    {store.name}
-                  </span>
-                </div>
-
-                {/* 2. Store Code */}
-                <div className="min-w-0">
-                  <span className="inline-block truncate font-mono text-xs font-medium text-muted-foreground">
-                    {store.code || "—"}
-                  </span>
-                </div>
-
-                {/* 3. Type (Store / Agency) */}
-                <div className="min-w-0">
-                  <span className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-medium capitalize bg-secondary text-secondary-foreground border border-border">
-                    {store.type || "store"}
-                  </span>
-                </div>
-
-                {/* 4. GST Number */}
-                <div className="min-w-0">
-                  {store.gst ? (
-                    <span className="inline-block truncate font-mono text-xs text-foreground/90 font-medium" title={store.gst}>
-                      {store.gst}
-                    </span>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">—</span>
-                  )}
-                </div>
-
-                {/* State & District */}
-                <div className="min-w-0">
-                  <span className="block truncate text-sm text-foreground/80">{store.state}</span>
-                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                    {store.district ? `${store.district} dist.` : "State-wide"}
-                  </span>
-                </div>
-
-                {/* City & Area */}
-                <div className="min-w-0">
-                  <span className="block truncate text-sm text-foreground/90">{store.city}</span>
-                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">{store.area}</span>
-                </div>
-
-                {/* Address */}
-                <div className="min-w-0">
-                  <span className="flex items-center gap-1 truncate text-xs text-muted-foreground" title={store.address || ""}>
-                    <MapPin className="size-3 shrink-0 text-muted-foreground/70" />
-                    <span className="truncate">{store.address || "—"}</span>
-                  </span>
-                </div>
-
-                {/* Contact 1 */}
-                <div className="min-w-0">
-                  {store.contactPhone ? (
-                    <span className="flex items-center gap-1 truncate text-xs text-foreground font-medium" title={store.contactPhone}>
-                      <Phone className="size-2.5 shrink-0 text-muted-foreground/70" />
-                      <span className="truncate">{store.contactPhone}</span>
-                    </span>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">—</span>
-                  )}
-                </div>
-
-                {/* Contact 2 */}
-                <div className="min-w-0">
-                  {store.contactPhone2 ? (
-                    <span className="flex items-center gap-1 truncate text-xs text-foreground font-medium" title={store.contactPhone2}>
-                      <Phone className="size-2.5 shrink-0 text-muted-foreground/70" />
-                      <span className="truncate">{store.contactPhone2}</span>
-                    </span>
-                  ) : (
-                    <span className="text-xs text-muted-foreground">—</span>
-                  )}
-                </div>
-
-                {/* Discounts (Camphor & Other Products) */}
-                <div className="min-w-0 flex flex-col gap-0.5 text-xs">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-muted-foreground">Camphor:</span>
-                    <span className="font-semibold text-foreground">
-                      {store.camphorDiscount ? `${store.camphorDiscount}%` : "0%"}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-muted-foreground">Other:</span>
-                    <span className="font-semibold text-foreground">
-                      {store.otherDiscount ? `${store.otherDiscount}%` : "0%"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Status Badge */}
-                <div>
-                  <StatusBadge on={store.status === "active"} onLabel="Active" offLabel="Inactive" />
-                </div>
-
-                {/* Action Buttons */}
-                <div
-                  className="flex items-center justify-end gap-1"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <button
-                    type="button"
-                    title="Edit store"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setEditingStore(store);
-                      setDrawerMode("edit");
-                      setDrawerOpen(true);
-                    }}
-                    className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                  >
-                    <Pencil className="size-3.5" />
-                    <span className="sr-only">Edit</span>
-                  </button>
-                  <button
-                    type="button"
-                    title="Delete store"
-                    onClick={() => setDeleteTarget(store)}
-                    className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
-                  >
-                    <Trash2 className="size-3.5" />
-                    <span className="sr-only">Delete</span>
-                  </button>
-                </div>
-              </div>
+                store={store}
+                onPreview={(st) => { setEditingStore(st); setDrawerMode("preview"); setDrawerOpen(true); }}
+                onEdit={(st) => { setEditingStore(st); setDrawerMode("edit"); setDrawerOpen(true); }}
+                onDelete={setDeleteTarget}
+              />
             ))
           ) : (
             <TableEmpty

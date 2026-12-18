@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Minus, Plus, ShoppingCart, X } from "lucide-react";
 import { parseDecimalQty, roundQty, sanitizeDecimalInput, stepQty } from "@/lib/quantity";
+import { splitCgstSgst } from "@/lib/orders";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -253,9 +254,9 @@ export function OrderProductDialog({
                 </div>
               </div>
               {price && gstRate > 0 && (
-                <div className="mt-2.5 flex items-center justify-between rounded-lg bg-muted/60 px-3 py-1.5 text-xs">
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/60 px-3 py-1.5 text-xs">
                   <span className="text-muted-foreground">
-                    + {gstRate}% GST ({formatRupees(unitGst)})
+                    + {gstRate / 2}% CGST ({formatRupees(splitCgstSgst(unitGst).cgst)}) + {gstRate / 2}% SGST ({formatRupees(splitCgstSgst(unitGst).sgst)})
                   </span>
                   <span className="font-semibold text-foreground">
                     = {formatRupees(unitPriceWithGst)} / unit (incl. GST)
@@ -320,9 +321,9 @@ export function OrderProductDialog({
               </div>
 
               {price && (
-                <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground px-1">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground px-1">
                   <span>
-                    {parsedQuantity} × {formatRupees(unitPrice)} (+{formatRupees(totalGstAmount)} GST)
+                    {parsedQuantity} × {formatRupees(unitPrice)} (+{formatRupees(splitCgstSgst(totalGstAmount).cgst)} CGST + {formatRupees(splitCgstSgst(totalGstAmount).sgst)} SGST)
                   </span>
                   <span className="font-bold text-foreground tabular-nums">
                     Total: {formatRupees(totalAmountWithGst)}

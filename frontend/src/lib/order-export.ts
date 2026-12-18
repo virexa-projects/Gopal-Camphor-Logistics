@@ -1,5 +1,5 @@
 import type { Order } from "@/lib/orders";
-import { isStoreVisitOrder, orderTotals } from "@/lib/orders";
+import { computeOrderLineBreakdowns, isStoreVisitOrder, orderTotals } from "@/lib/orders";
 
 /**
  * Generates and triggers download of Excel-compatible CSV for one or more orders (Rule 1 & Rule 9).
@@ -27,12 +27,20 @@ export function downloadOrdersCsv(orders: Order[], filename = "orders.csv"): voi
       "Unit",
       "Quantity",
       "Rate (INR)",
-      "GST Rate (%)",
+      "Discount (%)",
+      "Discount (INR)",
+      "CGST Rate (%)",
+      "CGST (INR)",
+      "SGST Rate (%)",
+      "SGST (INR)",
       "Line Total (INR)",
       "Order Subtotal (INR)",
       "Coupon Code",
       "Discount (INR)",
+      "Order CGST (INR)",
+      "Order SGST (INR)",
       "Order GST (INR)",
+      "Round Off (INR)",
       "Grand Total (INR)",
       "Remark",
     ],
@@ -63,7 +71,15 @@ export function downloadOrdersCsv(orders: Order[], filename = "orders.csv"): voi
         "0",
         "0",
         "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
         "",
+        "0",
+        "0",
+        "0",
         "0",
         "0",
         "0",
@@ -72,7 +88,14 @@ export function downloadOrdersCsv(orders: Order[], filename = "orders.csv"): voi
       continue;
     }
 
-    for (const l of o.lines) {
+    const breakdowns = computeOrderLineBreakdowns(o.lines, {
+      camphorDiscount: t.camphorDiscount,
+      otherDiscount: t.otherDiscount,
+      totalDiscount: t.discount,
+    });
+
+    for (const [idx, l] of o.lines.entries()) {
+      const b = breakdowns[idx];
       rows.push([
         o.number,
         o.date,
@@ -92,12 +115,20 @@ export function downloadOrdersCsv(orders: Order[], filename = "orders.csv"): voi
         l.unit,
         String(l.quantity),
         String(l.unitPrice),
-        String(l.gstRate),
+        String(b?.discountRate ?? 0),
+        String(b?.discount ?? 0),
+        String(b?.cgstRate ?? l.gstRate / 2),
+        String(b?.cgstAmount ?? 0),
+        String(b?.sgstRate ?? l.gstRate / 2),
+        String(b?.sgstAmount ?? 0),
         String(l.unitPrice * l.quantity),
         String(t.subtotal),
         o.couponCode || "",
         String(t.discount),
+        String(t.cgst),
+        String(t.sgst),
         String(t.gst),
+        String(t.roundOff),
         String(t.total),
         o.remark || "",
       ]);

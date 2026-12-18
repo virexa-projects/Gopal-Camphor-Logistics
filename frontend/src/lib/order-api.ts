@@ -94,8 +94,11 @@ export interface OrderItem {
   discount: number;
   camphorDiscount?: number;
   otherDiscount?: number;
+  camphorDiscountRate?: number;
+  otherDiscountRate?: number;
   couponDiscount?: number;
   gst: number;
+  roundOff?: number;
   total: number;
   couponCode?: string;
   couponTitle?: string;

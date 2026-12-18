@@ -31,7 +31,18 @@ vi.mock("@/hooks/useProducts", () => ({
 }));
 
 vi.mock("@/hooks/useStores", () => ({
-  useStoresQuery: () => ({ data: { data: [] } }),
+  useStoresQuery: () => ({
+    data: {
+      data: [
+        {
+          id: "store-1",
+          name: "Anjaneya Pazhamudhir Nilayam",
+          camphorDiscount: 9,
+          otherDiscount: 6,
+        },
+      ],
+    },
+  }),
 }));
 
 vi.mock("@/lib/workspace-data", async (importOriginal) => {
@@ -204,7 +215,8 @@ describe("Product No search and visibility across order views", () => {
         otherDiscountRate={10}
         couponDiscount={0}
         gst={67.38}
-        total={441.74}
+        roundOff={0.26}
+        total={442}
         onClearCart={vi.fn()}
         onUpdateQuantity={vi.fn()}
         onContinueToSend={vi.fn()}
@@ -214,6 +226,12 @@ describe("Product No search and visibility across order views", () => {
     expect(screen.getByText("G1")).toBeInTheDocument();
     expect(screen.getByText("NO.1")).toBeInTheDocument();
     expect(screen.getAllByText("NO.60")).toHaveLength(1);
+    expect(screen.getByText("18% CGST (9%)")).toBeInTheDocument();
+    expect(screen.getByText("18% SGST (9%)")).toBeInTheDocument();
+    expect(screen.getByText("Round off")).toBeInTheDocument();
+    expect(screen.getByText("+₹0.26")).toBeInTheDocument();
+    expect(screen.getByText("₹442.00")).toBeInTheDocument();
+    expect(screen.queryByText(/^GST tax$/i)).not.toBeInTheDocument();
 
     render(
       <OrderSendStep
@@ -285,13 +303,25 @@ describe("Product No search and visibility across order views", () => {
       area: "Villankuruchi Road",
       city: "Coimbatore",
       agency: "Store",
-      discount: 0,
+      discount: 17.88,
+      camphorDiscount: 7.88,
+      otherDiscount: 10,
       lines: [
+        {
+          productId: "prod-ps",
+          code: "PS10",
+          name: "Sarvaa Pooja Powder 10 Gr",
+          unit: "10g Pouch",
+          quantity: 1,
+          unitPrice: 100,
+          gstRate: 5,
+        },
         {
           productId: "prod-1",
           code: "G1",
           productNo: "NO.1",
           name: "GOPAL CAMPHOR",
+          specification: "Urgent pack",
           unit: "Box",
           quantity: 2,
           unitPrice: 70,
@@ -311,8 +341,42 @@ describe("Product No search and visibility across order views", () => {
 
     render(<OrderPanel order={sampleOrder} onClose={vi.fn()} />);
 
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toContain("lg:max-w-[1000px]");
+    expect(dialog.className).toContain("xl:max-w-[1240px]");
+    const table = screen.getByRole("table");
+    expect(table.className).not.toContain("min-w-[600px]");
+    expect(table.parentElement?.className).not.toContain("overflow-x-auto");
+    // Items table mirrors the Tally Excel export: Disc. % per line and Amount AFTER discount.
+    expect(screen.getByRole("columnheader", { name: /^item details$/i })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /^code$/i })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: /^product no$/i })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^specification$/i })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^discount$/i })).toBeInTheDocument();
+    // Gross (Qty × Rate) sits right after Rate: 2 × 127 = 254
+    expect(screen.getByRole("columnheader", { name: /^gross$/i })).toBeInTheDocument();
+    expect(screen.getByText(/254\.00/)).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^amount$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /^cgst$/i })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/urgent pack/i).length).toBeGreaterThanOrEqual(1);
+    // Discount amount per line with its rate: 10 (10%), 2.80 (2%), 5.08 (2%)
+    expect(screen.getByText("(10%)")).toBeInTheDocument();
+    expect(screen.getAllByText("(2%)").length).toBe(2);
+    expect(screen.getByText(/−₹\s?10\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/−₹\s?2\.80/)).toBeInTheDocument();
+    expect(screen.getByText(/−₹\s?5\.08/)).toBeInTheDocument();
+    // 100 − 10% = 90; 140 − 2% = 137.20; 254 − 2% = 248.92; subtotal 494 − 17.88 = 476.12
+    expect(screen.getByText(/90\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/137\.20/)).toBeInTheDocument();
+    expect(screen.getByText(/248\.92/)).toBeInTheDocument();
+    expect(screen.getByText(/476\.12/)).toBeInTheDocument();
+    // Totals use the Excel tax labels, with no separate discount rows.
+    expect(screen.queryByText(/camphor discount/i)).not.toBeInTheDocument();
+    expect(screen.getByText("OUTPUT CGST @ 2.5 %")).toBeInTheDocument();
+    expect(screen.getByText("OUTPUT SGST @ 2.5 %")).toBeInTheDocument();
+    expect(screen.getByText("OUTPUT CGST @ 9 %")).toBeInTheDocument();
+    expect(screen.getByText("OUTPUT SGST @ 9 %")).toBeInTheDocument();
+    expect(screen.getByText(/round off/i)).toBeInTheDocument();
     expect(screen.getByText("G1")).toBeInTheDocument();
     expect(screen.getByText("NO.1")).toBeInTheDocument();
     expect(screen.getByText("G4")).toBeInTheDocument();

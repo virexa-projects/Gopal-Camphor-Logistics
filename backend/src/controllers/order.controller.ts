@@ -12,6 +12,7 @@ import { buildOrderFilter } from "../utils/order-query.js";
 import { normalizeOrderDiscounts } from "../utils/order-totals.js";
 import { OrderPricingError, resolveAndComputeOrderPricing } from "../utils/order-pricing.js";
 import { enrichOrdersWithProductNo } from "../utils/order-product-no.js";
+import { getEnterpriseAdmin } from "./auth.controller.js";
 import { allocateNextSequence } from "../utils/counter.js";
 
 function escapeHtml(value: string): string {
@@ -157,8 +158,11 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
           discount: pricing.discount,
           camphorDiscount: pricing.camphorDiscount,
           otherDiscount: pricing.otherDiscount,
+          camphorDiscountRate: pricing.camphorDiscountRate,
+          otherDiscountRate: pricing.otherDiscountRate,
           couponDiscount: pricing.couponDiscount,
           gst: pricing.totalGst,
+          roundOff: pricing.roundOff,
           total: pricing.finalTotal,
           couponCode: pricing.couponCode,
           couponTitle: pricing.couponTitle,
@@ -373,6 +377,29 @@ export async function getOrderById(req: Request, res: Response): Promise<void> {
   }
 }
 
+async function loadOrderDocumentContext(order: any) {
+  let store = null;
+  if (order.storeId) {
+    const isStoreObjectId = /^[0-9a-fA-F]{24}$/.test(order.storeId);
+    store = await Store.findOne({
+      $or: isStoreObjectId
+        ? [{ _id: order.storeId }, { code: order.storeId }, { name: order.storeName }]
+        : [{ code: order.storeId }, { name: order.storeName }],
+    }).lean();
+  }
+  if (!store && order.storeName) {
+    store = await Store.findOne({
+      name: new RegExp(`^${order.storeName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+    }).lean();
+  }
+
+  const [enrichedOrder] = await enrichOrdersWithProductNo([order.toObject() as any]);
+  const normalizedOrder = normalizeOrderDiscounts(enrichedOrder);
+  const companyProfile = await getEnterpriseAdmin();
+
+  return { store, normalizedOrder, companyProfile };
+}
+
 /**
  * GET /api/orders/:id/invoice
  * Public sales tax invoice endpoint designed to be opened from WhatsApp links and downloaded/printed as PDF.
@@ -405,27 +432,11 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
       return;
     }
 
-    let store = null;
-    if (order.storeId) {
-      const isStoreObjectId = /^[0-9a-fA-F]{24}$/.test(order.storeId);
-      store = await Store.findOne({
-        $or: isStoreObjectId
-          ? [{ _id: order.storeId }, { code: order.storeId }, { name: order.storeName }]
-          : [{ code: order.storeId }, { name: order.storeName }],
-      }).lean();
-    }
-    if (!store && order.storeName) {
-      store = await Store.findOne({
-        name: new RegExp(`^${order.storeName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
-      }).lean();
-    }
-
-    const [enrichedOrder] = await enrichOrdersWithProductNo([order.toObject() as any]);
-    const normalizedOrder = normalizeOrderDiscounts(enrichedOrder);
+    const { store, normalizedOrder, companyProfile } = await loadOrderDocumentContext(order);
 
     // Direct download as Excel if requested via format=excel
     if (req.query.format === "excel" || req.query.download === "excel") {
-      const excelBuffer = await generateOrderExcelBuffer(normalizedOrder, store);
+      const excelBuffer = await generateOrderExcelBuffer(normalizedOrder, store, companyProfile);
       const fileName = `Order_${order.orderNumber}.xlsx`;
       res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
       res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
@@ -434,7 +445,7 @@ export async function getOrderInvoice(req: Request, res: Response): Promise<void
       return;
     }
 
-    const html = renderInvoiceHtml(normalizedOrder as any, store as any);
+    const html = renderInvoiceHtml(normalizedOrder as any, store as any, companyProfile as any);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(html);
   } catch (error) {
@@ -465,23 +476,8 @@ export async function getOrderExcel(req: Request, res: Response): Promise<void> 
       return;
     }
 
-    let store = null;
-    if (order.storeId) {
-      const isStoreObjectId = /^[0-9a-fA-F]{24}$/.test(order.storeId);
-      store = await Store.findOne({
-        $or: isStoreObjectId
-          ? [{ _id: order.storeId }, { code: order.storeId }, { name: order.storeName }]
-          : [{ code: order.storeId }, { name: order.storeName }],
-      }).lean();
-    }
-    if (!store && order.storeName) {
-      store = await Store.findOne({
-        name: new RegExp(`^${order.storeName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
-      }).lean();
-    }
-    const [enrichedOrder] = await enrichOrdersWithProductNo([order.toObject() as any]);
-    const normalizedOrder = normalizeOrderDiscounts(enrichedOrder);
-    const excelBuffer = await generateOrderExcelBuffer(normalizedOrder, store);
+    const { store, normalizedOrder, companyProfile } = await loadOrderDocumentContext(order);
+    const excelBuffer = await generateOrderExcelBuffer(normalizedOrder, store, companyProfile);
     const fileName = `Order_${order.orderNumber}.xlsx`;
 
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");

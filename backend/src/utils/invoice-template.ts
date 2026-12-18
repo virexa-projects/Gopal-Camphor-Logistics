@@ -1,5 +1,6 @@
 import type { IOrder } from "../models/order.model.js";
-import { normalizeOrderDiscounts } from "./order-totals.js";
+import { applyOrderRoundOff, computeOrderGstSlabs, computeOrderLineBreakdowns, normalizeOrderDiscounts, resolveOrderDiscountRates, splitCgstSgst } from "./order-totals.js";
+import { resolveCompanyDefaults, type OrderExcelCompanyMeta } from "./order-excel-layout.js";
 
 function formatMoney(amount: number): string {
   return new Intl.NumberFormat("en-IN", {
@@ -9,7 +10,8 @@ function formatMoney(amount: number): string {
   }).format(amount);
 }
 
-export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
+export function renderInvoiceHtml(rawOrder: IOrder, store?: any, companyInput?: OrderExcelCompanyMeta | null): string {
+  const company = resolveCompanyDefaults(companyInput);
   const order = normalizeOrderDiscounts(rawOrder);
   const invoiceDate = order.date || new Date(order.createdAt).toISOString().slice(0, 10);
   const formattedTime = new Date(order.createdAt).toLocaleTimeString("en-IN", {
@@ -21,9 +23,20 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
   const gst = order.gst;
   const camphorDisc = Math.round((order.camphorDiscount || 0) * 100) / 100;
   const otherDisc = Math.round((order.otherDiscount || 0) * 100) / 100;
+  const { camphorDiscountRate, otherDiscountRate } = resolveOrderDiscountRates(order, store);
   const couponDisc = Math.round((order.couponDiscount || 0) * 100) / 100;
   const discount = Math.round(Math.min(order.discount || 0, subtotal) * 100) / 100;
-  const grandTotal = order.total;
+  const taxableSubtotal = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
+  const { cgst, sgst } = splitCgstSgst(gst);
+  const gstSlabs = computeOrderGstSlabs(order.lines, camphorDisc, otherDisc, discount);
+  const { roundOff, total: grandTotal } = applyOrderRoundOff(taxableSubtotal + gst);
+  const roundOffText = roundOff > 0 ? `+${formatMoney(roundOff)}` : roundOff < 0 ? `-${formatMoney(Math.abs(roundOff))}` : formatMoney(0);
+  const breakdowns = computeOrderLineBreakdowns(
+    order.lines,
+    camphorDisc,
+    otherDisc,
+    discount
+  );
 
   const rawMapsUrl =
     order.mapsUrl ||
@@ -36,23 +49,35 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
     : "";
 
   const itemRows = order.lines
-    .map(
-      (line, idx) => `
+    .map((line, idx) => {
+      const b = breakdowns[idx];
+      return `
       <tr>
         <td class="col-num" style="text-align: center; color: #64748b;">${idx + 1}</td>
         <td class="col-item">
           <strong style="color: #0f172a;">${escapeHtml(line.name)}</strong>
           ${line.code || line.productNo ? `<div style="font-size: 11px; color: #64748b; font-family: monospace; margin-top: 1px;">${[line.code ? `Code: ${escapeHtml(line.code)}` : "", line.productNo ? `Product No: ${escapeHtml(line.productNo)}` : ""].filter(Boolean).join(" &middot; ")}</div>` : ""}
-          ${line.specification ? `<div style="font-size: 11px; color: #334155; margin-top: 2px;">Spec: ${escapeHtml(line.specification)}</div>` : ""}
         </td>
+        <td style="color: #334155;">${line.specification ? escapeHtml(line.specification) : "—"}</td>
         <td class="col-unit" style="text-align: center; color: #475569;">${escapeHtml(line.unit || "pack")}</td>
         <td class="col-qty" style="text-align: center; font-weight: 600;">${line.quantity}</td>
         <td class="col-rate" style="text-align: right; font-family: monospace;">${formatMoney(line.unitPrice)}</td>
-        <td class="col-gst" style="text-align: center; color: #475569;">${line.gstRate}%</td>
+        <td style="text-align: right; font-family: monospace; color: ${b?.discount ? "#059669" : "#94a3b8"};">
+          <div>${b?.discount ? `-${formatMoney(b.discount)}` : "₹0.00"}</div>
+          <div style="font-size: 10px; color: ${b?.discount ? "#059669" : "#94a3b8"};">(${b?.discountRate ?? 0}%)</div>
+        </td>
+        <td style="text-align: right; font-family: monospace; color: #475569;">
+          <div>${formatMoney(b?.cgstAmount ?? 0)}</div>
+          <div style="font-size: 10px; color: #94a3b8;">(${b?.cgstRate ?? 0}%)</div>
+        </td>
+        <td style="text-align: right; font-family: monospace; color: #475569;">
+          <div>${formatMoney(b?.sgstAmount ?? 0)}</div>
+          <div style="font-size: 10px; color: #94a3b8;">(${b?.sgstRate ?? 0}%)</div>
+        </td>
         <td class="col-amt" style="text-align: right; font-weight: 600; font-family: monospace;">${formatMoney(line.lineTotal)}</td>
       </tr>
-    `
-    )
+    `;
+    })
     .join("");
 
   return `<!DOCTYPE html>
@@ -323,11 +348,11 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
 
     <div class="header">
       <div class="brand">
-        <h1>GOPAL KARPOORAM</h1>
-        <p style="font-weight: 600; font-size: 13px; color: #1e293b; margin-top: 3px;">286-B, TELUGUBRAMIN STREET</p>
-        <p style="font-size: 12px; color: #475569;">COIMBATORE-1, Tamil Nadu (State Code: 33)</p>
+        <h1>${escapeHtml(company.companyName)}</h1>
+        <p style="font-weight: 600; font-size: 13px; color: #1e293b; margin-top: 3px;">${escapeHtml(company.address)}</p>
+        <p style="font-size: 12px; color: #475569;">${escapeHtml(company.city)}, ${escapeHtml(company.state)} (State Code: ${escapeHtml(company.stateCode)})</p>
         <p style="font-size: 11px; color: #64748b; margin-top: 3px;">
-          GSTIN: <strong>33ACHPG4958J1ZF</strong> &bull; PAN: <strong>ACHPG4958J</strong> &bull; Email: <strong>camphorgopal@gmail.com</strong>
+          GSTIN: <strong>${escapeHtml(company.gstin)}</strong> &bull; PAN: <strong>${escapeHtml(company.pan)}</strong> &bull; Email: <strong>${escapeHtml(company.email)}</strong>
         </p>
       </div>
       <div class="invoice-meta">
@@ -377,10 +402,13 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
           <tr>
             <th class="col-num">#</th>
             <th class="col-item">Item Details</th>
+            <th>Specification</th>
             <th class="col-unit">Unit</th>
             <th class="col-qty">Qty</th>
             <th class="col-rate">Rate</th>
-            <th class="col-gst">GST</th>
+            <th style="text-align: right;">Discount</th>
+            <th style="text-align: right;">CGST</th>
+            <th style="text-align: right;">SGST</th>
             <th class="col-amt">Amount</th>
           </tr>
         </thead>
@@ -400,7 +428,7 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
           camphorDisc > 0
             ? `
           <div class="totals-row" style="color: #059669;">
-            <span>Camphor Discount:</span>
+            <span>Camphor Discount${camphorDiscountRate > 0 ? ` (${camphorDiscountRate}%)` : ""}:</span>
             <span style="font-family: monospace;">-${formatMoney(camphorDisc)}</span>
           </div>
         `
@@ -410,7 +438,7 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
           otherDisc > 0
             ? `
           <div class="totals-row" style="color: #059669;">
-            <span>Other Product Discount:</span>
+            <span>Other Product Discount${otherDiscountRate > 0 ? ` (${otherDiscountRate}%)` : ""}:</span>
             <span style="font-family: monospace;">-${formatMoney(otherDisc)}</span>
           </div>
         `
@@ -433,10 +461,44 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
         `
               : ""
         }
-        <div class="totals-row">
-          <span>Total GST Tax:</span>
-          <span style="font-family: monospace;">${formatMoney(gst)}</span>
+        ${
+          discount > 0
+            ? `
+        <div class="totals-row" style="border-top: 1px dashed #cbd5e1; padding-top: 6px;">
+          <span>Taxable Subtotal:</span>
+          <span style="font-family: monospace;">${formatMoney(taxableSubtotal)}</span>
         </div>
+        `
+            : ""
+        }
+        ${
+          gstSlabs.length > 0
+            ? gstSlabs
+                .map(
+                  (slab) => `
+        <div class="totals-row">
+          <span>${slab.gstRate}% CGST (${slab.cgstRate}%):</span>
+          <span style="font-family: monospace;">${formatMoney(slab.cgstAmount)}</span>
+        </div>
+        <div class="totals-row">
+          <span>${slab.gstRate}% SGST (${slab.sgstRate}%):</span>
+          <span style="font-family: monospace;">${formatMoney(slab.sgstAmount)}</span>
+        </div>
+        `
+                )
+                .join("")
+            : `
+        <div class="totals-row">
+          <span>CGST:</span>
+          <span style="font-family: monospace;">${formatMoney(cgst)}</span>
+        </div>
+        <div class="totals-row">
+          <span>SGST:</span>
+          <span style="font-family: monospace;">${formatMoney(sgst)}</span>
+        </div>
+        `
+        }
+        <div class="totals-row"><span>Round Off:</span><span style="font-family: monospace;">${roundOffText}</span></div>
         <div class="totals-row grand">
           <span>Grand Total:</span>
           <span style="color: #e11d48; font-family: monospace;">${formatMoney(grandTotal)}</span>

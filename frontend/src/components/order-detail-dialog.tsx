@@ -4,7 +4,7 @@ import { Pencil, Send, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { QuantityStepper } from "@/components/quantity-stepper";
-import { formatOrderDate, isStoreVisitOrder, orderTotals, type Order } from "@/lib/orders";
+import { computeOrderLineBreakdowns, formatOrderDate, formatSignedRupees, isStoreVisitOrder, orderTotals, resolveOrderDiscountRates, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData, type Store } from "@/lib/workspace-data";
 import { buildWhatsappUrlFromOrder, calculateStoreOrderDiscounts } from "@/lib/order-whatsapp";
 import { isCouponEligible } from "@/lib/coupons";
@@ -99,12 +99,15 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
       lines: keptLines,
       camphorDiscount: recomputed.camphorDiscountAmount,
       otherDiscount: recomputed.otherDiscountAmount,
+      camphorDiscountRate: recomputed.camphorDiscountRate,
+      otherDiscountRate: recomputed.otherDiscountRate,
       couponDiscount: recomputed.couponDiscountAmount,
       discount: recomputed.totalDiscount,
     };
   }, [editing, order, lines, dbCouponsRes?.data, allProducts, matchedStore]);
 
   const t = orderTotals(draft);
+  const { camphorDiscountRate, otherDiscountRate } = resolveOrderDiscountRates(draft, matchedStore);
   const isVisit = isStoreVisitOrder(order);
 
   const setQty = (id: string, q: number) =>
@@ -204,56 +207,67 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                   <>
                     <h3 className="mb-2 mt-5 text-sm font-semibold">Items</h3>
                     <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-                      {(editing ? lines : order.lines).map((l) => {
-                        const matchedProd = allProducts.find(
-                          (p) =>
-                            p.id === l.productId ||
-                            (l.code && p.code === l.code) ||
-                            p.name.trim().toLowerCase() === l.name.trim().toLowerCase()
-                        );
-                        const itemCode = l.code || matchedProd?.code;
-                        const itemProductNo = l.productNo || matchedProd?.productNo;
-                        return (
-                        <li key={l.productId} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap">
-                          <div className="min-w-0 flex-1">
-                            {(itemCode || itemProductNo) && (
-                              <div className="mb-1">
-                                <ProductCodeBadges code={itemCode} productNo={itemProductNo} size="xs" />
+                      {(() => {
+                        const activeLines = editing ? lines : order.lines;
+                        const breakdowns = computeOrderLineBreakdowns(activeLines, {
+                          camphorDiscount: t.camphorDiscount,
+                          otherDiscount: t.otherDiscount,
+                          totalDiscount: t.discount,
+                        });
+                        return activeLines.map((l, idx) => {
+                          const matchedProd = allProducts.find(
+                            (p) =>
+                              p.id === l.productId ||
+                              (l.code && p.code === l.code) ||
+                              p.name.trim().toLowerCase() === l.name.trim().toLowerCase()
+                          );
+                          const itemCode = l.code || matchedProd?.code;
+                          const itemProductNo = l.productNo || matchedProd?.productNo;
+                          const b = breakdowns[idx];
+                          return (
+                            <li key={l.productId} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap">
+                              <div className="min-w-0 flex-1">
+                                {(itemCode || itemProductNo) && (
+                                  <div className="mb-1">
+                                    <ProductCodeBadges code={itemCode} productNo={itemProductNo} size="xs" />
+                                  </div>
+                                )}
+                                <p
+                                  className={`truncate text-sm font-medium ${
+                                    editing && l.quantity === 0 ? "text-muted-foreground line-through" : ""
+                                  }`}
+                                >
+                                  {l.name}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                  {formatRupees(l.unitPrice)} · {l.unit}
+                                  {b && b.discount > 0 ? ` · Disc ${b.discountRate}% (−${formatRupees(b.discount)})` : ""}
+                                  {b ? ` · CGST ${b.cgstRate}% (${formatRupees(b.cgstAmount)}) + SGST ${b.sgstRate}% (${formatRupees(b.sgstAmount)})` : ""}
+                                </p>
+                                {l.specification?.trim() && (
+                                  <p className="mt-1 text-xs text-primary break-words">
+                                    Spec: {l.specification.trim()}
+                                  </p>
+                                )}
                               </div>
-                            )}
-                            <p
-                              className={`truncate text-sm font-medium ${
-                                editing && l.quantity === 0 ? "text-muted-foreground line-through" : ""
-                              }`}
-                            >
-                              {l.name}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {formatRupees(l.unitPrice)} · {l.unit}
-                            </p>
-                            {l.specification?.trim() && (
-                              <p className="mt-1 text-xs text-primary break-words">
-                                Spec: {l.specification.trim()}
-                              </p>
-                            )}
-                          </div>
-                          {editing ? (
-                            <QuantityStepper
-                              label={l.name}
-                              value={l.quantity}
-                              min={0}
-                              max={99999}
-                              onChange={(next) => setQty(l.productId, next)}
-                            />
-                          ) : (
-                            <span className="shrink-0 text-xs text-muted-foreground">× {l.quantity}</span>
-                          )}
-                          <span className="w-20 shrink-0 text-right text-sm font-semibold tabular-nums">
-                            {formatRupees(l.unitPrice * l.quantity)}
-                          </span>
-                        </li>
-                        );
-                      })}
+                              {editing ? (
+                                <QuantityStepper
+                                  label={l.name}
+                                  value={l.quantity}
+                                  min={0}
+                                  max={99999}
+                                  onChange={(next) => setQty(l.productId, next)}
+                                />
+                              ) : (
+                                <span className="shrink-0 text-xs text-muted-foreground">× {l.quantity}</span>
+                              )}
+                              <span className="w-20 shrink-0 text-right text-sm font-semibold tabular-nums">
+                                {formatRupees(l.unitPrice * l.quantity)}
+                              </span>
+                            </li>
+                          );
+                        });
+                      })()}
                     </ul>
 
                     <div className="mt-4 space-y-2 text-sm">
@@ -262,11 +276,11 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                         <span>{formatRupees(t.subtotal)}</span>
                       </div>
                       <div className="flex justify-between font-medium text-success">
-                        <span>Camphor discount{matchedStore?.camphorDiscount ? ` (${matchedStore.camphorDiscount}%)` : ""}</span>
+                        <span>Camphor discount{camphorDiscountRate > 0 ? ` (${camphorDiscountRate}%)` : ""}</span>
                         <span>{t.camphorDiscount > 0 ? `−${formatRupees(t.camphorDiscount)}` : "₹0.00"}</span>
                       </div>
                       <div className="flex justify-between font-medium text-success">
-                        <span>Other product discount{matchedStore?.otherDiscount ? ` (${matchedStore.otherDiscount}%)` : ""}</span>
+                        <span>Other product discount{otherDiscountRate > 0 ? ` (${otherDiscountRate}%)` : ""}</span>
                         <span>{t.otherDiscount > 0 ? `−${formatRupees(t.otherDiscount)}` : "₹0.00"}</span>
                       </div>
                       <div className="flex justify-between font-medium text-success">
@@ -279,9 +293,44 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                             : "₹0.00"}
                         </span>
                       </div>
+                      {t.discount > 0 && (
+                        <div className="flex justify-between border-t border-dashed border-border/70 pt-1.5 text-muted-foreground">
+                          <span>Taxable subtotal</span>
+                          <span>{formatRupees(Math.max(0, t.subtotal - t.discount))}</span>
+                        </div>
+                      )}
+                      {t.gstSlabs.length > 0 ? (
+                        t.gstSlabs.map((slab) => (
+                          <div key={slab.gstRate} className="space-y-2">
+                            <div className="flex justify-between text-muted-foreground">
+                              <span>
+                                {slab.gstRate}% CGST ({slab.cgstRate}%)
+                              </span>
+                              <span>{formatRupees(slab.cgstAmount)}</span>
+                            </div>
+                            <div className="flex justify-between text-muted-foreground">
+                              <span>
+                                {slab.gstRate}% SGST ({slab.sgstRate}%)
+                              </span>
+                              <span>{formatRupees(slab.sgstAmount)}</span>
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <>
+                          <div className="flex justify-between text-muted-foreground">
+                            <span>CGST</span>
+                            <span>{formatRupees(t.cgst)}</span>
+                          </div>
+                          <div className="flex justify-between text-muted-foreground">
+                            <span>SGST</span>
+                            <span>{formatRupees(t.sgst)}</span>
+                          </div>
+                        </>
+                      )}
                       <div className="flex justify-between text-muted-foreground">
-                        <span>GST</span>
-                        <span>{formatRupees(t.gst)}</span>
+                        <span>Round off</span>
+                        <span className="tabular-nums">{formatSignedRupees(t.roundOff)}</span>
                       </div>
                       <div className="flex justify-between border-t border-border pt-2 text-base font-semibold">
                         <span>Total</span>

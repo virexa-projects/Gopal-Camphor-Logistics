@@ -199,8 +199,11 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
           ...(params.appliedCoupon ? { couponCode: params.appliedCoupon.code, couponTitle: params.appliedCoupon.title } : {}),
           discount: params.discount,
           camphorDiscount: params.discounts.camphorDiscountAmount,
+          camphorDiscountRate: params.discounts.camphorDiscountRate,
           otherDiscount: params.discounts.otherDiscountAmount,
+          otherDiscountRate: params.discounts.otherDiscountRate,
           couponDiscount: params.discounts.couponDiscountAmount,
+          roundOff: params.discounts.roundOff,
           ...(params.remark.trim() ? { remark: params.remark.trim() } : {}),
         });
 
@@ -250,6 +253,7 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
       otherDiscountRate: params.discounts.otherDiscountRate,
       couponDiscount: params.discounts.couponDiscountAmount,
       gstAfterDiscount: params.gst,
+      roundOff: params.discounts.roundOff,
       total: params.total,
       appliedCoupon: params.appliedCoupon ? { code: params.appliedCoupon.code, title: params.appliedCoupon.title } : undefined,
       remark: params.remark,
