@@ -1,5 +1,5 @@
 import type { Order } from "@/lib/orders";
-import { orderTotals } from "@/lib/orders";
+import { isStoreVisitOrder, orderTotals } from "@/lib/orders";
 
 /**
  * Generates and triggers download of Excel-compatible CSV for one or more orders (Rule 1 & Rule 9).
@@ -22,6 +22,7 @@ export function downloadOrdersCsv(orders: Order[], filename = "orders.csv"): voi
       "Longitude",
       "Product Name",
       "Product Code",
+      "Specification",
       "Unit",
       "Quantity",
       "Rate (INR)",
@@ -38,6 +39,37 @@ export function downloadOrdersCsv(orders: Order[], filename = "orders.csv"): voi
 
   for (const o of orders) {
     const t = orderTotals(o);
+    if (isStoreVisitOrder(o)) {
+      rows.push([
+        o.number,
+        o.date,
+        o.status || "completed",
+        o.staffName,
+        o.storeName,
+        o.city,
+        o.agency,
+        o.area || "",
+        o.visitLocation || "",
+        o.latitude ? String(o.latitude) : "",
+        o.longitude ? String(o.longitude) : "",
+        "STORE VISIT (No Order)",
+        "—",
+        "—",
+        "—",
+        "0",
+        "0",
+        "0",
+        "0",
+        "0",
+        "",
+        "0",
+        "0",
+        "0",
+        o.remark || "Store visited",
+      ]);
+      continue;
+    }
+
     for (const l of o.lines) {
       rows.push([
         o.number,
@@ -53,6 +85,7 @@ export function downloadOrdersCsv(orders: Order[], filename = "orders.csv"): voi
         o.longitude ? String(o.longitude) : "",
         l.name,
         l.code || "",
+        l.specification || "",
         l.unit,
         String(l.quantity),
         String(l.unitPrice),

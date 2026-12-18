@@ -19,12 +19,14 @@ import { useWorkspaceData, type Product, type Store, type RegionalPrice } from "
 import { matchAnyLocation } from "@/lib/price-resolver";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useOrderSubmission } from "@/hooks/useOrderSubmission";
+import { useScrollDirectionVisible } from "@/hooks/useScrollDirectionVisible";
 import { useStoresQuery, useStoreFilterOptionsQuery } from "@/hooks/useStores";
 import { useProductsQuery, useProductCategoriesQuery } from "@/hooks/useProducts";
 import { useCouponsQuery } from "@/hooks/useCoupons";
 import { calculateStoreOrderDiscounts } from "@/lib/order-whatsapp";
 import { useOrderDeskSync, invalidateOrderDeskQueries } from "@/hooks/useOrderDeskSync";
 import { OrderCouponsPage } from "@/components/order-coupons-page";
+import { StoreVisitDialog } from "@/components/store-visit-dialog";
 import { roundQty } from "@/lib/quantity";
 
 type OrderSearch = {
@@ -137,17 +139,17 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
       id: item.id || (item as any)._id, code: item.code, name: item.name,
       state: item.state, district: item.district, city: item.city,
       area: item.area || "", address: item.address || `${item.area}, ${item.city}`,
-      type: item.type, contactPhone: item.contactPhone, gst: item.gst, status: item.status,
+      type: item.type, contactPhone: item.contactPhone, contactPhone2: item.contactPhone2, gst: item.gst, status: item.status,
       camphorDiscount: (item as any).camphorDiscount ?? 0,
       otherDiscount: (item as any).otherDiscount ?? (item as any).otherProductDiscount ?? 0,
     }));
   }, [storesQuery.data?.data, storesQuery.isSuccess, assignedState, assignedDistrict, searchParams.storeId]);
 
   const {
-    state, district, city, storeName, storeId, agency,
-    states, districts, cities, storeNames, storeOutlets,
+    state, district, city, area, storeName, storeId, agency,
+    states, districts, cities, areas, storeNames, storeOutlets,
     selectedStore, agencies, onStateChange, onDistrictChange,
-    onCityChange, onStoreNameChange, onStoreIdChange, onAgencyChange, resetSelection,
+    onCityChange, onAreaChange, onStoreNameChange, onStoreIdChange, onAgencyChange, resetSelection,
   } = useOrderStoreSelection({
     stores,
     prices: prices || [],
@@ -179,20 +181,48 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
 
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All items");
-  const { cart, updateQuantity, clearCart, appliedCode, setAppliedCode, setCouponDismissed, couponDismissed, setActiveStoreId, remark, setRemark } = useOrderCartStore();
+  const { cart, updateQuantity, clearCart, appliedCode, setAppliedCode, setCouponDismissed, couponDismissed, setActiveStoreId, remark, setRemark, orderDispatched } = useOrderCartStore();
   const [shareNote, setShareNote] = useState("");
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const [sheetQuantity, setSheetQuantity] = useState(1);
+  const [sheetSpec, setSheetSpec] = useState("");
+  const [visitDialogOpen, setVisitDialogOpen] = useState(false);
   const hasAutoAppliedRef = useRef(false);
 
-  function handleStartNextOrder() {
+  const [searchFocused, setSearchFocused] = useState(false);
+  const catalogControlsVisible = useScrollDirectionVisible({
+    enabled: step === "products" && !activeProductId,
+    forceVisible: searchFocused,
+  });
+
+  function resetDraftUi() {
     clearCart();
     hasAutoAppliedRef.current = false;
+    setActiveProductId(null);
+    setSheetQuantity(1);
+    setSheetSpec("");
+  }
+
+  function handleStartNextOrder() {
+    resetDraftUi();
     clearSavedReceipt();
     resetSelection();
     navigate({ search: () => ({}), replace: true });
     window.scrollTo({ top: 0 });
   }
+
+  // Clear dispatched cart & per-product specifications when starting a fresh order at "/"
+  useEffect(() => {
+    if (orderDispatched && step === "details" && !searchParams.storeId) {
+      clearCart();
+      hasAutoAppliedRef.current = false;
+      setActiveProductId(null);
+      setSheetQuantity(1);
+      setSheetSpec("");
+      setSavedOrderNumber("");
+      setShareNote("");
+    }
+  }, [orderDispatched, step, searchParams.storeId, clearCart]);
 
   // Sync current storeId to cart store (resets cart if store changed)
   useEffect(() => {
@@ -294,18 +324,18 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     return couponsQuery.isError ? coupons : [];
   }, [couponsQuery.isSuccess, couponsQuery.isError, couponsQuery.data?.data, coupons]);
 
-  const subtotal = cartDetails.reduce((sum, line) => sum + line.lineTotal, 0);
-  const gst = cartDetails.reduce((sum, line) => sum + line.lineTotal * ((line.price?.gstRate ?? 0) / 100), 0);
+  const subtotal = roundQty(cartDetails.reduce((sum, line) => sum + line.lineTotal, 0));
   const offers = eligibleCoupons(liveCoupons, subtotal, agency);
   const [offerNote, setOfferNote] = useState("");
   const appliedCoupon = liveCoupons.find((c) => c.code.toUpperCase() === appliedCode.trim().toUpperCase()) || null;
   const isCouponValid = appliedCoupon ? isCouponEligible(appliedCoupon, subtotal, agency) : false;
 
   const discounts = useMemo(
-    () => calculateStoreOrderDiscounts({ cartDetails, store: activeStore, subtotal, gst, appliedCoupon, isCouponValid }),
-    [cartDetails, activeStore, subtotal, gst, appliedCoupon, isCouponValid]
+    () => calculateStoreOrderDiscounts({ cartDetails, store: activeStore, subtotal, appliedCoupon, isCouponValid }),
+    [cartDetails, activeStore, subtotal, appliedCoupon, isCouponValid]
   );
   const discount = discounts.totalDiscount;
+  const gst = discounts.gstAfterDiscount;
   const total = discounts.finalTotal;
 
   useEffect(() => {
@@ -344,18 +374,20 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
   function openProductSheet(productId: string) {
     const existing = cart.find((line) => line.productId === productId);
     setSheetQuantity(existing?.quantity ?? 1);
+    setSheetSpec(existing?.specification ?? "");
     setActiveProductId(productId);
   }
 
-  function confirmProductSheet(overrideQty?: number) {
+  function confirmProductSheet(overrideQty?: number, overrideSpec?: string) {
     if (!activeProduct) return;
     const qty = typeof overrideQty === "number" && overrideQty > 0 ? roundQty(overrideQty) : sheetQuantity;
-    updateQuantity(activeProduct.id, qty);
+    const spec = overrideSpec !== undefined ? overrideSpec : sheetSpec;
+    updateQuantity(activeProduct.id, qty, spec);
     setActiveProductId(null);
   }
 
   // Order submission hook (handles Backend API submission first, then WhatsApp dispatch, Rule 1)
-  const { openWhatsapp, clearSavedReceipt, savedShareToken, isSubmitting, submitError } = useOrderSubmission({
+  const { openWhatsapp, submitStoreVisit, resendVisitWhatsapp, savedVisit, clearSavedReceipt, isSubmitting, submitError } = useOrderSubmission({
     savedOrderNumber,
     setSavedOrderNumber,
     setShareNote,
@@ -379,7 +411,16 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
     total,
   });
 
-  const hasPinnedLocation = Boolean(accurateLocation?.latitude && accurateLocation?.longitude);
+  const hasPinnedLocation = Boolean(
+    accurateLocation &&
+      typeof accurateLocation.latitude === "number" &&
+      typeof accurateLocation.longitude === "number" &&
+      Number.isFinite(accurateLocation.latitude) &&
+      Number.isFinite(accurateLocation.longitude) &&
+      (accurateLocation.latitude !== 0 || accurateLocation.longitude !== 0) &&
+      !locationError
+  );
+  const isOrderSaved = Boolean(savedOrderNumber || shareNote);
   const detailsReady = Boolean(selectedStore) && hasPinnedLocation && (agencies.length === 0 || agencies.includes(agency));
 
   if (step === "coupons") {
@@ -412,16 +453,21 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
         ) : (
           <OrderInnerHeader
             title={step === "products" ? "Add products" : "Review order"}
-            onBack={() => {
-              setStep(step === "products" ? "details" : "products");
-              window.scrollTo({ top: 0 });
-            }}
+            onBack={
+              step === "send" && isOrderSaved
+                ? undefined
+                : () => {
+                  setStep(step === "products" ? "details" : "products");
+                  window.scrollTo({ top: 0 });
+                }
+            }
             selectedStore={activeStore}
             onRefresh={syncNow}
             isRefreshing={isSyncing}
+            visible={step === "products" ? catalogControlsVisible : true}
           />
         )}
-        <div className="mx-auto max-w-3xl px-2 pb-48 pt-4 sm:px-4 sm:pb-32 sm:pt-6 lg:max-w-[1440px] lg:px-6 xl:px-8">
+        <div className={`mx-auto max-w-3xl px-2 pt-4 sm:px-4 sm:pt-6 lg:max-w-[1440px] lg:px-6 xl:px-8 ${step === "details" ? "pb-10 sm:pb-12" : "pb-48 sm:pb-32"}`}>
           <div
             className={
               step === "send"
@@ -432,118 +478,61 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
             {/* Step 1: Outlet Selection & GPS Pin (Modular Extracted Component, Rule 1) */}
             {step === "details" && (
               <OrderStoreStep
-                state={state}
-                district={district}
-                city={city}
-                storeName={storeName}
-                storeId={storeId}
-                storeType={selectedStore?.type}
-                agency={agency}
-                states={states}
-                districts={districts}
-                cities={cities}
-                storeNames={storeNames}
-                storeOutlets={storeOutlets}
-                agencies={agencies}
-                onStateChange={onStateChange}
-                onDistrictChange={onDistrictChange}
-                onCityChange={onCityChange}
-                onStoreNameChange={onStoreNameChange}
-                onStoreIdChange={onStoreIdChange}
-                onAgencyChange={onAgencyChange}
-                accurateLocation={accurateLocation}
-                locating={locating}
-                locationError={locationError}
-                onCaptureLocation={captureLocation}
-                detailsReady={detailsReady}
-                onContinue={() => setStep("products")}
+                state={state} district={district} city={city} area={area}
+                storeName={storeName} storeId={storeId} storeType={selectedStore?.type} agency={agency}
+                states={states} districts={districts} cities={cities} areas={areas}
+                storeNames={storeNames} storeOutlets={storeOutlets} agencies={agencies}
+                onStateChange={onStateChange} onDistrictChange={onDistrictChange} onCityChange={onCityChange}
+                onAreaChange={onAreaChange} onStoreNameChange={onStoreNameChange} onStoreIdChange={onStoreIdChange}
+                onAgencyChange={onAgencyChange} accurateLocation={accurateLocation} locating={locating}
+                locationError={locationError} onCaptureLocation={captureLocation} detailsReady={detailsReady}
+                onContinue={() => setStep("products")} onLogStoreVisit={() => setVisitDialogOpen(true)}
               />
             )}
 
             {/* Step 2: Product Catalog & Cart (Extracted Component, Rule 1) */}
             {step === "products" && (
               <OrderCatalogStep
-                filteredProducts={filteredProducts}
-                categories={categories}
-                category={category}
-                search={search}
-                cart={cart}
-                selectedStore={activeStore}
-                onSetSearch={setSearch}
-                onSetCategory={setCategory}
-                onBackToDetails={() => setStep("details")}
-                onOpenProductSheet={openProductSheet}
-                onUpdateQuantity={updateQuantity}
-                onClearCart={clearCart}
+                filteredProducts={filteredProducts} categories={categories} category={category}
+                search={search} cart={cart} selectedStore={activeStore}
+                onSetSearch={setSearch} onSetCategory={setCategory}
+                onBackToDetails={() => setStep("details")} onOpenProductSheet={openProductSheet}
+                onUpdateQuantity={updateQuantity} onClearCart={clearCart}
                 priceFor={(product) => priceFor(product, activeStore)}
+                controlsVisible={catalogControlsVisible} onSearchFocusChange={setSearchFocused}
               />
             )}
 
             {/* Step 3: Review & Send Step (Extracted Component, Rule 1) */}
             {step === "send" && (
               <OrderSendStep
-                selectedStore={activeStore}
-                city={city}
-                agency={agency}
-                location={accurateLocation}
-                visitLocation={visitLocation}
-                cartDetails={cartDetails}
-                itemCount={itemCount}
-                offers={offers}
-                allCoupons={liveCoupons}
-                appliedCoupon={appliedCoupon ?? null}
-                appliedCode={appliedCode}
-                offerNote={offerNote}
-                subtotal={subtotal}
-                discount={discount}
-                camphorDiscount={discounts.camphorDiscountAmount}
-                camphorDiscountRate={discounts.camphorDiscountRate}
-                otherDiscount={discounts.otherDiscountAmount}
-                otherDiscountRate={discounts.otherDiscountRate}
-                couponDiscount={discounts.couponDiscountAmount}
-                gstAfterDiscount={gst}
-                total={total}
-                remark={remark}
-                shareNote={shareNote}
-                savedOrderNumber={savedOrderNumber}
-                savedShareToken={savedShareToken}
-                isSaved={Boolean(savedOrderNumber || shareNote)}
-                isSubmitting={isSubmitting}
-                submitError={submitError}
-                onSetRemark={setRemark}
-                onApplyCoupon={(code) => setAppliedCode(code)}
-                onSetOfferNote={setOfferNote}
-                onUpdateQuantity={updateQuantity}
-                onClearCart={clearCart}
-                onStartNextOrder={handleStartNextOrder}
-                onBackToProducts={() => setStep("products")}
-                onBackToDetails={() => setStep("details")}
-                onSendWhatsapp={openWhatsapp}
-                onViewAllCoupons={() => setStep("coupons")}
+                selectedStore={activeStore} city={city} agency={agency}
+                location={accurateLocation} visitLocation={visitLocation}
+                cartDetails={cartDetails} itemCount={itemCount}
+                offers={offers} allCoupons={liveCoupons} appliedCoupon={appliedCoupon ?? null}
+                appliedCode={appliedCode} offerNote={offerNote}
+                subtotal={subtotal} discount={discount}
+                camphorDiscount={discounts.camphorDiscountAmount} camphorDiscountRate={discounts.camphorDiscountRate}
+                otherDiscount={discounts.otherDiscountAmount} otherDiscountRate={discounts.otherDiscountRate}
+                couponDiscount={discounts.couponDiscountAmount} gstAfterDiscount={gst} total={total}
+                remark={remark} shareNote={shareNote} savedOrderNumber={savedOrderNumber}
+                isSaved={isOrderSaved} isSubmitting={isSubmitting} submitError={submitError}
+                onSetRemark={setRemark} onApplyCoupon={(code) => setAppliedCode(code)} onSetOfferNote={setOfferNote}
+                onUpdateQuantity={updateQuantity} onClearCart={clearCart} onStartNextOrder={handleStartNextOrder}
+                onBackToProducts={() => setStep("products")} onBackToDetails={() => setStep("details")}
+                onSendWhatsapp={openWhatsapp} onViewAllCoupons={() => setStep("coupons")}
               />
             )}
 
             {/* Desktop Sticky Cart / Outlet Summary Sidebar (Extracted Component, Rule 1) */}
             <OrderDesktopCartSidebar
-              step={step}
-              selectedStore={activeStore}
-              city={city}
-              accurateLocation={accurateLocation}
-              cartDetails={cartDetails}
-              itemCount={itemCount}
-              subtotal={subtotal}
-              gstAfterDiscount={gst}
-              total={total}
-              discount={discount}
-              camphorDiscount={discounts.camphorDiscountAmount}
-              camphorDiscountRate={discounts.camphorDiscountRate}
-              otherDiscount={discounts.otherDiscountAmount}
-              otherDiscountRate={discounts.otherDiscountRate}
-              couponDiscount={discounts.couponDiscountAmount}
-              couponCode={appliedCoupon?.code}
-              onUpdateQuantity={updateQuantity}
-              onClearCart={clearCart}
-              onContinueToSend={() => setStep("send")}
+              step={step} selectedStore={activeStore} city={city} accurateLocation={accurateLocation}
+              cartDetails={cartDetails} itemCount={itemCount} subtotal={subtotal} gstAfterDiscount={gst}
+              total={total} discount={discount}
+              camphorDiscount={discounts.camphorDiscountAmount} camphorDiscountRate={discounts.camphorDiscountRate}
+              otherDiscount={discounts.otherDiscountAmount} otherDiscountRate={discounts.otherDiscountRate}
+              couponDiscount={discounts.couponDiscountAmount} couponCode={appliedCoupon?.code}
+              onUpdateQuantity={updateQuantity} onClearCart={clearCart} onContinueToSend={() => setStep("send")}
             />
           </div>
         </div>
@@ -556,22 +545,39 @@ function OrderDeskScreen({ staffName }: { staffName: string }) {
           total={total}
           hasItems={cartDetails.length > 0}
           selectedStore={activeStore}
-          isSaved={Boolean(savedOrderNumber || shareNote)}
+          isSaved={isOrderSaved}
           isSubmitting={isSubmitting}
           onContinueToSend={() => setStep("send")}
           onSendWhatsapp={openWhatsapp}
           onStartNextOrder={handleStartNextOrder}
         />
 
-        {/* Product Details Sheet Dialog (Extracted Component, Rule 1) */}
-        <OrderProductDialog
-          product={activeProduct}
-          price={activeProduct ? priceFor(activeProduct, selectedStore) : undefined}
-          quantity={sheetQuantity}
-          inCart={cart.some((line) => line.productId === activeProduct?.id)}
-          onQuantityChange={setSheetQuantity}
-          onConfirm={confirmProductSheet}
-          onClose={() => setActiveProductId(null)}
+        {/* Product Details Sheet Dialog (Keyed per product so modal state & Specification always reset cleanly) */}
+        {activeProduct && (
+          <OrderProductDialog
+            key={activeProduct.id}
+            product={activeProduct}
+            price={priceFor(activeProduct, selectedStore)}
+            quantity={sheetQuantity}
+            specification={sheetSpec}
+            inCart={cart.some((line) => line.productId === activeProduct.id)}
+            onQuantityChange={setSheetQuantity}
+            onSpecificationChange={setSheetSpec}
+            onConfirm={confirmProductSheet}
+            onClose={() => setActiveProductId(null)}
+          />
+        )}
+        <StoreVisitDialog
+          open={visitDialogOpen}
+          selectedStore={activeStore}
+          accurateLocation={accurateLocation}
+          savedVisit={savedVisit}
+          isSubmitting={isSubmitting}
+          submitError={submitError}
+          onClose={() => setVisitDialogOpen(false)}
+          onSubmitVisit={submitStoreVisit}
+          onResendWhatsapp={resendVisitWhatsapp}
+          onStartNextOrder={handleStartNextOrder}
         />
       </div>
     </main>

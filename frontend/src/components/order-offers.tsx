@@ -19,6 +19,8 @@ export interface OffersCardProps {
   onApply: (code: string) => void;
   agency?: string | undefined;
   onViewAllCoupons?: (() => void) | undefined;
+  title?: string | undefined;
+  wrapperClassName?: string | undefined;
 }
 
 /**
@@ -36,6 +38,8 @@ export function OffersCard({
   onApply,
   agency,
   onViewAllCoupons,
+  title,
+  wrapperClassName,
 }: OffersCardProps) {
   const couponsPool = allCoupons && allCoupons.length > 0 ? allCoupons : offers;
   const today = todayIso();
@@ -74,9 +78,9 @@ export function OffersCard({
     ? { coupon: appliedCouponItem, savings: appliedDiscountAmount }
     : eligibleCoupons[0] || null;
 
-  if (!couponsPool.length && !note) return null;
+  if (!validCoupons.length && !note) return null;
 
-  return (
+  const content = (
     <div className="space-y-3">
       {/* Optional Note Banner */}
       {note && (
@@ -86,6 +90,7 @@ export function OffersCard({
       )}
 
       {/* Coupon Strip with sleek neutral grey background */}
+      {validCoupons.length > 0 && (
       <div
         className={`rounded-xl border p-2.5 sm:p-3.5 shadow-2xs transition-all ${
           appliedCouponItem
@@ -175,6 +180,20 @@ export function OffersCard({
           </div>
         </div>
       </div>
+      )}
+    </div>
+  );
+
+  if (!wrapperClassName && !title) return content;
+
+  return (
+    <div className={wrapperClassName}>
+      {title && (
+        <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+          {title}
+        </h3>
+      )}
+      {content}
     </div>
   );
 }
@@ -246,6 +265,15 @@ export function PriceBreakdown({
           {effectiveCouponDiscount > 0 ? `−${formatRupees(effectiveCouponDiscount)}` : "₹0.00"}
         </span>
       </div>
+
+      {totalSavings > 0 && (
+        <div className="flex items-center justify-between text-muted-foreground border-t border-dashed border-border/70 pt-1.5">
+          <span>Taxable subtotal</span>
+          <span className="tabular-nums font-medium">
+            {formatRupees(Math.max(0, subtotal - totalSavings))}
+          </span>
+        </div>
+      )}
 
       <div className="flex items-center justify-between text-muted-foreground">
         <span>GST tax</span>

@@ -24,6 +24,11 @@ import { ChevronDown, History, LogOut, RefreshCw, User } from "lucide-react";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useCompanyInfo } from "@/hooks/useAuth";
 import { SafeImage } from "@/components/ui/safe-image";
+import {
+  resolveStaffDisplayName,
+  resolveStaffFirstInitial,
+  resolveStaffFirstName,
+} from "@/lib/staff-display";
 
 /**
  * Clickable staff profile button that opens an account & logout dropdown menu (Rule 3 & Rule 4).
@@ -35,14 +40,23 @@ export function FieldProfileDropdown() {
   const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false);
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
 
+  const roleFallback = user?.role === "admin" ? "Admin" : user?.role === "marketing" ? "Marketing person" : (user?.role || "Marketing person");
+
   const staff = user
     ? {
-        name: user.name || (user.role === "admin" ? "Admin" : "Field Marketing"),
+        name: resolveStaffDisplayName(user.name, user.phone, roleFallback),
+        firstName: resolveStaffFirstName(user.name, user.phone, roleFallback),
         phone: user.phone,
-        role: user.role === "admin" ? "Admin" : user.role === "marketing" ? "Marketing person" : user.role,
+        role: roleFallback,
         agency: user.district ? `${user.district}, ${user.state || ""}` : "All agencies",
       }
-    : currentStaff;
+    : currentStaff
+    ? {
+        ...currentStaff,
+        name: resolveStaffDisplayName(currentStaff.name, currentStaff.phone, currentStaff.role || "Marketing person"),
+        firstName: resolveStaffFirstName(currentStaff.name, currentStaff.phone, currentStaff.role || "Marketing person"),
+      }
+    : null;
 
   if (!staff) {
     return (
@@ -52,18 +66,8 @@ export function FieldProfileDropdown() {
     );
   }
 
-  const singleInitial = (staff.name ?? "S")
-    .trim()
-    .charAt(0)
-    .toUpperCase() || "S";
-
-  const initials = (staff.name ?? "GK")
-    .split(" ")
-    .filter(Boolean)
-    .map((p) => p[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  // Always show the first alphabetic letter of the staff's first name (never numeric phone digits)
+  const firstLetter = resolveStaffFirstInitial(staff.name, staff.phone, staff.role || "Marketing person");
 
   const avatarPhoto = user?.photo;
 
@@ -94,18 +98,18 @@ export function FieldProfileDropdown() {
                 className="size-full rounded-full object-cover"
                 fallback={
                   <span className="grid size-full place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">
-                    {singleInitial}
+                    {firstLetter}
                   </span>
                 }
               />
               <span
-                className="absolute bottom-0 right-0 size-2.5 rounded-full bg-emerald-500 ring-2 ring-background"
+                className="absolute bottom-0 right-0 size-2.5 rounded-full bg-success ring-2 ring-background"
                 aria-label="Active status"
                 title="Active"
               />
             </div>
 
-            {/* Laptop / Desktop View (>= lg): Pill UI with Avatar, Signed in as & Name */}
+            {/* Laptop / Desktop View (>= lg): Pill UI with Avatar, Signed in as & First Name */}
             <div className="hidden lg:flex items-center gap-2.5 rounded-full border border-border/80 bg-background/80 py-1 pl-1 pr-3 shadow-2xs backdrop-blur-xs transition-colors hover:border-primary/40 hover:bg-secondary/60">
               <SafeImage
                 src={avatarPhoto}
@@ -113,14 +117,14 @@ export function FieldProfileDropdown() {
                 className="size-7 shrink-0 rounded-full object-cover border border-primary/20"
                 fallback={
                   <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[11px] font-bold text-primary">
-                    {singleInitial}
+                    {firstLetter}
                   </span>
                 }
               />
               <div className="flex flex-col text-left min-w-0 pr-0.5">
                 <span className="text-[10px] text-muted-foreground leading-tight">Signed in as</span>
                 <span className="max-w-[160px] truncate text-xs font-semibold text-foreground leading-tight">
-                  {staff.name}
+                  {staff.firstName}
                 </span>
               </div>
               <ChevronDown className="size-3.5 text-muted-foreground shrink-0" />
@@ -137,7 +141,7 @@ export function FieldProfileDropdown() {
                 className="size-9 shrink-0 rounded-full object-cover border border-primary/20"
                 fallback={
                   <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/15 text-xs font-bold text-primary">
-                    {initials}
+                    {firstLetter}
                   </span>
                 }
               />

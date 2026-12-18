@@ -215,7 +215,7 @@ export async function convertMultipleProductsToWebp(req: Request, res: Response,
 }
 
 /**
- * Multer middleware configured for spreadsheet imports (CSV, Excel .xlsx, .xls) (Rule 8: Hardened Security).
+ * Multer middleware configured for CSV imports (Rule 8: Hardened Security).
  */
 export const uploadSpreadsheet = multer({
   storage: multer.memoryStorage(),
@@ -224,11 +224,10 @@ export const uploadSpreadsheet = multer({
   },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    const allowed = [".csv", ".xlsx"];
-    if (allowed.includes(ext)) {
+    if (ext === ".csv") {
       cb(null, true);
     } else {
-      cb(new Error("Invalid file format. Please upload a .csv or .xlsx spreadsheet."));
+      cb(new Error("Invalid file format. Please upload a .csv file."));
     }
   },
 });

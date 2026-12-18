@@ -18,9 +18,11 @@ Server path on Hostinger VPS (`srv2242546`): `/var/www/gopalcamphor/Gopal-Campho
 
 *(See also [frontend/README.md](./frontend/README.md) for frontend scripts.)*
 
-## MongoDB Setup (Create Admin User)
+## MongoDB Setup (Localhost & VPS Authentication)
 
-Open `mongosh` on your MongoDB server (local or Hostinger VPS) and create the `GopalAdmin` root admin user inside the `admin` database:
+### 1. Create the `GopalAdmin` User (Before Enabling Auth)
+<!-- mongosh -u GopalAdmin -p --authenticationDatabase admin -->
+Open `mongosh` on your MongoDB server (`127.0.0.1:27017`) and create the `GopalAdmin` root admin user inside the `admin` database:
 
 ```sh
 mongosh
@@ -38,10 +40,42 @@ db.createUser({
 })
 ```
 
+### 2. Enable MongoDB Authentication on Localhost
+
+- **Windows** (`C:\Program Files\MongoDB\Server\<version>\bin\mongod.cfg`):
+  Uncomment or add:
+  ```yaml
+  security:
+    authorization: enabled
+  ```
+  Then restart the **MongoDB Server** service (`Restart-Service MongoDB` in Administrator PowerShell, or via `services.msc`).
+
+- **Linux / Ubuntu** (`/etc/mongod.conf`):
+  Uncomment or add:
+  ```yaml
+  security:
+    authorization: enabled
+  ```
+  Then restart MongoDB (`sudo systemctl restart mongod`).
+
+### 3. Connect with `mongosh` & Configure `backend/.env`
+
+Log in using `-u GopalAdmin` with password `GopalVirexa2026`:
+
+```sh
+mongosh -u GopalAdmin -p --authenticationDatabase admin
+```
+
+Or connect directly to the `GopalCamphor` database:
+
+```sh
+mongosh "mongodb://GopalAdmin:GopalVirexa2026@127.0.0.1:27017/GopalCamphor?authSource=admin"
+```
+
 When MongoDB authentication (`security.authorization: enabled`) is turned on, connect from `backend/.env` using `authSource=admin`:
 
 ```env
-MONGO_URI=mongodb://GopalAdmin:GopalVirexa2026@127.0.0.1:27017/gopal_camphor_logistics?authSource=admin
+MONGO_URI=mongodb://GopalAdmin:GopalVirexa2026@127.0.0.1:27017/GopalCamphor?authSource=admin
 ```
 
 ### Production Environment Configuration (`marketing.gopalcamphor.in`)
@@ -53,12 +87,12 @@ On Hostinger VPS (`/var/www/gopalcamphor/Gopal-Camphor-Logistics`), activate pro
 ```env
 NODE_ENV=production
 PORT=5000
-MONGODB_URI=mongodb://GopalCamphor:Gopal2026@127.0.0.1:27017/GopalCamphor?authSource=GopalCamphor
+MONGODB_URI=mongodb://GopalAdmin:GopalVirexa2026@127.0.0.1:27017/GopalCamphor?authSource=admin
 JWT_SECRET=replace_with_strong_random_secret_in_production_min_32_chars
 COOKIE_NAME=token
 COOKIE_SECRET=replace_with_strong_cookie_secret_in_production
 CLIENT_URL=https://marketing.gopalcamphor.in
-CORS_ORIGINS=https://marketing.gopalcamphor.in,https://gopalcamphor.in,https://www.gopalcamphor.in
+CORS_ORIGINS=https://marketing.gopalcamphor.in,https://www.marketing.gopalcamphor.in,https://gopalcamphor.in,https://www.gopalcamphor.in
 COOKIE_SAME_SITE=lax
 COOKIE_SECURE=true
 ```
@@ -72,12 +106,12 @@ VITE_WHATSAPP_TARGET_PHONE=919944943241
 VITE_APP_ENV=production
 VITE_PORT=3000
 VITE_BACKEND_TARGET=https://marketing.gopalcamphor.in
-VITE_API_URL=https://marketing.gopalcamphor.in
+VITE_API_URL=https://marketing.gopalcamphor.in/api
 VITE_WS_URL=wss://marketing.gopalcamphor.in/ws
 VITE_PUBLIC_APP_URL=https://marketing.gopalcamphor.in
 ```
 
-*(Ensure the `GopalCamphor` database user is created on MongoDB with database role `readWrite` / `dbOwner` on `GopalCamphor`.)*
+*(Authenticated via `GopalAdmin` on the `admin` database (`authSource=admin`) targeting the `GopalCamphor` database.)*
 
 ## Environment Variables
 
@@ -147,4 +181,16 @@ Pushing to `master` triggers `.github/workflows/deploy.yml`, which:
 1. Typechecks and builds both `backend` and `frontend` (`NITRO_PRESET=node_server`).
 2. Connects to the Hostinger VPS over SSH using GitHub repository secrets (`HOSTINGER_HOST`, `HOSTINGER_USER`, `HOSTINGER_SSH_KEY`, and optional `HOSTINGER_PORT` / `HOSTINGER_APP_DIR`, defaulting to `/var/www/gopalcamphor/Gopal-Camphor-Logistics`).
 3. Preserves server-side `backend/.env` and `frontend/.env` files across `git reset --hard`, rebuilds, reloads PM2 via `ecosystem.config.cjs`, and checks `/health` and `/`.
+
+### Nginx Reverse Proxy & SSL (`marketing.gopalcamphor.in`)
+
+Use [`nginx/marketing.gopalcamphor.in.conf`](./nginx/marketing.gopalcamphor.in.conf) (note the required `.conf` extension for `include /etc/nginx/sites-enabled/*.conf;`):
+
+```sh
+sudo cp /var/www/gopalcamphor/Gopal-Camphor-Logistics/nginx/marketing.gopalcamphor.in.conf /etc/nginx/sites-available/marketing.conf
+sudo ln -sf /etc/nginx/sites-available/marketing.conf /etc/nginx/sites-enabled/marketing.conf
+sudo nginx -t
+sudo systemctl restart nginx
+sudo certbot --nginx -d marketing.gopalcamphor.in
+```
 

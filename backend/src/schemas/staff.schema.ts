@@ -9,7 +9,11 @@ export const createStaffSchema = z.object({
     .string()
     .trim()
     .min(2, "Staff name must be at least 2 characters")
-    .max(100, "Staff name cannot exceed 100 characters"),
+    .max(100, "Staff name cannot exceed 100 characters")
+    .refine(
+      (val) => !/^[+\d\s().-]{6,}$/.test(val),
+      "Staff name cannot be a phone number"
+    ),
   role: z.enum(USER_ROLES, {
     errorMap: () => ({ message: "Please select a valid role (admin, marketing, shop, agency, account)" }),
   }),
@@ -65,6 +69,10 @@ export const updateStaffSchema = z.object({
     .trim()
     .min(2, "Staff name must be at least 2 characters")
     .max(100, "Staff name cannot exceed 100 characters")
+    .refine(
+      (val) => !/^[+\d\s().-]{6,}$/.test(val),
+      "Staff name cannot be a phone number"
+    )
     .optional(),
   role: z.enum(USER_ROLES).optional(),
   address: z

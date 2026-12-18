@@ -8,6 +8,7 @@ import type { AccurateLocation } from "@/lib/use-accurate-geolocation";
 interface CartLineItem {
   productId: string;
   quantity: number;
+  specification?: string | undefined;
   product: { id: string; name: string; code?: string | undefined; unit: string };
   price: { amount: number; gstRate: number } | undefined;
   lineTotal: number;
@@ -154,6 +155,11 @@ export function OrderDesktopCartSidebar({
                       <p className="mt-0.5 text-[10px] text-muted-foreground">
                         {formatRupees(line.price?.amount ?? 0)} / {line.product.unit}
                       </p>
+                      {line.specification?.trim() && (
+                        <p className="mt-0.5 truncate text-[10px] text-primary font-medium" title={line.specification}>
+                          Spec: {line.specification.trim()}
+                        </p>
+                      )}
                     </div>
                     <QuantityStepper
                       label={line.product.name}

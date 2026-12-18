@@ -1,8 +1,8 @@
-import { APP_CONFIG } from "@/lib/config";
+import { APP_CONFIG, resolveApiUrl } from "@/lib/config";
 import { formatRupees, type Store } from "@/lib/workspace-data";
 import type { AccurateLocation } from "@/lib/use-accurate-geolocation";
 import type { ClientCreateOrderInput } from "@/lib/order-api";
-import { orderTotals, type Order } from "@/lib/orders";
+import { computeDiscountedOrderGst, isCamphorProductLine, orderTotals, type Order } from "@/lib/orders";
 
 export interface WhatsappOrderParams {
   orderNumber: string;
@@ -16,6 +16,7 @@ export interface WhatsappOrderParams {
   cartDetails: Array<{
     product: { name: string };
     quantity: number;
+    specification?: string | undefined;
     lineTotal: number;
   }>;
   subtotal: number;
@@ -30,6 +31,7 @@ export interface WhatsappOrderParams {
   total: number;
   appliedCoupon?: { code: string; title: string } | null | undefined;
   remark: string;
+  orderType?: "order" | "visit" | undefined;
 }
 
 export interface CreateOrderPayloadParams {
@@ -38,10 +40,12 @@ export interface CreateOrderPayloadParams {
   district: string;
   city: string;
   agency: string;
+  orderType?: "order" | "visit" | undefined;
   cartDetails: Array<{
     product: { id: string; code?: string | undefined; category?: string | undefined; name: string; unit?: string | undefined };
     price?: { amount: number; gstRate?: number | undefined } | undefined;
     quantity: number;
+    specification?: string | undefined;
     lineTotal: number;
   }>;
   discount: number;
@@ -79,31 +83,35 @@ export interface OrderDiscountsBreakdown {
   otherDiscountAmount: number;
   couponDiscountAmount: number;
   totalDiscount: number;
+  netSubtotal: number;
+  gstAfterDiscount: number;
   finalTotal: number;
 }
 
 /**
- * Calculates itemized store discounts (Camphor discount %, Other product discount %)
- * alongside any applied coupon discount to produce an authoritative financial summary (Rule 1, Rule 9).
+ * Calculates itemized store discounts (Camphor %, Other %), coupon discount,
+ * post-discount taxable subtotal, GST after discounts, and final order total (Rule 1, Rule 9).
  */
 export function calculateStoreOrderDiscounts(params: {
-  cartDetails: Array<{ lineTotal: number; product: { category?: string | undefined; name: string } }>;
+  cartDetails: Array<{
+    lineTotal: number;
+    price?: { gstRate?: number | undefined } | undefined;
+    gstRate?: number | undefined;
+    product: { category?: string | undefined; name: string };
+  }>;
   store?: Store | undefined;
   subtotal: number;
-  gst: number;
+  gst?: number;
   appliedCoupon?: { code: string; type: string; value: number; maxDiscount?: number | null | undefined } | null | undefined;
   isCouponValid?: boolean | undefined;
 }): OrderDiscountsBreakdown {
-  const { cartDetails, store, subtotal, gst, appliedCoupon, isCouponValid } = params;
+  const { cartDetails, store, subtotal, gst = 0, appliedCoupon, isCouponValid } = params;
 
   let camphorSubtotal = 0;
   let otherSubtotal = 0;
 
   for (const line of cartDetails) {
-    const cat = (line.product.category || "").toLowerCase().trim();
-    const name = (line.product.name || "").toLowerCase().trim();
-    const isCamphor = cat.includes("camphor") || name.includes("camphor") || name.includes("karpooram");
-    if (isCamphor) {
+    if (isCamphorProductLine(line.product.name, line.product.category)) {
       camphorSubtotal += line.lineTotal;
     } else {
       otherSubtotal += line.lineTotal;
@@ -111,7 +119,7 @@ export function calculateStoreOrderDiscounts(params: {
   }
 
   const camphorDiscountRate = store?.camphorDiscount ?? 0;
-  const otherDiscountRate = store?.otherDiscount ?? (store as any)?.otherProductDiscount ?? 0;
+  const otherDiscountRate = store?.otherDiscount ?? store?.otherProductDiscount ?? 0;
 
   const camphorDiscountAmount = Math.round((camphorSubtotal * (camphorDiscountRate / 100)) * 100) / 100;
   const otherDiscountAmount = Math.round((otherSubtotal * (otherDiscountRate / 100)) * 100) / 100;
@@ -127,7 +135,31 @@ export function calculateStoreOrderDiscounts(params: {
     subtotal,
     Math.round((camphorDiscountAmount + otherDiscountAmount + couponDiscountAmount) * 100) / 100
   );
-  const finalTotal = Math.max(0, Math.round((subtotal - totalDiscount + gst) * 100) / 100);
+  const netSubtotal = Math.max(0, Math.round((subtotal - totalDiscount) * 100) / 100);
+
+  const hasPerLineGstRates = cartDetails.some(
+    (line) => typeof line.price?.gstRate === "number" || typeof line.gstRate === "number"
+  );
+
+  const gstAfterDiscount = hasPerLineGstRates
+    ? computeDiscountedOrderGst(
+        cartDetails.map((line) => ({
+          name: line.product.name,
+          category: line.product.category,
+          lineTotal: line.lineTotal,
+          gstRate: line.price?.gstRate ?? line.gstRate ?? 0,
+        })),
+        {
+          camphorDiscount: camphorDiscountAmount,
+          otherDiscount: otherDiscountAmount,
+          totalDiscount,
+        }
+      )
+    : subtotal > 0
+      ? Math.round((gst * (netSubtotal / subtotal)) * 100) / 100
+      : 0;
+
+  const finalTotal = Math.max(0, Math.round((netSubtotal + gstAfterDiscount) * 100) / 100);
 
   return {
     camphorSubtotal,
@@ -138,6 +170,8 @@ export function calculateStoreOrderDiscounts(params: {
     otherDiscountAmount,
     couponDiscountAmount,
     totalDiscount,
+    netSubtotal,
+    gstAfterDiscount,
     finalTotal,
   };
 }
@@ -149,6 +183,7 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
     district,
     city,
     agency,
+    orderType = "order",
     cartDetails,
     discount,
     camphorDiscount,
@@ -178,6 +213,9 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
     (visitLocation && visitLocation !== "Not captured" ? visitLocation : "") ||
     `${selectedStore.name}, ${selectedStore.area ? `${selectedStore.area}, ` : ""}${resolvedCity}`;
 
+  const isVisit = orderType === "visit";
+  const resolvedRemark = isVisit ? remark.trim() || "Store visited" : remark.trim();
+
   return {
     storeId: selectedStore.id,
     storeName: selectedStore.name,
@@ -186,25 +224,29 @@ export function buildOrderApiPayload(params: CreateOrderPayloadParams): ClientCr
     city: resolvedCity,
     area: selectedStore.area || "",
     agency,
-    lines: cartDetails.map((l) => ({
-      productId: l.product.id,
-      name: l.product.name,
-      unit: l.product.unit || "unit",
-      quantity: l.quantity,
-      unitPrice: l.price?.amount ?? 0,
-      gstRate: l.price?.gstRate ?? 0,
-      ...(l.product.code ? { code: l.product.code } : {}),
-      ...(l.product.category ? { category: l.product.category } : {}),
-    })),
-    discount,
-    camphorDiscount: camphorDiscount ?? 0,
-    otherDiscount: otherDiscount ?? 0,
-    couponDiscount: couponDiscount ?? 0,
-    ...(appliedCoupon?.code ? { couponCode: appliedCoupon.code } : {}),
-    ...(appliedCoupon?.title ? { couponTitle: appliedCoupon.title } : {}),
-    ...(appliedCoupon?.type ? { discountType: appliedCoupon.type } : {}),
-    ...(appliedCoupon?.value ? { discountValue: appliedCoupon.value } : {}),
-    ...(remark.trim() ? { remark: remark.trim() } : {}),
+    orderType: isVisit ? "visit" : "order",
+    lines: isVisit
+      ? []
+      : cartDetails.map((l) => ({
+          productId: l.product.id,
+          name: l.product.name,
+          unit: l.product.unit || "unit",
+          quantity: l.quantity,
+          unitPrice: l.price?.amount ?? 0,
+          gstRate: l.price?.gstRate ?? 0,
+          ...(l.product.code ? { code: l.product.code } : {}),
+          ...(l.product.category ? { category: l.product.category } : {}),
+          ...(l.specification?.trim() ? { specification: l.specification.trim() } : {}),
+        })),
+    discount: isVisit ? 0 : discount,
+    camphorDiscount: isVisit ? 0 : camphorDiscount ?? 0,
+    otherDiscount: isVisit ? 0 : otherDiscount ?? 0,
+    couponDiscount: isVisit ? 0 : couponDiscount ?? 0,
+    ...(isVisit || !appliedCoupon?.code ? {} : { couponCode: appliedCoupon.code }),
+    ...(isVisit || !appliedCoupon?.title ? {} : { couponTitle: appliedCoupon.title }),
+    ...(isVisit || !appliedCoupon?.type ? {} : { discountType: appliedCoupon.type }),
+    ...(isVisit || !appliedCoupon?.value ? {} : { discountValue: appliedCoupon.value }),
+    ...(resolvedRemark ? { remark: resolvedRemark } : {}),
     visitLocation: address,
     latitude,
     longitude,
@@ -240,6 +282,7 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     total,
     appliedCoupon,
     remark,
+    orderType = "order",
   } = params;
 
   const origin =
@@ -250,9 +293,8 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
       ? window.location.origin
       : "");
 
-  const excelBase = APP_CONFIG.apiUrl.replace(/\/+$/, "") || origin;
   const tokenQs = shareToken ? `?token=${encodeURIComponent(shareToken)}` : "";
-  const excelUrl = `${excelBase}/api/orders/${orderNumber}/excel${tokenQs}`;
+  const excelUrl = resolveApiUrl(`/api/orders/${orderNumber}/excel${tokenQs}`, APP_CONFIG.apiUrl || origin);
   const cityKey = (city || selectedStore?.city || "").toLowerCase().trim();
   const fallbackCoords = STORE_CITY_COORDINATES[cityKey] || { lat: 11.016844, lng: 76.955832 };
   const effectiveLat = accurateLocation?.latitude ?? fallbackCoords.lat;
@@ -260,6 +302,26 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
   const locationUrl =
     accurateLocation?.mapsUrl ||
     `https://www.google.com/maps?q=${effectiveLat},${effectiveLng}`;
+
+  const targetWhatsApp = APP_CONFIG.whatsappTargetPhone;
+  if (orderType === "visit" || cartDetails.length === 0) {
+    const visitNotes = remark.trim() || "Store visited";
+    const visitLines = [
+      `*GOPAL KARPOORAM — STORE VISIT UPDATE*`,
+      `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
+      `📌 *Visit Ref:* ${orderNumber}`,
+      `🏪 *Store:* ${selectedStore?.name ?? ""} (${[selectedStore?.state, selectedStore?.district, city, selectedStore?.area].filter(Boolean).join(", ")})`,
+      `🏷️ *Price Category:* ${agency}`,
+      `👤 *Visited by:* ${staffName}`,
+      `📋 *Status:* Store Visited (No Order)`,
+      "",
+      locationUrl ? `📍 *Verified Store Visit GPS Proof:*\n${locationUrl}` : `📍 *Visit Location:*\n${visitLocation || "Recorded"}`,
+      "",
+      `📝 *Visit Notes / Remark:*`,
+      visitNotes,
+    ];
+    return `https://wa.me/${targetWhatsApp}?text=${encodeURIComponent(visitLines.join("\n"))}`;
+  }
 
   const lines = [
     `*GOPAL KARPOORAM — SALES ORDER CONFIRMATION*`,
@@ -274,9 +336,12 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     `📊 *Download Order Details (Excel Sheet):*\n${excelUrl}`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `*ITEMS ORDERED:*`,
-    ...cartDetails.map(
-      (line) => `• ${line.product.name} × ${line.quantity} — ${formatRupees(line.lineTotal)}`,
-    ),
+    ...cartDetails.map((line) => {
+      const spec = line.specification?.trim();
+      return spec
+        ? `• ${line.product.name} × ${line.quantity} — ${formatRupees(line.lineTotal)}\n  _Spec: ${spec}_`
+        : `• ${line.product.name} × ${line.quantity} — ${formatRupees(line.lineTotal)}`;
+    }),
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     `Subtotal: ${formatRupees(subtotal)}`,
     `Camphor Discount${camphorDiscountRate ? ` (${camphorDiscountRate}%)` : ""}: ${camphorDiscount && camphorDiscount > 0 ? `-${formatRupees(camphorDiscount)}` : "₹0.00"}`,
@@ -290,7 +355,6 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     excelUrl,
   ];
 
-  const targetWhatsApp = APP_CONFIG.whatsappTargetPhone;
   return `https://wa.me/${targetWhatsApp}?text=${encodeURIComponent(lines.join("\n"))}`;
 }
 
@@ -299,7 +363,16 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
  */
 export function buildWhatsappUrlFromOrder(
   order: Order,
-  matchedStore?: Store | { state?: string | undefined; district?: string | undefined; name?: string | undefined; area?: string | undefined }
+  matchedStore?:
+    | Store
+    | {
+        state?: string | undefined;
+        district?: string | undefined;
+        name?: string | undefined;
+        area?: string | undefined;
+        camphorDiscount?: number | undefined;
+        otherDiscount?: number | undefined;
+      }
 ): string {
   const t = orderTotals(order);
   const state = matchedStore?.state || "";
@@ -339,14 +412,15 @@ export function buildWhatsappUrlFromOrder(
     cartDetails: order.lines.map((l) => ({
       product: { name: l.name },
       quantity: l.quantity,
+      ...(l.specification ? { specification: l.specification } : {}),
       lineTotal: l.unitPrice * l.quantity,
     })),
     subtotal: t.subtotal,
     discount: t.discount,
     camphorDiscount: order.camphorDiscount,
-    camphorDiscountRate: (matchedStore as any)?.camphorDiscount,
+    camphorDiscountRate: matchedStore?.camphorDiscount,
     otherDiscount: order.otherDiscount,
-    otherDiscountRate: (matchedStore as any)?.otherDiscount,
+    otherDiscountRate: matchedStore?.otherDiscount,
     couponDiscount: t.couponDiscount,
     gstAfterDiscount: t.gst,
     total: t.total,
@@ -354,6 +428,7 @@ export function buildWhatsappUrlFromOrder(
       ? { code: order.couponCode, title: order.couponTitle || order.couponCode }
       : null,
     remark: order.remark || "",
+    orderType: order.orderType,
   });
 }
 

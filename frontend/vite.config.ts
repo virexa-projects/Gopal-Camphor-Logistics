@@ -123,7 +123,7 @@ export default defineConfig(({ command, mode }) => {
       ...(command === "build"
         ? [
             nitro({
-              defaultPreset: "cloudflare-module",
+              defaultPreset: env["NITRO_PRESET"] || process.env["NITRO_PRESET"] || "node_server",
             }),
           ]
         : []),

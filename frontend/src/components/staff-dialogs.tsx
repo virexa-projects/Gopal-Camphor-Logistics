@@ -140,8 +140,8 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
       setPhoto(res.photoUrl);
       setPreviewUrl(res.photoUrl);
       toast.success("Profile photo uploaded successfully");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to upload photo");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to upload photo");
       setPreviewUrl(photo); // Revert to previous photo on failure
     } finally {
       URL.revokeObjectURL(localBlob);
@@ -160,7 +160,11 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
     e.preventDefault();
     const newErrors: Record<string, string> = {};
 
-    if (!name.trim()) newErrors["name"] = "Full name is required";
+    if (!name.trim()) {
+      newErrors["name"] = "Full name is required";
+    } else if (/^[+\d\s()-]{6,}$/.test(name.trim())) {
+      newErrors["name"] = "Enter the staff member's name, not a phone number";
+    }
     if (!isEditing) {
       const cleanPhone = phone.replace(/\D/g, "");
       if (cleanPhone.length < 10) newErrors["phone"] = "Enter a valid 10-digit phone number";
@@ -306,7 +310,7 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
               <label className="block text-xs font-semibold text-muted-foreground mb-1">Role</label>
               <DropdownSelect
                 value={role}
-                onChange={(val: any) => setRole(val)}
+                onChange={(val) => setRole(val as StaffItem["role"])}
                 options={[
                   { value: "marketing", label: "Marketing" },
                   { value: "admin", label: "Admin" },
@@ -322,7 +326,7 @@ export function StaffDrawer({ open, staff, onClose, onSaveCreate, onSaveUpdate, 
               <label className="block text-xs font-semibold text-muted-foreground mb-1">Status</label>
               <DropdownSelect
                 value={status}
-                onChange={(val: any) => setStatus(val)}
+                onChange={(val) => setStatus(val as "active" | "inactive")}
                 options={[
                   { value: "active", label: "Active" },
                   { value: "inactive", label: "Inactive" },

@@ -1,6 +1,5 @@
 import * as React from "react";
 import { useFormik } from "formik";
-import { z } from "zod";
 import {
   Sheet,
   SheetContent,
@@ -11,60 +10,14 @@ import {
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { validateWithZod } from "@/lib/zod-formik";
-import { Store as StoreIcon, Save, Plus, Loader2, ArrowLeft } from "lucide-react";
+import { storeClientSchema, toStoreMutationPayload, type StoreFormValues } from "@/lib/store-form";
+import { Store as StoreIcon, Save, Loader2, ArrowLeft } from "lucide-react";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import type { StoreItem, CreateStorePayload, UpdateStorePayload } from "@/lib/store-api";
 import { useQuickAddLocationMutation } from "@/hooks/useLocations";
 import { useStoreLocations } from "@/hooks/useStoreLocations";
 import { StorePreviewContent } from "@/components/store-preview-content";
-
-const storeClientSchema = z.object({
-  name: z
-    .string({ required_error: "Store name is required" })
-    .trim()
-    .min(2, "Store name must be at least 2 characters")
-    .max(120, "Store name cannot exceed 120 characters"),
-  area: z
-    .string({ required_error: "Area / locality is required" })
-    .trim()
-    .min(2, "Area must be at least 2 characters")
-    .max(120, "Area cannot exceed 120 characters"),
-  city: z
-    .string({ required_error: "City is required" })
-    .trim()
-    .min(2, "City must be at least 2 characters")
-    .max(80, "City cannot exceed 80 characters"),
-  state: z
-    .string({ required_error: "State is required" })
-    .trim()
-    .min(2, "State must be at least 2 characters")
-    .max(80, "State cannot exceed 80 characters"),
-  district: z
-    .string({ required_error: "District is required" })
-    .trim()
-    .min(2, "District is required")
-    .max(80, "District cannot exceed 80 characters"),
-  address: z.string().trim().max(255).optional(),
-  contactPhone: z
-    .string()
-    .trim()
-    .regex(/^[0-9+\-\s()]*$/, "Please enter a valid phone number")
-    .max(20, "Phone cannot exceed 20 characters")
-    .optional(),
-  gst: z
-    .string()
-    .trim()
-    .max(20, "GSTIN cannot exceed 20 characters")
-    .optional(),
-  type: z.enum(["agency", "store"]),
-  status: z.enum(["active", "inactive"]),
-  camphorDiscount: z.coerce.number().min(0, "Camphor discount cannot be negative").max(100, "Discount cannot exceed 100%").optional().default(0),
-  otherDiscount: z.coerce.number().min(0, "Other product discount cannot be negative").max(100, "Discount cannot exceed 100%").optional().default(0),
-});
-
-type StoreFormValues = z.infer<typeof storeClientSchema>;
 
 interface StoreDrawerProps {
   open: boolean;
@@ -136,6 +89,7 @@ export function StoreDrawer({
       district: store?.district || "",
       address: store?.address || "",
       contactPhone: store?.contactPhone || "",
+      contactPhone2: store?.contactPhone2 || "",
       gst: store?.gst || "",
       type: store?.type || "store",
       status: store?.status || "active",
@@ -154,38 +108,11 @@ export function StoreDrawer({
           })
           .catch(() => {});
 
+        const payload = toStoreMutationPayload(values);
         if (isEditing && store) {
-          await onSaveUpdate(store.id, {
-            name: values.name.trim(),
-            area: values.area.trim(),
-            city: values.city.trim(),
-            state: values.state.trim(),
-            district: values.district.trim(),
-            address: values.address?.trim() || "",
-            contactPhone: values.contactPhone?.trim() || "",
-            gst: values.gst?.trim().toUpperCase() || "",
-            type: values.type,
-            status: values.status,
-            camphorDiscount: Number(values.camphorDiscount) || 0,
-            otherDiscount: Number(values.otherDiscount) || 0,
-            otherProductDiscount: Number(values.otherDiscount) || 0,
-          });
+          await onSaveUpdate(store.id, payload);
         } else {
-          await onSaveCreate({
-            name: values.name.trim(),
-            area: values.area.trim(),
-            city: values.city.trim(),
-            state: values.state.trim(),
-            district: values.district.trim(),
-            address: values.address?.trim() || "",
-            contactPhone: values.contactPhone?.trim() || "",
-            gst: values.gst?.trim().toUpperCase() || "",
-            type: values.type,
-            status: values.status,
-            camphorDiscount: Number(values.camphorDiscount) || 0,
-            otherDiscount: Number(values.otherDiscount) || 0,
-            otherProductDiscount: Number(values.otherDiscount) || 0,
-          });
+          await onSaveCreate(payload);
         }
         onClose();
       } catch (error) {
@@ -491,11 +418,11 @@ export function StoreDrawer({
             </div>
           </div>
 
-          {/* Contact Phone & GSTIN (Optional) */}
+          {/* Contact Numbers 1 & 2 (Optional) */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="store-phone" className="block text-xs font-semibold text-muted-foreground mb-1">
-                Contact Phone <span className="text-[11px] font-normal text-muted-foreground">(Optional)</span>
+                Contact Number 1 <span className="text-[11px] font-normal text-muted-foreground">(Optional)</span>
               </label>
               <Input
                 id="store-phone"
@@ -510,21 +437,38 @@ export function StoreDrawer({
             </div>
 
             <div>
-              <label htmlFor="store-gst" className="block text-xs font-semibold text-muted-foreground mb-1">
-                GSTIN / Tax ID <span className="text-[11px] font-normal text-muted-foreground">(Optional)</span>
+              <label htmlFor="store-phone2" className="block text-xs font-semibold text-muted-foreground mb-1">
+                Contact Number 2 <span className="text-[11px] font-normal text-muted-foreground">(Optional)</span>
               </label>
               <Input
-                id="store-gst"
-                name="gst"
-                value={formik.values.gst}
-                onChange={(e) => formik.setFieldValue("gst", e.target.value.toUpperCase())}
+                id="store-phone2"
+                name="contactPhone2"
+                type="tel"
+                value={formik.values.contactPhone2}
+                onChange={formik.handleChange}
                 onBlur={formik.handleBlur}
-                placeholder="e.g. 33AAAAA0000A1Z5"
-                maxLength={15}
-                className="uppercase font-mono text-xs"
-                error={formik.touched.gst && formik.errors.gst ? formik.errors.gst : undefined}
+                placeholder="e.g. 0422-4033900"
+                error={formik.touched.contactPhone2 && formik.errors.contactPhone2 ? formik.errors.contactPhone2 : undefined}
               />
             </div>
+          </div>
+
+          {/* GSTIN / Tax ID (Optional) */}
+          <div>
+            <label htmlFor="store-gst" className="block text-xs font-semibold text-muted-foreground mb-1">
+              GSTIN / Tax ID <span className="text-[11px] font-normal text-muted-foreground">(Optional)</span>
+            </label>
+            <Input
+              id="store-gst"
+              name="gst"
+              value={formik.values.gst}
+              onChange={(e) => formik.setFieldValue("gst", e.target.value.toUpperCase())}
+              onBlur={formik.handleBlur}
+              placeholder="e.g. 33AAAAA0000A1Z5"
+              maxLength={15}
+              className="uppercase font-mono text-xs"
+              error={formik.touched.gst && formik.errors.gst ? formik.errors.gst : undefined}
+            />
           </div>
 
           {/* Store Creation & Update Metadata */}

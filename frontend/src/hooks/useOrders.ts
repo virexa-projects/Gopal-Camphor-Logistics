@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   createOrder,
   getOrders,
+  getOrderDashboardAnalytics,
   updateOrderStatus,
   type ClientCreateOrderInput,
 } from "@/lib/order-api";
@@ -31,6 +32,19 @@ export function useOrdersQuery(params: {
     enabled: options?.enabled ?? true,
     staleTime: 1000 * 10, // 10 seconds fresh cache
     refetchOnMount: "always",
+  });
+}
+
+/**
+ * Hook to fetch aggregated Admin Dashboard analytics via TanStack Query (Rule 7 & Rule 10).
+ */
+export function useOrderDashboardAnalyticsQuery(
+  params: { from?: string | undefined; to?: string | undefined } = {}
+) {
+  return useQuery({
+    queryKey: [...ORDERS_QUERY_KEY, "analytics", params],
+    queryFn: () => getOrderDashboardAnalytics(params),
+    staleTime: 1000 * 30,
   });
 }
 

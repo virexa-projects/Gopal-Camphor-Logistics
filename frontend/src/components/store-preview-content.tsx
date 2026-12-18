@@ -143,15 +143,15 @@ export function StorePreviewContent({
           <dl className="grid grid-cols-2 gap-2.5 pt-1 text-xs">
             <div>
               <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                Contact Phone
+                Contact Number 1
               </dt>
               <dd className="mt-0.5">
                 {store.contactPhone ? (
                   <a
                     href={`tel:${store.contactPhone}`}
-                    className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+                    className="inline-flex items-center gap-1 font-semibold text-primary hover:underline break-all"
                   >
-                    <Phone className="size-3" />
+                    <Phone className="size-3 shrink-0" />
                     <span>{store.contactPhone}</span>
                   </a>
                 ) : (
@@ -161,6 +161,25 @@ export function StorePreviewContent({
             </div>
 
             <div>
+              <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                Contact Number 2
+              </dt>
+              <dd className="mt-0.5">
+                {store.contactPhone2 ? (
+                  <a
+                    href={`tel:${store.contactPhone2}`}
+                    className="inline-flex items-center gap-1 font-semibold text-primary hover:underline break-all"
+                  >
+                    <Phone className="size-3 shrink-0" />
+                    <span>{store.contactPhone2}</span>
+                  </a>
+                ) : (
+                  <span className="text-muted-foreground italic">Not provided</span>
+                )}
+              </dd>
+            </div>
+
+            <div className="col-span-2 pt-1 border-t border-border/60">
               <dt className="text-[10px] uppercase tracking-wider text-muted-foreground">
                 GSTIN / Tax ID
               </dt>

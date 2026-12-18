@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Plus, Search, X } from "lucide-react";
+import { ArrowLeft, FileSpreadsheet, Plus, Search, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { OrderDesktopSidebar } from "@/components/order-desktop-sidebar";
 import { OrderDetailDialog } from "@/components/order-detail-dialog";
+import { OrderReportDialog } from "@/components/order-report-dialog";
 import { OrdersFilterDialog } from "@/components/orders-filter-dialog";
 import { OrdersDesktopTable, OrdersMobileList } from "@/components/orders-history-views";
 import { useRequireStaff } from "@/components/field-session";
@@ -12,6 +14,8 @@ import { redirectAdminFromFieldRoute } from "@/lib/field-route-guard";
 import { todayIso } from "@/lib/coupons";
 import { filterOrders, orderTotals, type Order } from "@/lib/orders";
 import { mapOrderItemToOrder } from "@/lib/order-mapper";
+import { downloadOrdersExcelReport } from "@/lib/order-api";
+import { downloadOrdersCsv } from "@/lib/order-export";
 import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { useOrdersQuery } from "@/hooks/useOrders";
 import { useStoreFilterOptionsQuery } from "@/hooks/useStores";
@@ -59,6 +63,7 @@ function OrdersPage() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
 
   const today = todayIso();
@@ -176,6 +181,42 @@ function OrdersPage() {
     setPage(1);
   };
 
+  const handleGenerateReport = async ({
+    from: reportFrom,
+    to: reportTo,
+    includeActiveFilters,
+  }: {
+    from: string;
+    to: string;
+    includeActiveFilters: boolean;
+  }) => {
+    if (isFallback) {
+      const subset = filterOrders(localStaffOrders, {
+        query: includeActiveFilters ? query : "",
+        store: includeActiveFilters ? store : "All",
+        city: includeActiveFilters ? city : "All",
+        from: reportFrom,
+        to: reportTo,
+      });
+      if (subset.length === 0) {
+        throw new Error("No orders or store visits found for the selected date range");
+      }
+      const filename = `Gopal_Camphor_Orders_${reportFrom || "all"}_to_${reportTo || "all"}.csv`;
+      downloadOrdersCsv(subset, filename);
+      toast.success(`Downloaded ${filename}`);
+      return;
+    }
+
+    const filename = await downloadOrdersExcelReport({
+      from: reportFrom || undefined,
+      to: reportTo || undefined,
+      search: includeActiveFilters ? query.trim() || undefined : undefined,
+      store: includeActiveFilters && store !== "All" ? store : undefined,
+      city: includeActiveFilters && city !== "All" ? city : undefined,
+    });
+    toast.success(`Downloaded ${filename}`);
+  };
+
   const openOrder = pageRows.find((o) => o.id === openId) ?? null;
 
   const quick = [
@@ -278,17 +319,27 @@ function OrdersPage() {
         </header>
 
         <div className="mx-auto max-w-3xl px-3 pb-36 pt-4 sm:px-4 sm:pt-5 lg:max-w-[1440px] lg:px-6 lg:pb-12 lg:pt-8 xl:px-8">
-          <div className="mb-4 flex items-end justify-between gap-4 sm:mb-6">
+          <div className="mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
             <div className="min-w-0">
               <p className="app-kicker mb-1.5">FIELD SALES</p>
               <h1 className="app-page-title">Order history</h1>
               <p className="app-subtitle mt-1">Orders you have sent across your assigned territory.</p>
             </div>
-            <Button asChild className="hidden h-10 shrink-0 gap-2 text-xs font-semibold sm:text-sm lg:inline-flex">
-              <Link to="/">
-                <Plus className="size-4" /> Take new order
-              </Link>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="success"
+                className="h-10 shrink-0 gap-2 text-xs font-semibold sm:text-sm"
+                onClick={() => setReportOpen(true)}
+              >
+                <FileSpreadsheet className="size-4" /> Excel Report
+              </Button>
+              <Button asChild className="hidden h-10 shrink-0 gap-2 text-xs font-semibold sm:text-sm lg:inline-flex">
+                <Link to="/">
+                  <Plus className="size-4" /> Take new order
+                </Link>
+              </Button>
+            </div>
           </div>
 
           <div className="mb-4 grid grid-cols-2 gap-2.5 sm:mb-6 sm:gap-3 lg:hidden">
@@ -408,6 +459,18 @@ function OrdersPage() {
         onClear={clearFilters}
         quick={quick}
         today={today}
+      />
+
+      <OrderReportDialog
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+        initialFrom={from}
+        initialTo={to}
+        today={today}
+        activeCity={city}
+        activeStore={store}
+        activeQuery={query}
+        onGenerate={handleGenerateReport}
       />
 
       {openOrder && (

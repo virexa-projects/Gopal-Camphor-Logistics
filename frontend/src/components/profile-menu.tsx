@@ -7,9 +7,10 @@ import { useWorkspaceData } from "@/lib/workspace-data";
 import { useSignOut } from "@/components/field-session";
 import { useCompanyInfo } from "@/hooks/useAuth";
 import { SafeImage } from "@/components/ui/safe-image";
+import { resolveStaffFirstInitial } from "@/lib/staff-display";
 
 export function staffInitials(name: string) {
-  return name.split(" ").filter(Boolean).map((p) => p[0]).join("").slice(0, 2).toUpperCase();
+  return resolveStaffFirstInitial(name, undefined, "GK");
 }
 
 /** Company mark shown at the top-left of every field screen. */

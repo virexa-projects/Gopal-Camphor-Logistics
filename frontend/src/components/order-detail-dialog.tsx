@@ -4,7 +4,7 @@ import { Pencil, Send, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { QuantityStepper } from "@/components/quantity-stepper";
-import { formatOrderDate, orderTotals, type Order } from "@/lib/orders";
+import { formatOrderDate, isStoreVisitOrder, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData, type Store } from "@/lib/workspace-data";
 import { buildWhatsappUrlFromOrder, calculateStoreOrderDiscounts } from "@/lib/order-whatsapp";
 import { isCouponEligible } from "@/lib/coupons";
@@ -68,8 +68,6 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
     const keptLines = lines.filter((l) => l.quantity > 0);
     const editSubtotal =
       Math.round(keptLines.reduce((s, l) => s + l.unitPrice * l.quantity, 0) * 100) / 100;
-    const editGst =
-      Math.round(keptLines.reduce((s, l) => s + l.unitPrice * l.quantity * (l.gstRate / 100), 0) * 100) / 100;
 
     const matchedCoupon = order.couponCode
       ? dbCouponsRes?.data?.find((c) => c.code.toUpperCase() === order.couponCode?.toUpperCase()) ?? null
@@ -85,12 +83,12 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
         );
         return {
           lineTotal: l.unitPrice * l.quantity,
+          gstRate: l.gstRate,
           product: { category: prod?.category, name: l.name },
         };
       }),
       store: matchedStore,
       subtotal: editSubtotal,
-      gst: editGst,
       appliedCoupon: matchedCoupon,
       isCouponValid: couponValid,
     });
@@ -106,6 +104,7 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
   }, [editing, order, lines, dbCouponsRes?.data, allProducts, matchedStore]);
 
   const t = orderTotals(draft);
+  const isVisit = isStoreVisitOrder(order);
 
   const setQty = (id: string, q: number) =>
     setLines((cur) =>
@@ -193,84 +192,100 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                   </div>
                 </dl>
 
-                <h3 className="mb-2 mt-5 text-sm font-semibold">Items</h3>
-                <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-                  {(editing ? lines : order.lines).map((l) => (
-                    <li key={l.productId} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap">
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`truncate text-sm font-medium ${
-                            editing && l.quantity === 0 ? "text-muted-foreground line-through" : ""
-                          }`}
-                        >
-                          {l.name}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {formatRupees(l.unitPrice)} · {l.unit}
-                        </p>
-                      </div>
-                      {editing ? (
-                        <QuantityStepper
-                          label={l.name}
-                          value={l.quantity}
-                          min={0}
-                          max={99999}
-                          onChange={(next) => setQty(l.productId, next)}
-                        />
-                      ) : (
-                        <span className="shrink-0 text-xs text-muted-foreground">× {l.quantity}</span>
-                      )}
-                      <span className="w-20 shrink-0 text-right text-sm font-semibold tabular-nums">
-                        {formatRupees(l.unitPrice * l.quantity)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="mt-4 space-y-2 text-sm">
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>Subtotal</span>
-                    <span>{formatRupees(t.subtotal)}</span>
+                {isVisit ? (
+                  <div className="mt-5 rounded-xl border border-primary/25 bg-primary/5 p-4 space-y-1.5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-primary">
+                      Store Visited — No Order
+                    </p>
+                    <p className="text-sm text-foreground">{order.remark || "Store visited"}</p>
                   </div>
-                  <div className="flex justify-between font-medium text-success">
-                    <span>Camphor discount{matchedStore?.camphorDiscount ? ` (${matchedStore.camphorDiscount}%)` : ""}</span>
-                    <span>{t.camphorDiscount > 0 ? `−${formatRupees(t.camphorDiscount)}` : "₹0.00"}</span>
-                  </div>
-                  <div className="flex justify-between font-medium text-success">
-                    <span>Other product discount{matchedStore?.otherDiscount ? ` (${matchedStore.otherDiscount}%)` : ""}</span>
-                    <span>{t.otherDiscount > 0 ? `−${formatRupees(t.otherDiscount)}` : "₹0.00"}</span>
-                  </div>
-                  <div className="flex justify-between font-medium text-success">
-                    <span>Coupon discount{order.couponCode ? ` (${order.couponCode})` : ""}</span>
-                    <span>
-                      {t.couponDiscount > 0
-                        ? `−${formatRupees(t.couponDiscount)}`
-                        : order.couponCode && t.discount > 0 && !t.camphorDiscount && !t.otherDiscount
-                        ? `−${formatRupees(t.discount)}`
-                        : "₹0.00"}
-                    </span>
-                  </div>
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>GST</span>
-                    <span>{formatRupees(t.gst)}</span>
-                  </div>
-                  <div className="flex justify-between border-t border-border pt-2 text-base font-semibold">
-                    <span>Total</span>
-                    <span>{formatRupees(t.total)}</span>
-                  </div>
-                </div>
-
-                <h3 className="mb-2 mt-5 text-sm font-semibold">Remark</h3>
-                {editing ? (
-                  <Textarea
-                    rows={2}
-                    maxLength={300}
-                    value={remark}
-                    onChange={(e) => setRemark(e.target.value)}
-                    placeholder="Optional note for the sales team"
-                  />
                 ) : (
-                  <p className="text-sm text-muted-foreground">{order.remark || "No remark"}</p>
+                  <>
+                    <h3 className="mb-2 mt-5 text-sm font-semibold">Items</h3>
+                    <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+                      {(editing ? lines : order.lines).map((l) => (
+                        <li key={l.productId} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap">
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className={`truncate text-sm font-medium ${
+                                editing && l.quantity === 0 ? "text-muted-foreground line-through" : ""
+                              }`}
+                            >
+                              {l.name}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {formatRupees(l.unitPrice)} · {l.unit}
+                            </p>
+                            {l.specification?.trim() && (
+                              <p className="mt-1 text-xs text-primary break-words">
+                                Spec: {l.specification.trim()}
+                              </p>
+                            )}
+                          </div>
+                          {editing ? (
+                            <QuantityStepper
+                              label={l.name}
+                              value={l.quantity}
+                              min={0}
+                              max={99999}
+                              onChange={(next) => setQty(l.productId, next)}
+                            />
+                          ) : (
+                            <span className="shrink-0 text-xs text-muted-foreground">× {l.quantity}</span>
+                          )}
+                          <span className="w-20 shrink-0 text-right text-sm font-semibold tabular-nums">
+                            {formatRupees(l.unitPrice * l.quantity)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="mt-4 space-y-2 text-sm">
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Subtotal</span>
+                        <span>{formatRupees(t.subtotal)}</span>
+                      </div>
+                      <div className="flex justify-between font-medium text-success">
+                        <span>Camphor discount{matchedStore?.camphorDiscount ? ` (${matchedStore.camphorDiscount}%)` : ""}</span>
+                        <span>{t.camphorDiscount > 0 ? `−${formatRupees(t.camphorDiscount)}` : "₹0.00"}</span>
+                      </div>
+                      <div className="flex justify-between font-medium text-success">
+                        <span>Other product discount{matchedStore?.otherDiscount ? ` (${matchedStore.otherDiscount}%)` : ""}</span>
+                        <span>{t.otherDiscount > 0 ? `−${formatRupees(t.otherDiscount)}` : "₹0.00"}</span>
+                      </div>
+                      <div className="flex justify-between font-medium text-success">
+                        <span>Coupon discount{order.couponCode ? ` (${order.couponCode})` : ""}</span>
+                        <span>
+                          {t.couponDiscount > 0
+                            ? `−${formatRupees(t.couponDiscount)}`
+                            : order.couponCode && t.discount > 0 && !t.camphorDiscount && !t.otherDiscount
+                            ? `−${formatRupees(t.discount)}`
+                            : "₹0.00"}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>GST</span>
+                        <span>{formatRupees(t.gst)}</span>
+                      </div>
+                      <div className="flex justify-between border-t border-border pt-2 text-base font-semibold">
+                        <span>Total</span>
+                        <span>{formatRupees(t.total)}</span>
+                      </div>
+                    </div>
+
+                    <h3 className="mb-2 mt-5 text-sm font-semibold">Remark</h3>
+                    {editing ? (
+                      <Textarea
+                        rows={2}
+                        maxLength={300}
+                        value={remark}
+                        onChange={(e) => setRemark(e.target.value)}
+                        placeholder="Optional note for the sales team"
+                      />
+                    ) : (
+                      <p className="text-sm text-muted-foreground">{order.remark || "No remark"}</p>
+                    )}
+                  </>
                 )}
               </>
             )}
@@ -297,7 +312,7 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                 </div>
               ) : (
                 <div className="flex gap-2">
-                  {allowLocalEdit && (
+                  {allowLocalEdit && !isVisit && (
                     <Button
                       variant="outline"
                       size="icon"
@@ -308,7 +323,7 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                       <Pencil className="size-4" />
                     </Button>
                   )}
-                  {allowLocalEdit && (
+                  {allowLocalEdit && !isVisit && (
                     <Button
                       variant="outline"
                       size="icon"

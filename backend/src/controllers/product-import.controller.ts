@@ -4,6 +4,7 @@ import { Readable } from "stream";
 import path from "path";
 import { Product } from "../models/product.model.js";
 import { broadcastCatalogUpdate } from "../websocket.js";
+import { escapeCsvCell, stripUtf8Bom } from "../utils/csv.js";
 
 /**
  * Exact priority-based column matching for product catalog spreadsheets (Rule 1 & Rule 9).
@@ -80,13 +81,6 @@ function extractProductCellText(raw: any): string {
   return String(raw).trim();
 }
 
-function stripUtf8Bom(buffer: Buffer): Buffer {
-  if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
-    return buffer.subarray(3);
-  }
-  return buffer;
-}
-
 interface ParsedProductRow {
   code: string;
   category: string;
@@ -109,7 +103,7 @@ function resolveOptionalImageUrl(raw: string | undefined): string | undefined {
 
 /**
  * POST /api/products/import
- * High-performance spreadsheet importer for CSV and Excel (.xlsx) catalogs.
+ * High-performance importer for CSV product catalogs.
  * Supports: CODE, CATEGORY, PRODUCT, PRODUCT NO, PACK, BASIC RATE, GST.
  */
 export async function importProducts(req: Request, res: Response) {
@@ -119,26 +113,27 @@ export async function importProducts(req: Request, res: Response) {
     if (!file || !file.buffer) {
       return res.status(400).json({
         success: false,
-        message: "No spreadsheet file uploaded. Please upload a .csv or .xlsx file.",
+        message: "No CSV file uploaded. Please upload a .csv file.",
       });
     }
 
     const ext = path.extname(file.originalname).toLowerCase();
     const isCsv = ext === ".csv" || file.mimetype.includes("csv") || file.mimetype === "text/plain";
+    if (!isCsv) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid file format. Please upload a .csv file.",
+      });
+    }
 
     const workbook = new ExcelJS.Workbook();
-
-    if (isCsv) {
-      await workbook.csv.read(Readable.from(stripUtf8Bom(file.buffer)));
-    } else {
-      await workbook.xlsx.load(file.buffer as any);
-    }
+    await workbook.csv.read(Readable.from(stripUtf8Bom(file.buffer)));
 
     const worksheet = workbook.worksheets[0];
     if (!worksheet || worksheet.rowCount < 2) {
       return res.status(400).json({
         success: false,
-        message: "Spreadsheet is empty or missing data rows.",
+        message: "CSV file is empty or missing data rows.",
       });
     }
 
@@ -235,7 +230,7 @@ export async function importProducts(req: Request, res: Response) {
       });
     }
 
-    const DEFAULT_IMAGE = "/uploads/products/gopal-camphor-original.webp";
+    const DEFAULT_IMAGE = "";
 
     // 3. Insert-only: check existing DB records by unique code and NEVER overwrite or delete existing products or images
     const codes = parsedRows.map((r) => r.code);
@@ -327,12 +322,9 @@ export async function exportProductsCsv(_req: Request, res: Response) {
       const pack = prod.pack || prod.unit || "Box";
       const rate = typeof prod.basicRate === "number" ? prod.basicRate : 0;
       const gst = typeof prod.gstRate === "number" ? prod.gstRate : 0;
-      const escape = (s: string) => {
-        // Guard against Excel CSV formula injection on export while preserving quoted formatting
-        const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-        return `"${neutralized.replace(/"/g, '""')}"`;
-      };
-      lines.push(`${escape(code)},${escape(cat)},${escape(name)},${escape(productNo)},${escape(pack)},${rate.toFixed(2)},${gst}`);
+      lines.push(
+        `${escapeCsvCell(code)},${escapeCsvCell(cat)},${escapeCsvCell(name)},${escapeCsvCell(productNo)},${escapeCsvCell(pack)},${rate.toFixed(2)},${gst}`
+      );
     }
 
     res.setHeader("Content-Type", "text/csv; charset=utf-8");

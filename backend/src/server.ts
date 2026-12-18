@@ -70,9 +70,9 @@ app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true, limit: "2mb" }));
 app.use(cookieParser(ENV.COOKIE_SECRET));
 
-// Serve uploaded profile assets with cross-origin permission
+// Serve uploaded assets with cross-origin permission (both direct /uploads and /api/uploads proxy paths)
 app.use(
-  "/uploads",
+  ["/uploads", "/api/uploads"],
   express.static(path.join(process.cwd(), "uploads"), {
     setHeaders: (res) => {
       res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
@@ -80,8 +80,8 @@ app.use(
   })
 );
 
-// Health check endpoint
-app.get("/health", (_req: Request, res: Response) => {
+// Health check endpoint (both /health and /api/health)
+app.get(["/health", "/api/health"], (_req: Request, res: Response) => {
   res.json({
     status: "ok",
     service: "Gopal Camphor Logistics API",

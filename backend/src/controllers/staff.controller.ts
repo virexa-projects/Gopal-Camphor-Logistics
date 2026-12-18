@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import { User } from "../models/user.model.js";
+import { Order } from "../models/order.model.js";
 import {
   CreateStaffInput,
   UpdateStaffInput,
@@ -223,6 +224,13 @@ export async function updateStaff(req: Request, res: Response) {
     }
 
     await staff.save();
+
+    if (updates.name !== undefined && staff.name) {
+      await Order.updateMany(
+        { staffId: staff._id.toString() },
+        { $set: { staffName: staff.name } }
+      );
+    }
 
     res.json({
       success: true,

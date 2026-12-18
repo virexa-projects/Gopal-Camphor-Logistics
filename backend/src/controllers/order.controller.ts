@@ -3,10 +3,12 @@ import { Request, Response } from "express";
 import { Order } from "../models/order.model.js";
 import { Store } from "../models/store.model.js";
 import { User } from "../models/user.model.js";
-import { CreateOrderInput, orderQuerySchema, UpdateOrderStatusInput } from "../schemas/order.schema.js";
+import { CreateOrderInput, orderQuerySchema, orderReportQuerySchema, UpdateOrderStatusInput } from "../schemas/order.schema.js";
 import { broadcastNewOrder, broadcastOrderStatusUpdated } from "../websocket.js";
 import { renderInvoiceHtml } from "../utils/invoice-template.js";
 import { generateOrderExcelBuffer } from "../utils/order-excel.js";
+import { generateOrdersReportExcelBuffer } from "../utils/order-report-excel.js";
+import { buildOrderFilter } from "../utils/order-query.js";
 import { normalizeOrderDiscounts } from "../utils/order-totals.js";
 import { OrderPricingError, resolveAndComputeOrderPricing } from "../utils/order-pricing.js";
 import { allocateNextSequence } from "../utils/counter.js";
@@ -93,7 +95,11 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
 
     // Resolve staff details
     const userDoc = await User.findById(authUser.id).select("name phone role").lean();
-    const staffName = userDoc?.name || authUser.phone || "Field Marketing";
+    const rawUserName = (userDoc?.name || "").trim();
+    const staffName =
+      rawUserName && !/^[+\d\s().-]{6,}$/.test(rawUserName)
+        ? rawUserName
+        : "Field Marketing";
     const staffId = authUser.id;
 
     // Resolve authoritative prices, store category discounts, GST, and coupon eligibility (Rule 8)
@@ -123,6 +129,12 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
     let newOrder;
     let attempts = 0;
 
+    const isVisit = input.orderType === "visit";
+    const resolvedOrderType = isVisit ? "visit" : "order";
+    const resolvedRemark = isVisit
+      ? (input.remark || "").trim() || "Store visited"
+      : (input.remark || "").trim();
+
     while (attempts < 5) {
       try {
         newOrder = await Order.create({
@@ -138,6 +150,7 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
           city: pricing.storeDoc?.city || input.city,
           area: pricing.storeDoc?.area || input.area || "",
           agency: input.agency || "All agencies",
+          orderType: resolvedOrderType,
           lines: pricing.verifiedLines,
           subtotal: pricing.subtotal,
           discount: pricing.discount,
@@ -151,8 +164,8 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
           discountType: pricing.discountType,
           discountValue: pricing.discountValue,
           discountDetails: pricing.discountDetails,
-          remark: input.remark || "",
-          status: "pending",
+          remark: resolvedRemark,
+          status: isVisit ? "completed" : "pending",
           visitLocation: visitLocation || `${input.storeName}, ${input.city}`,
           latitude,
           longitude,
@@ -185,7 +198,7 @@ export async function createOrder(req: Request, res: Response): Promise<void> {
 
     res.status(201).json({
       success: true,
-      message: "Order placed successfully",
+      message: isVisit ? "Store visit recorded successfully" : "Order placed successfully",
       data: normalizedCreated,
     });
   } catch (error) {
@@ -220,45 +233,8 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const { page, limit, search, storeId, store, staffId, status, city, agency, from, to } =
-      parseRes.data;
-
-    const escapeRegex = (val: string) => val.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const filter: Record<string, unknown> = {};
-
-    // Strict RBAC ownership scoping: only Admins can query across staff members
-    if (req.user?.role === "admin") {
-      if (staffId) filter["staffId"] = staffId;
-    } else if (req.user) {
-      filter["staffId"] = req.user.id;
-    }
-
-    if (storeId) filter["storeId"] = storeId;
-    if (store && store !== "All stores") {
-      filter["storeName"] = new RegExp(`^${escapeRegex(store)}$`, "i");
-    }
-    if (status) filter["status"] = status;
-    if (city && city !== "All cities") {
-      filter["city"] = new RegExp(`^${escapeRegex(city)}$`, "i");
-    }
-    if (agency && agency !== "All agencies") filter["agency"] = agency;
-
-    if (from || to) {
-      const dateFilter: Record<string, string> = {};
-      if (from) dateFilter["$gte"] = from;
-      if (to) dateFilter["$lte"] = to;
-      filter["date"] = dateFilter;
-    }
-
-    if (search) {
-      const regex = new RegExp(escapeRegex(search), "i");
-      filter["$or"] = [
-        { orderNumber: regex },
-        { storeName: regex },
-        { city: regex },
-        { staffName: regex },
-      ];
-    }
+    const { page, limit } = parseRes.data;
+    const filter = buildOrderFilter(parseRes.data, req.user);
 
     const skip = (page - 1) * limit;
 
@@ -292,6 +268,73 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
     res.status(500).json({
       success: false,
       message: "Failed to fetch orders",
+    });
+  }
+}
+
+/**
+ * GET /api/orders/report/excel
+ * Generates a formatted .xlsx report across start/end dates scoped strictly to the signed-in user (Rule 8 & Rule 10).
+ */
+export async function getOrdersReportExcel(req: Request, res: Response): Promise<void> {
+  try {
+    if (!req.user) {
+      res.status(401).json({ success: false, message: "Authentication required" });
+      return;
+    }
+
+    const parseRes = orderReportQuerySchema.safeParse(req.query);
+    if (!parseRes.success) {
+      res.status(400).json({
+        success: false,
+        message: parseRes.error.issues[0]?.message || "Invalid report date or filter parameters",
+        errors: parseRes.error.format(),
+      });
+      return;
+    }
+
+    const filter = buildOrderFilter(parseRes.data, req.user);
+    const { from, to } = parseRes.data;
+
+    const orders = await Order.find(filter)
+      .sort({ date: -1, createdAt: -1, orderNumber: -1 })
+      .limit(10000)
+      .lean();
+
+    if (orders.length === 0) {
+      res.status(404).json({
+        success: false,
+        message: "No orders or store visits found for the selected date range",
+      });
+      return;
+    }
+
+    let reportStaffName = req.user.role === "admin" ? "All Field Staff" : undefined;
+    if (req.user.role !== "admin") {
+      const staffDoc = await User.findById(req.user.id).select("name").lean();
+      reportStaffName = staffDoc?.name || orders[0]?.staffName || "Field Staff";
+    }
+
+    const normalizedOrders = orders.map((order) => normalizeOrderDiscounts(order));
+    const excelBuffer = await generateOrdersReportExcelBuffer(normalizedOrders as any, {
+      from: from || undefined,
+      to: to || undefined,
+      staffName: reportStaffName,
+    });
+
+    const fromTag = from || "all";
+    const toTag = to || "all";
+    const fileName = `Gopal_Camphor_Orders_${fromTag}_to_${toTag}.xlsx`;
+
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    res.setHeader("Content-Disposition", `attachment; filename="${fileName}"`);
+    res.setHeader("Content-Length", excelBuffer.length);
+    res.send(excelBuffer);
+  } catch (error) {
+    console.error("[Order Controller] getOrdersReportExcel error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to generate Excel report",
     });
   }
 }

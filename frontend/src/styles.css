@@ -114,7 +114,7 @@
 
   html,
   body {
-    overflow-x: hidden;
+    overflow-x: clip;
     max-width: 100%;
     background-color: var(--color-background);
     color: var(--color-foreground);

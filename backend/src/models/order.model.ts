@@ -3,6 +3,9 @@ import { Schema, model, Document } from "mongoose";
 export const ORDER_STATUSES = ["pending", "approved", "rejected", "submitted", "processing", "completed", "cancelled"] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
+export const ORDER_TYPES = ["order", "visit"] as const;
+export type OrderType = (typeof ORDER_TYPES)[number];
+
 export interface IOrderLine {
   productId: string;
   code?: string | undefined;
@@ -13,6 +16,7 @@ export interface IOrderLine {
   unitPrice: number;
   gstRate: number;
   lineTotal: number;
+  specification?: string | undefined;
 }
 
 export interface IOrder extends Document {
@@ -28,6 +32,7 @@ export interface IOrder extends Document {
   city: string;
   area: string;
   agency: string;
+  orderType?: OrderType | undefined;
   lines: IOrderLine[];
   subtotal: number;
   discount: number;
@@ -79,6 +84,7 @@ const orderLineSchema = new Schema<IOrderLine>(
     unitPrice: { type: Number, required: true, min: 0 },
     gstRate: { type: Number, required: true, min: 0, default: 0 },
     lineTotal: { type: Number, required: true, min: 0 },
+    specification: { type: String, trim: true, maxlength: 500, default: "" },
   },
   { _id: false }
 );
@@ -131,10 +137,22 @@ const orderSchema = new Schema<IOrder>(
     city: { type: String, trim: true, default: "", index: true },
     area: { type: String, trim: true, default: "" },
     agency: { type: String, trim: true, default: "All agencies", index: true },
+    orderType: {
+      type: String,
+      enum: ORDER_TYPES,
+      default: "order",
+      index: true,
+    },
     lines: {
       type: [orderLineSchema],
-      required: [true, "At least one product line is required"],
-      validate: [(v: IOrderLine[]) => v.length > 0, "Order must contain at least one product"],
+      required: [true, "Order lines are required"],
+      default: [],
+      validate: [
+        function (this: IOrder, v: IOrderLine[]) {
+          return this.orderType === "visit" || v.length > 0;
+        },
+        "Order must contain at least one product",
+      ],
     },
     subtotal: { type: Number, required: true, min: 0, default: 0 },
     discount: { type: Number, required: true, min: 0, default: 0 },

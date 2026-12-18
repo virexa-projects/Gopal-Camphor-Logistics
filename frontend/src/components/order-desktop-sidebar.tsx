@@ -7,6 +7,8 @@ import { useSignOut } from "@/components/field-session";
 import { useCompanyInfo } from "@/hooks/useAuth";
 import { useAuthStore } from "@/store/useAuthStore";
 import { SafeImage } from "@/components/ui/safe-image";
+import { useOrderCartStore } from "@/store/useOrderCartStore";
+import { resolveStaffDisplayName, resolveStaffFirstInitial } from "@/lib/staff-display";
 
 export function OrderDesktopSidebar() {
   const [collapsed, setCollapsed] = useState(false);
@@ -16,14 +18,18 @@ export function OrderDesktopSidebar() {
   const handleSignOut = useSignOut();
   const { companyName, companyLogo, companyTagline } = useCompanyInfo();
 
-  const staffDisplayName = authUser?.name || currentStaff?.name || (authUser?.phone ? `+91 ${authUser.phone}` : "");
+  const staffDisplayName = resolveStaffDisplayName(
+    authUser?.name || currentStaff?.name,
+    authUser?.phone || currentStaff?.phone,
+    "Field Marketing"
+  );
   const isSignedIn = Boolean(authUser || currentStaff);
 
   const items = [
     { to: "/" as const, label: "New order", icon: ClipboardList },
     { to: "/orders" as const, label: "Order history", icon: History },
   ];
-  const initials = staffDisplayName.split(" ").filter(Boolean).map((p) => p[0]).join("").slice(0, 2).toUpperCase() || "GK";
+  const initials = resolveStaffFirstInitial(staffDisplayName, authUser?.phone || currentStaff?.phone, "F");
 
   return (
     <aside aria-label="Desktop navigation" className={`sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-3 py-5 lg:flex ${collapsed ? "w-[76px]" : "w-[224px]"}`}>
@@ -57,7 +63,16 @@ export function OrderDesktopSidebar() {
               variant="ghost"
               className={`relative h-11 w-full gap-3 transition-colors ${active ? "bg-primary/10 font-semibold text-primary hover:bg-primary/15 hover:text-primary" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground"} ${collapsed ? "px-0" : "justify-start px-3"}`}
             >
-              <Link to={to} aria-current={active ? "page" : undefined} title={label}>
+              <Link
+                to={to}
+                aria-current={active ? "page" : undefined}
+                title={label}
+                onClick={() => {
+                  if (to === "/" && useOrderCartStore.getState().orderDispatched) {
+                    useOrderCartStore.getState().clearCart();
+                  }
+                }}
+              >
                 {active && <span aria-hidden="true" className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />}
                 <Icon className="size-4 shrink-0" />
                 {!collapsed && <span>{label}</span>}

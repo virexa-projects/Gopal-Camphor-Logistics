@@ -3,6 +3,7 @@ import { Store } from "../models/store.model.js";
 import { Product } from "../models/product.model.js";
 import type { IOrderLine } from "../models/order.model.js";
 import type { CreateOrderInput } from "../schemas/order.schema.js";
+import { computeDiscountedOrderGst, isCamphorOrderLine } from "./order-totals.js";
 
 export function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -16,10 +17,7 @@ export function getTodayIstIso(): string {
   return new Date(istMs).toISOString().slice(0, 10);
 }
 
-export function isCamphorOrderLine(name?: string, category?: string): boolean {
-  if ((category || "").trim().toLowerCase() === "camphor") return true;
-  return /camphor|karpooram/i.test(name || "");
-}
+export { isCamphorOrderLine };
 
 export class OrderPricingError extends Error {
   status: number;
@@ -70,6 +68,21 @@ export async function resolveAndComputeOrderPricing(
     $or: isStoreObjectId ? [{ _id: input.storeId }, { code: input.storeId }] : [{ code: input.storeId }],
   }).lean();
 
+  // Store Visit (No Order) carries no product items or financial totals
+  if (input.orderType === "visit") {
+    return {
+      verifiedLines: [],
+      subtotal: 0,
+      discount: 0,
+      camphorDiscount: 0,
+      otherDiscount: 0,
+      couponDiscount: 0,
+      totalGst: 0,
+      finalTotal: 0,
+      storeDoc,
+    };
+  }
+
   const objectProductIds = input.lines
     .map((l) => l.productId)
     .filter((id) => /^[0-9a-fA-F]{24}$/.test(id));
@@ -112,13 +125,11 @@ export async function resolveAndComputeOrderPricing(
       unitPrice,
       gstRate,
       lineTotal,
+      specification: (l.specification || "").trim(),
     };
   });
 
   const subtotal = round2(verifiedLines.reduce((sum, line) => sum + line.lineTotal, 0));
-  const totalGst = round2(
-    verifiedLines.reduce((sum, line) => sum + line.lineTotal * (line.gstRate / 100), 0)
-  );
 
   // Compute store category discounts strictly from authoritative DB store master
   let camphorSubtotal = 0;
@@ -185,6 +196,7 @@ export async function resolveAndComputeOrderPricing(
   }
 
   const discount = round2(Math.min(subtotal, camphorDiscount + otherDiscount + couponDiscount));
+  const totalGst = computeDiscountedOrderGst(verifiedLines, camphorDiscount, otherDiscount, discount);
   const finalTotal = Math.max(0, round2(subtotal - discount + totalGst));
 
   const discountDetails =
