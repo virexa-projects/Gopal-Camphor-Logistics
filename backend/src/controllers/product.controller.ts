@@ -1,9 +1,38 @@
+import fs from "node:fs";
+import path from "node:path";
 import { Request, Response } from "express";
 import mongoose from "mongoose";
 import { Product } from "../models/product.model.js";
 import { broadcastCatalogUpdate } from "../websocket.js";
 import type { CreateProductInput, UpdateProductInput } from "../schemas/product.schema.js";
 import { allocateNextSequence } from "../utils/counter.js";
+
+const LEGACY_MISSING_PRODUCT_IMAGE = "/uploads/products/gopal-camphor-original.webp";
+
+function listExistingProductUploadFiles(): Set<string> | null {
+  try {
+    const dir = path.resolve(process.cwd(), "uploads", "products");
+    if (!fs.existsSync(dir)) return new Set();
+    return new Set(fs.readdirSync(dir));
+  } catch {
+    return null;
+  }
+}
+
+function resolveProductImage(
+  imageUrl: unknown,
+  existingUploadFiles: Set<string> | null
+): string {
+  const raw = typeof imageUrl === "string" ? imageUrl.trim() : "";
+  if (!raw || raw === LEGACY_MISSING_PRODUCT_IMAGE) return "";
+  if (raw.startsWith("/uploads/products/") && existingUploadFiles) {
+    const filename = raw.slice("/uploads/products/".length).split("?")[0] || "";
+    if (!filename || !existingUploadFiles.has(filename)) {
+      return "";
+    }
+  }
+  return raw;
+}
 
 async function resolveMaxProductSeq(): Promise<number> {
   const products = await Product.find({ code: { $regex: /^PRD-\d+$/ } })
@@ -93,6 +122,8 @@ export async function getProducts(req: Request, res: Response) {
     ]);
 
 
+    const existingUploadFiles = listExistingProductUploadFiles();
+
     const formatted = products.map((p: any) => ({
       id: p._id.toString(),
       name: p.name,
@@ -104,8 +135,12 @@ export async function getProducts(req: Request, res: Response) {
       pack: p.pack || p.unit || "",
       basicRate: typeof p.basicRate === "number" ? p.basicRate : 0,
       gstRate: typeof p.gstRate === "number" ? p.gstRate : 0,
-      image: p.image,
-      images: p.images || [],
+      image: resolveProductImage(p.image, existingUploadFiles),
+      images: Array.isArray(p.images)
+        ? p.images
+            .map((img: unknown) => resolveProductImage(img, existingUploadFiles))
+            .filter(Boolean)
+        : [],
       active: p.active,
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
@@ -189,6 +224,8 @@ export async function getProductById(req: Request, res: Response) {
       });
     }
 
+    const existingUploadFiles = listExistingProductUploadFiles();
+
     res.json({
       success: true,
       data: {
@@ -201,8 +238,12 @@ export async function getProductById(req: Request, res: Response) {
         unit: product.unit,
         basicRate: typeof product.basicRate === "number" ? product.basicRate : 0,
         gstRate: typeof product.gstRate === "number" ? product.gstRate : 0,
-        image: product.image,
-        images: product.images || [],
+        image: resolveProductImage(product.image, existingUploadFiles),
+        images: Array.isArray(product.images)
+          ? product.images
+              .map((img: unknown) => resolveProductImage(img, existingUploadFiles))
+              .filter(Boolean)
+          : [],
         active: product.active,
         createdAt: product.createdAt,
         updatedAt: product.updatedAt,
@@ -238,7 +279,7 @@ export async function createProduct(req: Request, res: Response) {
         pack: (body.pack || body.unit).trim(),
         basicRate: typeof body.basicRate === "number" ? body.basicRate : 0,
         gstRate: typeof body.gstRate === "number" ? body.gstRate : 0,
-        image: body.image?.trim() || "/uploads/products/gopal-camphor-original.webp",
+        image: body.image?.trim() || "",
         images: body.images || [],
         active: body.active !== undefined ? body.active : true,
       });
@@ -256,7 +297,7 @@ export async function createProduct(req: Request, res: Response) {
           pack: (body.pack || body.unit).trim(),
           basicRate: typeof body.basicRate === "number" ? body.basicRate : 0,
           gstRate: typeof body.gstRate === "number" ? body.gstRate : 0,
-          image: body.image?.trim() || "/uploads/products/gopal-camphor-original.webp",
+          image: body.image?.trim() || "",
           images: body.images || [],
           active: body.active !== undefined ? body.active : true,
         });

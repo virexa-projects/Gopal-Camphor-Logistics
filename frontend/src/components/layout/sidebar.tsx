@@ -2,6 +2,7 @@ import * as React from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Building2,
+  LayoutDashboard,
   Package,
   TicketPercent,
   Store,
@@ -17,6 +18,7 @@ import { useCompanyInfo } from "@/hooks/useAuth";
 import { SafeImage } from "@/components/ui/safe-image";
 
 export type AdminSection =
+  | "Dashboard"
   | "Products"
   | "Offers"
   | "Stores"
@@ -37,6 +39,12 @@ export interface NavGroup {
 }
 
 export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
+  {
+    label: "Overview",
+    items: [
+      { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+    ],
+  },
   {
     label: "Catalog",
     items: [

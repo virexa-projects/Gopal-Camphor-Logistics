@@ -34,21 +34,19 @@ export function VisitLocationPin({
 
   return (
     <div
-      className={`rounded-2xl border transition-all ${
-        hasCoordinates
-          ? "border-emerald-500/30 bg-emerald-500/[0.03] dark:bg-emerald-500/[0.05]"
-          : "border-border bg-card"
-      } p-3.5 sm:p-4 shadow-xs ${className}`}
+      className={`rounded-2xl border transition-all ${hasCoordinates
+        ? "border-emerald-500/30 bg-emerald-500/[0.03] dark:bg-emerald-500/[0.05]"
+        : "border-border bg-card"
+        } p-3.5 sm:p-4 shadow-xs ${className}`}
     >
       {/* Mobile-first Header Info Block */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-2.5 min-w-0 flex-1">
           <span
-            className={`grid size-9 shrink-0 place-items-center rounded-xl transition-colors ${
-              hasCoordinates
-                ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                : "bg-primary/10 text-primary"
-            }`}
+            className={`grid size-9 shrink-0 place-items-center rounded-xl transition-colors ${hasCoordinates
+              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+              : "bg-primary/10 text-primary"
+              }`}
           >
             {hasCoordinates ? (
               <CheckCircle2 className="size-4.5" />
@@ -117,11 +115,10 @@ export function VisitLocationPin({
             <div className="flex items-center gap-2">
               {location.accuracy > 0 && (
                 <span
-                  className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
-                    location.accuracy <= 50
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                      : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                  }`}
+                  className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${location.accuracy <= 50
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                    : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                    }`}
                 >
                   ±{location.accuracy >= 1000 ? `${Math.round(location.accuracy / 1000)}km` : `${location.accuracy}m`}{" "}
                   {location.accuracy <= 50 ? "GPS" : "Approx."}
@@ -143,8 +140,8 @@ export function VisitLocationPin({
           </div>
 
 
-          <div className="flex items-center justify-between pt-1 border-t border-border/40 sm:hidden text-xs">
-            <span className="text-[11px] text-muted-foreground truncate max-w-[190px]">
+          <div className="flex items-center justify-between gap-3 pt-1 border-t border-border/40 sm:hidden text-xs">
+            <span className="text-[11px] text-muted-foreground truncate min-w-0 flex-1">
               {location.address || "Verified shop coordinates"}
             </span>
             <button

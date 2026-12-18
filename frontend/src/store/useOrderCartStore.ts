@@ -5,6 +5,7 @@ import { roundQty } from "@/lib/quantity";
 export interface CartLine {
   productId: string;
   quantity: number;
+  specification?: string | undefined;
 }
 
 interface OrderCartState {
@@ -13,12 +14,14 @@ interface OrderCartState {
   appliedCode: string;
   couponDismissed: boolean;
   activeStoreId: string | null;
-  updateQuantity: (productId: string, quantity: number) => void;
+  orderDispatched: boolean;
+  updateQuantity: (productId: string, quantity: number, specification?: string) => void;
   setCart: (cart: CartLine[]) => void;
   setRemark: (remark: string) => void;
   setAppliedCode: (code: string) => void;
   setCouponDismissed: (dismissed: boolean) => void;
   setActiveStoreId: (storeId: string | null) => void;
+  markOrderDispatched: () => void;
   clearCart: () => void;
 }
 
@@ -34,24 +37,43 @@ export const useOrderCartStore = create<OrderCartState>()(
       appliedCode: "",
       couponDismissed: false,
       activeStoreId: null,
+      orderDispatched: false,
 
-      updateQuantity: (productId, quantity) =>
+      updateQuantity: (productId, quantity, specification) =>
         set((state) => {
           const cleanQty = roundQty(quantity);
           if (cleanQty <= 0) {
-            return { cart: state.cart.filter((item) => item.productId !== productId) };
+            return {
+              cart: state.cart.filter((item) => item.productId !== productId),
+              orderDispatched: false,
+            };
           }
           const exists = state.cart.some((item) => item.productId === productId);
+          const cleanSpec = specification !== undefined ? specification.trim() : undefined;
           return {
+            orderDispatched: false,
             cart: exists
-              ? state.cart.map((item) =>
-                  item.productId === productId ? { ...item, quantity: cleanQty } : item
-                )
-              : [...state.cart, { productId, quantity: cleanQty }],
+              ? state.cart.map((item) => {
+                  if (item.productId !== productId) return item;
+                  const resolvedSpec = cleanSpec !== undefined ? cleanSpec : item.specification;
+                  return {
+                    productId: item.productId,
+                    quantity: cleanQty,
+                    ...(resolvedSpec ? { specification: resolvedSpec } : {}),
+                  };
+                })
+              : [
+                  ...state.cart,
+                  {
+                    productId,
+                    quantity: cleanQty,
+                    ...(cleanSpec ? { specification: cleanSpec } : {}),
+                  },
+                ],
           };
         }),
 
-      setCart: (cart) => set({ cart }),
+      setCart: (cart) => set({ cart, orderDispatched: false }),
       setRemark: (remark) => set({ remark }),
       setAppliedCode: (appliedCode) =>
         set({
@@ -62,11 +84,27 @@ export const useOrderCartStore = create<OrderCartState>()(
       setActiveStoreId: (activeStoreId) =>
         set((state) => {
           if (state.activeStoreId && activeStoreId && state.activeStoreId !== activeStoreId) {
-            return { activeStoreId, cart: [], remark: "", appliedCode: "", couponDismissed: false };
+            return {
+              activeStoreId,
+              cart: [],
+              remark: "",
+              appliedCode: "",
+              couponDismissed: false,
+              orderDispatched: false,
+            };
           }
           return { activeStoreId };
         }),
-      clearCart: () => set({ cart: [], remark: "", appliedCode: "", couponDismissed: false }),
+      markOrderDispatched: () => set({ orderDispatched: true }),
+      clearCart: () =>
+        set({
+          cart: [],
+          remark: "",
+          appliedCode: "",
+          couponDismissed: false,
+          activeStoreId: null,
+          orderDispatched: false,
+        }),
     }),
     {
       name: "gopal_camphor_order_cart_v1",

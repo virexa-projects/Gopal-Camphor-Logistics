@@ -4,7 +4,7 @@ import { ChevronRight, ClipboardList, Search, SlidersHorizontal } from "lucide-r
 import { Button } from "@/components/ui/button";
 import { DropdownSelect } from "@/components/ui/dropdown-select";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
-import { formatOrderDate, groupOrdersByDay, orderTotals, type Order } from "@/lib/orders";
+import { formatOrderDate, groupOrdersByDay, isStoreVisitOrder, orderTotals, type Order } from "@/lib/orders";
 import { formatRupees } from "@/lib/workspace-data";
 
 export function OrderEmptyState({ hasOrders, onClear }: { hasOrders: boolean; onClear: () => void }) {
@@ -127,6 +127,7 @@ export function OrdersMobileList({
                 <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
                   {g.items.map((o) => {
                     const t = orderTotals(o);
+                    const isVisit = isStoreVisitOrder(o);
                     return (
                       <li key={o.id}>
                         <button
@@ -141,14 +142,20 @@ export function OrdersMobileList({
                               </p>
                             </div>
                             <p className="truncate text-xs text-muted-foreground">
-                              {o.number} · {t.items} items ·{" "}
+                              {o.number} · {isVisit ? "Store visited" : `${t.items} items`} ·{" "}
                               {new Date(o.createdAt).toLocaleTimeString("en-IN", {
                                 hour: "numeric",
                                 minute: "2-digit",
                               })}
                             </p>
                           </div>
-                          <span className="shrink-0 text-sm font-semibold tabular-nums">{formatRupees(t.total)}</span>
+                          {isVisit ? (
+                            <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                              Visit
+                            </span>
+                          ) : (
+                            <span className="shrink-0 text-sm font-semibold tabular-nums">{formatRupees(t.total)}</span>
+                          )}
                           <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
                         </button>
                       </li>
@@ -300,6 +307,7 @@ export function OrdersDesktopTable({
             <tbody className="divide-y divide-border">
               {pageRows.map((o) => {
                 const t = orderTotals(o);
+                const isVisit = isStoreVisitOrder(o);
                 return (
                   <tr key={o.id} className="hover:bg-secondary/40">
                     <td className="whitespace-nowrap px-5 py-3 font-semibold text-primary">{o.number}</td>
@@ -309,10 +317,20 @@ export function OrdersDesktopTable({
                     </td>
                     <td className="px-5 py-3 font-medium text-foreground">{o.storeName}</td>
                     <td className="px-5 py-3 text-muted-foreground">
-                      {o.city} · {o.area}
+                      {isVisit && o.remark ? `${o.city} · ${o.remark}` : `${o.city} · ${o.area}`}
                     </td>
-                    <td className="whitespace-nowrap px-5 py-3 text-center tabular-nums">{t.items} items</td>
-                    <td className="whitespace-nowrap px-5 py-3 text-right font-semibold tabular-nums">{formatRupees(t.total)}</td>
+                    <td className="whitespace-nowrap px-5 py-3 text-center tabular-nums">
+                      {isVisit ? (
+                        <span className="inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                          Store Visit
+                        </span>
+                      ) : (
+                        `${t.items} items`
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3 text-right font-semibold tabular-nums">
+                      {isVisit ? "—" : formatRupees(t.total)}
+                    </td>
                     <td className="whitespace-nowrap px-5 py-3 text-right">
                       <Button variant="ghost" size="sm" className="h-8 px-2.5 text-xs text-primary" onClick={() => onSelectOrder(o.id)}>
                         View details

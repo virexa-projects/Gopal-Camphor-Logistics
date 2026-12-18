@@ -5,11 +5,13 @@ import { createOrderSchema, updateOrderStatusSchema } from "../schemas/order.sch
 import {
   createOrder,
   getOrders,
+  getOrdersReportExcel,
   getOrderById,
   getOrderInvoice,
   getOrderExcel,
   updateOrderStatus,
 } from "../controllers/order.controller.js";
+import { getOrderDashboardAnalytics } from "../controllers/order-analytics.controller.js";
 
 const router = Router();
 
@@ -24,6 +26,12 @@ router.post(
 
 // List orders with pagination and filtering (Rule 10)
 router.get("/", authenticate, getOrders);
+
+// Admin dashboard aggregated analytics (placed before /:id to avoid shadowing)
+router.get("/analytics", authenticate, requireRole("admin"), getOrderDashboardAnalytics);
+
+// Date-range Excel report download (placed before /:id to avoid route parameter shadowing)
+router.get("/report/excel", authenticate, getOrdersReportExcel);
 
 // Order Invoice and Excel routes: accessible via authenticated session OR signed share token (Rule 8)
 router.get("/:id/invoice", optionalAuthenticate, getOrderInvoice);

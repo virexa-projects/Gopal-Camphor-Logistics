@@ -1,4 +1,4 @@
-import { Search, ShoppingBasket, ShoppingCart, Store as StoreIcon, X } from "lucide-react";
+import { Plus, Search, ShoppingBasket, Store as StoreIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ProductNoBadge } from "@/components/product-no-badge";
 import { SafeImage } from "@/components/ui/safe-image";
@@ -10,7 +10,7 @@ interface OrderCatalogStepProps {
   categories: string[];
   category: string;
   search: string;
-  cart: { productId: string; quantity: number }[];
+  cart: { productId: string; quantity: number; specification?: string | undefined }[];
   selectedStore?: Store | null | undefined;
   onSetSearch: (query: string) => void;
   onSetCategory: (cat: string) => void;
@@ -19,6 +19,8 @@ interface OrderCatalogStepProps {
   onUpdateQuantity: (productId: string, quantity: number) => void;
   onClearCart?: () => void;
   priceFor: (product: Product) => RegionalPrice | undefined;
+  controlsVisible?: boolean;
+  onSearchFocusChange?: (focused: boolean) => void;
 }
 
 /**
@@ -40,6 +42,8 @@ export function OrderCatalogStep({
   onUpdateQuantity,
   onClearCart,
   priceFor,
+  controlsVisible = true,
+  onSearchFocusChange,
 }: OrderCatalogStepProps) {
   return (
     <section aria-label="Product catalog" className="min-w-0">
@@ -65,8 +69,13 @@ export function OrderCatalogStep({
         )}
       </div>
 
-      {/* Sticky Search & Horizontal Category Pills Bar */}
-      <div className="sticky top-14 z-30 -mx-2 bg-background/95 px-2 py-3 backdrop-blur-md border-b border-border/40 shadow-2xs sm:-mx-4 sm:px-4 lg:top-[66px] lg:mx-0 lg:px-0 lg:pt-2 lg:pb-4">
+      {/* Sticky Search & Horizontal Category Pills Bar (Auto-hides on scroll down, returns on scroll up) */}
+      <div
+        data-scroll-visible={controlsVisible ? "true" : "false"}
+        className={`sticky top-14 z-30 -mx-2 bg-background/95 px-2 py-3 backdrop-blur-md border-b border-border/40 shadow-2xs transition-transform duration-200 ease-out sm:-mx-4 sm:px-4 lg:top-[66px] lg:mx-0 lg:px-0 lg:pt-2 lg:pb-4 ${
+          controlsVisible ? "translate-y-0" : "-translate-y-[calc(100%+4.5rem)] pointer-events-none"
+        }`}
+      >
         <div
           role="search"
           className="grid h-11 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-secondary px-3.5 focus-within:ring-2 focus-within:ring-primary/30"
@@ -76,6 +85,8 @@ export function OrderCatalogStep({
             aria-label="Search products"
             placeholder="Search products"
             value={search}
+            onFocus={() => onSearchFocusChange?.(true)}
+            onBlur={() => onSearchFocusChange?.(false)}
             onChange={(event) => onSetSearch(event.target.value)}
             className="h-full min-w-0 rounded-none border-0 bg-transparent px-0 text-sm shadow-none focus:outline-none"
           />
@@ -133,19 +144,25 @@ export function OrderCatalogStep({
       {filteredProducts.length > 0 ? (
         <div className="mt-3 grid grid-cols-2 gap-2.5 sm:gap-3.5 md:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {filteredProducts.map((product) => {
-            const quantity = cart.find((line) => line.productId === product.id)?.quantity ?? 0;
+            const cartLine = cart.find((line) => line.productId === product.id);
+            const quantity = cartLine?.quantity ?? 0;
+            const specification = cartLine?.specification?.trim();
             const price = priceFor(product);
 
             return (
               <article
                 key={product.id}
-                className="group flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-sm"
+                onClick={() => onOpenProductSheet(product.id)}
+                className="group flex min-w-0 cursor-pointer flex-col overflow-hidden rounded-xl border border-border bg-card shadow-2xs transition-all duration-200 hover:border-primary/40 hover:shadow-sm"
               >
                 {/* Product Image Tile — full-bleed on mobile (no padding), framed padding on sm+ */}
                 <button
                   type="button"
                   className="relative aspect-square h-auto w-full overflow-hidden bg-muted/20 p-0 sm:p-3 hover:bg-muted/40 cursor-pointer text-left flex items-center justify-center border-b border-border/40"
-                  onClick={() => onOpenProductSheet(product.id)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenProductSheet(product.id);
+                  }}
                   aria-label={`View ${product.name} details`}
                 >
                   {product.productNo && (
@@ -180,9 +197,8 @@ export function OrderCatalogStep({
                     </span>
                   </div>
                   <h3
-                    className="min-h-8 sm:min-h-9 text-xs sm:text-sm font-semibold leading-snug line-clamp-2 cursor-pointer hover:text-primary transition-colors"
+                    className="min-h-8 sm:min-h-9 text-xs sm:text-sm font-semibold leading-snug line-clamp-2 group-hover:text-primary transition-colors"
                     title={product.name}
-                    onClick={() => onOpenProductSheet(product.id)}
                   >
                     {product.name}
                   </h3>
@@ -191,6 +207,14 @@ export function OrderCatalogStep({
                     <span aria-hidden="true">·</span>
                     <span className="whitespace-nowrap">{product.unit}</span>
                   </p>
+                  {specification && (
+                    <p
+                      className="mt-1.5 truncate rounded bg-primary/5 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+                      title={specification}
+                    >
+                      Spec: {specification}
+                    </p>
+                  )}
 
                   <div className="mt-auto pt-2 sm:pt-2.5">
                     <div className="flex items-baseline justify-between gap-1.5">
@@ -207,26 +231,25 @@ export function OrderCatalogStep({
                       </div>
                     </div>
 
-                    <div className="mt-2.5 sm:mt-3">
+                    {/* Prevent clicks on + Add / stepper from opening product modal */}
+                    <div className="mt-2.5 sm:mt-3" onClick={(e) => e.stopPropagation()}>
                       {quantity > 0 ? (
-                        <div className="flex items-center justify-center">
-                          <QuantityStepper
-                            label={product.name}
-                            value={quantity}
-                            onChange={(next) => onUpdateQuantity(product.id, next)}
-                            className="w-full justify-between"
-                          />
-                        </div>
+                        <QuantityStepper
+                          variant="card"
+                          label={product.name}
+                          value={quantity}
+                          onChange={(next) => onUpdateQuantity(product.id, next)}
+                        />
                       ) : (
                         <Button
                           type="button"
                           size="sm"
                           variant="outline"
-                          className="h-8 sm:h-9 w-full gap-1.5 text-xs sm:text-sm font-semibold cursor-pointer hover:border-primary hover:text-primary hover:bg-primary/5 transition-colors"
+                          className="h-8 sm:h-9 w-full gap-1.5 text-xs sm:text-sm font-semibold cursor-pointer border-primary/40 text-primary hover:border-primary hover:bg-primary/10 transition-colors"
                           disabled={!price}
-                          onClick={() => onOpenProductSheet(product.id)}
+                          onClick={() => onUpdateQuantity(product.id, 1)}
                         >
-                          <ShoppingCart className="size-3.5 sm:size-4" />
+                          <Plus className="size-3.5 sm:size-4 stroke-[2.25]" />
                           <span>Add</span>
                         </Button>
                       )}

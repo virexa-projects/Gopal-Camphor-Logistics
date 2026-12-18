@@ -31,7 +31,7 @@ import { toast } from "sonner";
 import type { StoreItem, CreateStorePayload, UpdateStorePayload } from "@/lib/store-api";
 import { useWorkspaceData, type Store as WorkspaceStore } from "@/lib/workspace-data";
 
-const STORE_COLS = "minmax(180px,1.4fr) 95px 85px 150px 135px 130px minmax(160px,1.2fr) 120px 110px 85px 75px";
+const STORE_COLS = "minmax(180px,1.4fr) 95px 85px 150px 135px 130px minmax(160px,1.2fr) 135px 135px 110px 85px 75px";
 const PAGE_SIZE = 12;
 
 interface AdminStoresProps {
@@ -135,7 +135,8 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
       area: s.area,
       district: s.district || "",
       address: s.address || "",
-      contactPhone: "",
+      contactPhone: s.contactPhone || "",
+      contactPhone2: s.contactPhone2 || "",
       type: s.type || "store",
       status: "active",
       camphorDiscount: s.camphorDiscount ?? 0,
@@ -241,10 +242,11 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             onClick={async () => {
               try {
                 setIsExporting(true);
-                await downloadAuthenticatedFile("/api/stores/export", "Stores_Export.xlsx");
-                toast.success("Stores exported to Excel");
-              } catch (err: any) {
-                toast.error(err?.message || "Failed to export stores");
+                await downloadAuthenticatedFile("/api/stores/export", "Stores_Export.csv");
+                toast.success("Stores exported to CSV");
+              } catch (err: unknown) {
+                const message = err instanceof Error ? err.message : "Failed to export stores CSV";
+                toast.error(message);
               } finally {
                 setIsExporting(false);
               }
@@ -252,7 +254,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             className="h-9 px-3 text-xs font-semibold gap-1.5 rounded-lg border-border cursor-pointer"
           >
             <Download className="size-3.5" />
-            {isExporting ? "Exporting..." : "Export"}
+            {isExporting ? "Exporting..." : "Export CSV"}
           </Button>
 
           <Button
@@ -261,7 +263,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             className="h-9 px-3 text-xs font-semibold gap-1.5 rounded-lg border-border cursor-pointer"
             onClick={() => setImportOpen(true)}
           >
-            <Upload className="size-3.5" /> Import
+            <Upload className="size-3.5" /> Import CSV
           </Button>
 
           <Button
@@ -370,7 +372,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
         <TableSummary shown={stores.length} total={totalCount} noun="outlets" />
 
         <TableScroll>
-          <TableHead cols={STORE_COLS} minWidth="1420px">
+          <TableHead cols={STORE_COLS} minWidth="1560px">
             <span>Outlet / Store</span>
             <span>Code</span>
             <span>Type</span>
@@ -378,7 +380,8 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
             <span>State & District</span>
             <span>City & Area</span>
             <span>Address</span>
-            <span>Phone</span>
+            <span>Contact 1</span>
+            <span>Contact 2</span>
             <span>Discounts</span>
             <span>Status</span>
             <span className="text-right">Actions</span>
@@ -403,7 +406,7 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
                   }
                 }}
                 className={`${ROW_CLASS} ${ROW_INTERACTIVE} cursor-pointer focus:outline-none focus:ring-1 focus:ring-primary/40`}
-                style={{ gridTemplateColumns: STORE_COLS, minWidth: "1420px" }}
+                style={{ gridTemplateColumns: STORE_COLS, minWidth: "1560px" }}
               >
                 {/* 1. Store Name */}
                 <div className="min-w-0 pr-2">
@@ -459,12 +462,24 @@ export function AdminStores({ sampleStates }: AdminStoresProps = {}) {
                   </span>
                 </div>
 
-                {/* Phone */}
+                {/* Contact 1 */}
                 <div className="min-w-0">
                   {store.contactPhone ? (
-                    <span className="flex items-center gap-1 truncate text-xs text-foreground font-medium">
+                    <span className="flex items-center gap-1 truncate text-xs text-foreground font-medium" title={store.contactPhone}>
                       <Phone className="size-2.5 shrink-0 text-muted-foreground/70" />
                       <span className="truncate">{store.contactPhone}</span>
+                    </span>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">—</span>
+                  )}
+                </div>
+
+                {/* Contact 2 */}
+                <div className="min-w-0">
+                  {store.contactPhone2 ? (
+                    <span className="flex items-center gap-1 truncate text-xs text-foreground font-medium" title={store.contactPhone2}>
+                      <Phone className="size-2.5 shrink-0 text-muted-foreground/70" />
+                      <span className="truncate">{store.contactPhone2}</span>
                     </span>
                   ) : (
                     <span className="text-xs text-muted-foreground">—</span>

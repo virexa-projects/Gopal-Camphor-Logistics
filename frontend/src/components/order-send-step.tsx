@@ -9,7 +9,6 @@ import {
   Trash2,
   PlusCircle,
   CheckCircle2,
-  Download,
   Loader2,
   AlertCircle,
 } from "lucide-react";
@@ -17,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/ui/safe-image";
 import { Textarea } from "@/components/ui/textarea";
 import { formatRupees, type Store } from "@/lib/workspace-data";
-import { resolveApiUrl } from "@/lib/config";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { OffersCard, PriceBreakdown } from "@/components/order-offers";
 import type { Coupon } from "@/lib/coupons";
@@ -26,6 +24,7 @@ import type { AccurateLocation } from "@/lib/use-accurate-geolocation";
 interface CartDetailItem {
   productId: string;
   quantity: number;
+  specification?: string | undefined;
   product: { id: string; name: string; code?: string | undefined; unit: string; image: string };
   price: { amount: number; gstRate: number } | undefined;
   lineTotal: number;
@@ -57,7 +56,6 @@ interface OrderSendStepProps {
   remark: string;
   shareNote: string;
   savedOrderNumber?: string | undefined;
-  savedShareToken?: string | undefined;
   isSaved?: boolean | undefined;
   isSubmitting?: boolean | undefined;
   submitError?: string | null | undefined;
@@ -103,7 +101,6 @@ export function OrderSendStep({
   remark,
   shareNote,
   savedOrderNumber,
-  savedShareToken,
   isSaved,
   isSubmitting = false,
   submitError,
@@ -165,18 +162,8 @@ export function OrderSendStep({
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {savedOrderNumber && (
-                  <a
-                    href={resolveApiUrl(`/api/orders/${savedOrderNumber}/excel${savedShareToken ? `?token=${encodeURIComponent(savedShareToken)}` : ""}`)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-success/40 bg-card px-3 text-xs font-semibold text-success hover:bg-success/10 transition-colors shadow-xs"
-                  >
-                    <Download className="size-3.5" /> Download Excel (.xlsx)
-                  </a>
-                )}
-                {onStartNextOrder && (
+              {onStartNextOrder && (
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     size="sm"
                     className="shrink-0 gap-1.5 bg-primary hover:bg-primary/90 text-primary-foreground cursor-pointer font-semibold shadow-xs"
@@ -184,8 +171,8 @@ export function OrderSendStep({
                   >
                     <PlusCircle className="size-4" /> Start Next Order
                   </Button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -304,6 +291,11 @@ export function OrderSendStep({
                         {line.quantity} × {formatRupees(line.price?.amount ?? 0)}
                         {(line.price?.gstRate ?? 0) > 0 && ` (+${line.price?.gstRate}% GST)`}
                       </p>
+                      {line.specification?.trim() && (
+                        <p className="mt-1 rounded bg-primary/5 px-2 py-0.5 text-[11px] text-foreground break-words">
+                          <span className="font-semibold text-primary">Spec:</span> {line.specification.trim()}
+                        </p>
+                      )}
                     </div>
 
                     {/* Desktop Quantity Stepper & Total */}
@@ -348,26 +340,23 @@ export function OrderSendStep({
           )}
         </div>
 
-        {/* Section 2: Coupon Section Card (Mobile Only: lg:hidden) */}
+        {/* Section 2: Coupon Section Card (Mobile Only: lg:hidden, hidden automatically when empty) */}
         {cartDetails.length > 0 && (
-          <div className="lg:hidden rounded-xl border border-border bg-card p-4 shadow-xs">
-            <h3 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Coupons & Offers
-            </h3>
-            <OffersCard
-              offers={offers}
-              allCoupons={allCoupons}
-              subtotal={subtotal}
-              appliedCode={appliedCode || appliedCoupon?.code || ""}
-              note={offerNote}
-              agency={agency}
-              onApply={(code) => {
-                onApplyCoupon(code);
-                onSetOfferNote("");
-              }}
-              onViewAllCoupons={onViewAllCoupons}
-            />
-          </div>
+          <OffersCard
+            title="Coupons & Offers"
+            wrapperClassName="lg:hidden rounded-xl border border-border bg-card p-4 shadow-xs"
+            offers={offers}
+            allCoupons={allCoupons}
+            subtotal={subtotal}
+            appliedCode={appliedCode || appliedCoupon?.code || ""}
+            note={offerNote}
+            agency={agency}
+            onApply={(code) => {
+              onApplyCoupon(code);
+              onSetOfferNote("");
+            }}
+            onViewAllCoupons={onViewAllCoupons}
+          />
         )}
 
         {/* Section 3: Summary (Bill Details) Section Card (Mobile Only: lg:hidden) */}
@@ -440,16 +429,6 @@ export function OrderSendStep({
               >
                 <PlusCircle className="size-4" /> Start Next Order
               </Button>
-            )}
-            {isOrderSaved && savedOrderNumber && (
-              <a
-                href={resolveApiUrl(`/api/orders/${savedOrderNumber}/excel${savedShareToken ? `?token=${encodeURIComponent(savedShareToken)}` : ""}`)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-11 sm:h-12 w-full items-center justify-center gap-2 rounded-lg border border-success/40 bg-success/10 px-4 text-xs sm:text-sm font-semibold text-success hover:bg-success/15 transition-colors shadow-xs"
-              >
-                <Download className="size-4" /> Download Order Excel (.xlsx)
-              </a>
             )}
             <Button
               variant={isOrderSaved ? "outline" : "default"}

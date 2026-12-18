@@ -3,6 +3,7 @@ import { Minus, Plus, ShoppingCart, X } from "lucide-react";
 import { parseDecimalQty, roundQty, sanitizeDecimalInput, stepQty } from "@/lib/quantity";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { ProductNoBadge } from "@/components/product-no-badge";
 import { ProductGallery } from "@/components/product-gallery";
 import { productPhotos } from "@/lib/product-photos";
@@ -12,26 +13,31 @@ interface OrderProductDialogProps {
   product: Product | null;
   price: RegionalPrice | undefined;
   quantity: number;
+  specification?: string | undefined;
   inCart: boolean;
   onQuantityChange: (qty: number) => void;
-  onConfirm: (quantity?: number) => void;
+  onSpecificationChange?: ((spec: string) => void) | undefined;
+  onConfirm: (quantity?: number, specification?: string) => void;
   onClose: () => void;
 }
 
 /**
  * Order Product Detail Modal (Rule 1 & Rule 3).
- * Opens when a marketing user selects a product from the catalog in Step 2.
+ * Opens when a marketing user selects a product card area outside the Add stepper in Step 2.
  */
 export function OrderProductDialog({
   product,
   price,
   quantity,
+  specification = "",
   inCart,
   onQuantityChange,
+  onSpecificationChange,
   onConfirm,
   onClose,
 }: OrderProductDialogProps) {
   const [localInput, setLocalInput] = useState<string>(String(quantity || 1));
+  const [localSpec, setLocalSpec] = useState<string>(specification);
   const localInputRef = useRef(localInput);
   localInputRef.current = localInput;
   const lastProductIdRef = useRef<string | undefined>(product?.id);
@@ -41,6 +47,7 @@ export function OrderProductDialog({
     lastProductIdRef.current = product?.id;
     if (productChanged) {
       setLocalInput(String(quantity || 1));
+      setLocalSpec(specification);
       return;
     }
     const cur = localInputRef.current;
@@ -48,7 +55,7 @@ export function OrderProductDialog({
     if (parseDecimalQty(cur) !== (quantity || 1)) {
       setLocalInput(String(quantity || 1));
     }
-  }, [quantity, product?.id]);
+  }, [quantity, specification, product?.id]);
 
   // Bulletproof background scroll lock for mobile & desktop viewports (Rule 1 & Rule 6)
   useEffect(() => {
@@ -139,7 +146,7 @@ export function OrderProductDialog({
       document.activeElement.blur();
     }
 
-    onConfirm(finalQty);
+    onConfirm(finalQty, localSpec.trim());
   };
 
   const unitPrice = price?.amount ?? 0;
@@ -322,6 +329,34 @@ export function OrderProductDialog({
                   </span>
                 </div>
               )}
+
+              {/* Per-Product Specification Textarea */}
+              <div className="mt-4 border-t border-border pt-3.5">
+                <label
+                  htmlFor="product-line-specification"
+                  className="mb-1.5 flex items-center justify-between text-xs font-semibold text-foreground"
+                >
+                  <span>
+                    Specification <span className="font-normal text-muted-foreground">(optional)</span>
+                  </span>
+                  <span className="text-[10px] font-normal text-muted-foreground tabular-nums">
+                    {localSpec.length}/500
+                  </span>
+                </label>
+                <Textarea
+                  id="product-line-specification"
+                  rows={2}
+                  maxLength={500}
+                  value={localSpec}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setLocalSpec(nextVal);
+                    onSpecificationChange?.(nextVal);
+                  }}
+                  placeholder={`Add packing, weight, or delivery specification for ${product.name}...`}
+                  className="min-h-[64px] resize-y text-xs sm:text-sm"
+                />
+              </div>
             </div>
 
             {/* Desktop CTA Button */}

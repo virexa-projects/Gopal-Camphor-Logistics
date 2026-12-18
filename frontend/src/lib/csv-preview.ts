@@ -1,10 +1,9 @@
 /**
- * Shared client-side CSV/XLSX preview & validation helpers for Admin Import dialogs (Rule 1 & Rule 3).
+ * Shared client-side CSV preview, validation, and download helpers for Admin Import dialogs (Rule 1 & Rule 3).
  */
-export const SPREADSHEET_ACCEPT =
-  ".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+export const CSV_ACCEPT = ".csv,text/csv,application/csv";
 
-export const VALID_SPREADSHEET_EXTS = [".csv", ".xlsx"] as const;
+export const VALID_CSV_EXTS = [".csv"] as const;
 
 export function getFileExtension(filename: string): string {
   const idx = filename.lastIndexOf(".");
@@ -15,6 +14,28 @@ export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Generates and triggers download of a formatted RFC-4180 CSV template file.
+ */
+export function downloadCsvTemplate(
+  filename: string,
+  headers: readonly string[],
+  rows: ReadonlyArray<ReadonlyArray<string>>,
+): void {
+  const csvContent = [
+    headers.join(","),
+    ...rows.map((r) => r.map((c) => `"${c.replaceAll('"', '""')}"`).join(",")),
+  ].join("\r\n");
+
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 /**
@@ -69,4 +90,3 @@ export function readCsvPreview(file: File, maxRows = 5): Promise<string[][]> {
     reader.readAsText(file.slice(0, 1024 * 32));
   });
 }
-

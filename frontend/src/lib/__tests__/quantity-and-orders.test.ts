@@ -98,17 +98,43 @@ describe("orderTotals and store discount calculations", () => {
     const totals = orderTotals(order);
     expect(totals.items).toBe(0.3);
     expect(totals.subtotal).toBe(200);
-    expect(totals.gst).toBe(30);
+    expect(totals.gst).toBe(26.11);
     expect(totals.discount).toBe(25);
     expect(totals.couponDiscount).toBe(10);
-    expect(totals.total).toBe(205);
+    expect(totals.total).toBe(201.11);
   });
 
-  it("recomputes camphor vs other product store discounts accurately", () => {
-    const breakdown = calculateStoreOrderDiscounts({
+  it("calculates GST strictly on discounted subtotal for camphor and mixed category orders", () => {
+    const camphorOnly = calculateStoreOrderDiscounts({
       cartDetails: [
-        { lineTotal: 1000, product: { category: "Camphor", name: "Bhimseni Slab" } },
-        { lineTotal: 500, product: { category: "Agarbatti", name: "Jasmine Sticks" } },
+        { lineTotal: 35, price: { gstRate: 18 }, product: { category: "Camphor", name: "GOPAL CAMPHOR G0" } },
+        { lineTotal: 350, price: { gstRate: 18 }, product: { category: "Camphor", name: "GOPAL CAMPHOR G1" } },
+        { lineTotal: 1248, price: { gstRate: 18 }, product: { category: "Camphor", name: "GOPAL CAMPHOR NO.60" } },
+      ],
+      store: {
+        id: "s0",
+        name: "AL AMEEN STORE",
+        state: "Tamil Nadu",
+        city: "Coimbatore",
+        area: "RS Puram",
+        address: "Main",
+        camphorDiscount: 2,
+        otherDiscount: 10,
+      },
+      subtotal: 1633,
+      appliedCoupon: null,
+      isCouponValid: false,
+    });
+
+    expect(camphorOnly.camphorDiscountAmount).toBe(32.66);
+    expect(camphorOnly.netSubtotal).toBe(1600.34);
+    expect(camphorOnly.gstAfterDiscount).toBe(288.06);
+    expect(camphorOnly.finalTotal).toBe(1888.4);
+
+    const mixedBreakdown = calculateStoreOrderDiscounts({
+      cartDetails: [
+        { lineTotal: 1000, price: { gstRate: 18 }, product: { category: "Camphor", name: "Bhimseni Slab" } },
+        { lineTotal: 500, price: { gstRate: 12 }, product: { category: "Agarbatti", name: "Jasmine Sticks" } },
       ],
       store: {
         id: "s1",
@@ -121,16 +147,18 @@ describe("orderTotals and store discount calculations", () => {
         otherDiscount: 5,
       },
       subtotal: 1500,
-      gst: 180,
       appliedCoupon: { code: "FLAT50", type: "flat", value: 50 },
       isCouponValid: true,
     });
 
-    expect(breakdown.camphorDiscountAmount).toBe(100);
-    expect(breakdown.otherDiscountAmount).toBe(25);
-    expect(breakdown.couponDiscountAmount).toBe(50);
-    expect(breakdown.totalDiscount).toBe(175);
-    expect(breakdown.finalTotal).toBe(1505);
+    expect(mixedBreakdown.camphorDiscountAmount).toBe(100);
+    expect(mixedBreakdown.otherDiscountAmount).toBe(25);
+    expect(mixedBreakdown.couponDiscountAmount).toBe(50);
+    expect(mixedBreakdown.totalDiscount).toBe(175);
+    expect(mixedBreakdown.netSubtotal).toBe(1325);
+    // Remaining coupon discount (50) scales post-store-discount lines (900 + 475 = 1375 -> factor 1325/1375)
+    expect(mixedBreakdown.gstAfterDiscount).toBe(211.04);
+    expect(mixedBreakdown.finalTotal).toBe(1536.04);
   });
 });
 

@@ -3,11 +3,19 @@ import {
   statesFromStores,
   districtsForState,
   citiesForDistrict,
+  areasForCity,
   storeNamesForHierarchy,
   outletsForHierarchy,
 } from "@/lib/store-selection";
 import type { RegionalPrice, Store } from "@/lib/workspace-data";
 import { matchLocationName } from "@/lib/price-resolver";
+
+type StoreWithLegacyIds = Store & { code?: string; _id?: string };
+
+function matchesStoreIdentifier(store: Store, targetId: string): boolean {
+  const s = store as StoreWithLegacyIds;
+  return s.id === targetId || s.code === targetId || s._id === targetId;
+}
 
 interface UseOrderStoreSelectionOptions {
   stores: Store[];
@@ -79,9 +87,15 @@ export function useOrderStoreSelection({
   );
   const [city, setCity] = useState("");
 
-  const storeNames = useMemo(
-    () => (state && district && city ? storeNamesForHierarchy(stores, state, district, city) : []),
+  const areas = useMemo(
+    () => (state && district && city ? areasForCity(stores, state, district, city) : []),
     [stores, state, district, city],
+  );
+  const [area, setArea] = useState("");
+
+  const storeNames = useMemo(
+    () => (state && district && city ? storeNamesForHierarchy(stores, state, district, city, area) : []),
+    [stores, state, district, city, area],
   );
   const [storeName, setStoreName] = useState("");
 
@@ -89,19 +103,19 @@ export function useOrderStoreSelection({
 
   const storeOutlets = useMemo(() => {
     if (!storeName) return [];
-    let list = outletsForHierarchy(stores, state, district, city, storeName);
+    let list = outletsForHierarchy(stores, state, district, city, storeName, area);
     if (list.length === 0) {
       list = stores.filter((s) => s.name?.trim().toLowerCase() === storeName.trim().toLowerCase());
     }
     // If a storeId is selected and matches an existing store, guarantee it is included in storeOutlets
     if (storeId) {
-      const active = stores.find((s) => s.id === storeId || (s as any).code === storeId);
+      const active = stores.find((s) => matchesStoreIdentifier(s, storeId));
       if (active && !list.some((o) => o.id === active.id)) {
         list = [active, ...list];
       }
     }
     return list;
-  }, [stores, state, district, city, storeName, storeId]);
+  }, [stores, state, district, city, area, storeName, storeId]);
 
   const selectedStore = useMemo(() => {
     if (!storeId) return undefined;
@@ -135,13 +149,12 @@ export function useOrderStoreSelection({
     }
 
     if (stores.length > 0) {
-      const matched = stores.find(
-        (s) => s.id === urlStoreId || (s as any).code === urlStoreId || (s as any)._id === urlStoreId,
-      );
+      const matched = stores.find((s) => matchesStoreIdentifier(s, urlStoreId));
       if (matched) {
         if (matched.state) setState(matched.state);
         if (matched.district) setDistrict(matched.district);
         if (matched.city) setCity(matched.city);
+        setArea(matched.area?.trim() || "");
         if (matched.name) setStoreName(matched.name);
         setStoreId(matched.id);
         if (matched.type) setAgency(matched.type.toLowerCase() === "store" ? "Store" : "Agency");
@@ -159,6 +172,48 @@ export function useOrderStoreSelection({
     }
   }, [storeId, urlStoreId, onSyncStoreId]);
 
+  /** Shared helper to auto-select the sole outlet when a narrower geography narrows to one store. */
+  const tryAutoSelectStore = (
+    nextState: string,
+    nextDist: string,
+    nextCity: string,
+    nextArea: string,
+  ): boolean => {
+    const availableStores = storeNamesForHierarchy(stores, nextState, nextDist, nextCity, nextArea);
+    if (availableStores.length !== 1) return false;
+
+    const autoStore = availableStores[0]!;
+    setStoreName(autoStore);
+    const outlets = outletsForHierarchy(stores, nextState, nextDist, nextCity, autoStore, nextArea);
+    const targetOutlet =
+      outlets[0] ||
+      stores.find((s) => s.name?.trim().toLowerCase() === autoStore.trim().toLowerCase());
+    if (!targetOutlet) return false;
+
+    setStoreId(targetOutlet.id);
+    if (targetOutlet.type) {
+      setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Agency");
+    }
+    onSyncStoreId(targetOutlet.id);
+    return true;
+  };
+
+  /** Shared cascade logic once a city is chosen or auto-selected: resolves single-area and single-store shortcuts. */
+  const applyCityCascade = (nextState: string, nextDist: string, nextCity: string) => {
+    const availableAreas = areasForCity(stores, nextState, nextDist, nextCity);
+    const autoArea = availableAreas.length === 1 ? availableAreas[0]! : "";
+    setArea(autoArea);
+
+    if (tryAutoSelectStore(nextState, nextDist, nextCity, autoArea)) {
+      return;
+    }
+
+    setStoreName("");
+    setStoreId("");
+    setAgency("");
+    onSyncStoreId(undefined);
+  };
+
   const handleStateChange = (nextState: string) => {
     isHydratingRef.current = false;
     setState(nextState);
@@ -171,23 +226,11 @@ export function useOrderStoreSelection({
       if (availableCities.length === 1) {
         const autoCity = availableCities[0]!;
         setCity(autoCity);
-        const availableStores = storeNamesForHierarchy(stores, nextState, autoDist, autoCity);
-        if (availableStores.length === 1) {
-          const autoStore = availableStores[0]!;
-          setStoreName(autoStore);
-          const outlets = outletsForHierarchy(stores, nextState, autoDist, autoCity, autoStore);
-          const targetOutlet = outlets[0] || stores.find((s) => s.name?.trim().toLowerCase() === autoStore.trim().toLowerCase());
-          if (targetOutlet) {
-            setStoreId(targetOutlet.id);
-            if (targetOutlet.type) {
-              setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Agency");
-            }
-            onSyncStoreId(targetOutlet.id);
-            return;
-          }
-        }
+        applyCityCascade(nextState, autoDist, autoCity);
+        return;
       }
       setCity("");
+      setArea("");
       setStoreName("");
       setStoreId("");
       setAgency("");
@@ -197,6 +240,7 @@ export function useOrderStoreSelection({
 
     setDistrict("");
     setCity("");
+    setArea("");
     setStoreName("");
     setStoreId("");
     setAgency("");
@@ -211,29 +255,12 @@ export function useOrderStoreSelection({
     if (availableCities.length === 1) {
       const autoCity = availableCities[0]!;
       setCity(autoCity);
-      const availableStores = storeNamesForHierarchy(stores, state, nextDist, autoCity);
-      if (availableStores.length === 1) {
-        const autoStore = availableStores[0]!;
-        setStoreName(autoStore);
-        const outlets = outletsForHierarchy(stores, state, nextDist, autoCity, autoStore);
-        const targetOutlet = outlets[0] || stores.find((s) => s.name?.trim().toLowerCase() === autoStore.trim().toLowerCase());
-        if (targetOutlet) {
-          setStoreId(targetOutlet.id);
-          if (targetOutlet.type) {
-            setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Agency");
-          }
-          onSyncStoreId(targetOutlet.id);
-          return;
-        }
-      }
-      setStoreName("");
-      setStoreId("");
-      setAgency("");
-      onSyncStoreId(undefined);
+      applyCityCascade(state, nextDist, autoCity);
       return;
     }
 
     setCity("");
+    setArea("");
     setStoreName("");
     setStoreId("");
     setAgency("");
@@ -243,22 +270,36 @@ export function useOrderStoreSelection({
   const handleCityChange = (nextCity: string) => {
     isHydratingRef.current = false;
     setCity(nextCity);
+    if (!nextCity) {
+      setArea("");
+      setStoreName("");
+      setStoreId("");
+      setAgency("");
+      onSyncStoreId(undefined);
+      return;
+    }
+    applyCityCascade(state, district, nextCity);
+  };
 
-    // Auto-select store and address if single store available in this city
-    const availableStores = storeNamesForHierarchy(stores, state, district, nextCity);
-    if (availableStores.length === 1) {
-      const autoStore = availableStores[0]!;
-      setStoreName(autoStore);
-      const outlets = outletsForHierarchy(stores, state, district, nextCity, autoStore);
-      const targetOutlet = outlets[0] || stores.find((s) => s.name?.trim().toLowerCase() === autoStore.trim().toLowerCase());
-      if (targetOutlet) {
-        setStoreId(targetOutlet.id);
-        if (targetOutlet.type) {
-          setAgency(targetOutlet.type.toLowerCase() === "store" ? "Store" : "Agency");
-        }
-        onSyncStoreId(targetOutlet.id);
-        return;
+  const handleAreaChange = (nextArea: string) => {
+    isHydratingRef.current = false;
+    setArea(nextArea);
+
+    if (tryAutoSelectStore(state, district, city, nextArea)) {
+      return;
+    }
+
+    // Keep current store only if it still exists within the newly selected locality filter
+    const availableStores = storeNamesForHierarchy(stores, state, district, city, nextArea);
+    if (storeName && availableStores.some((n) => n.toLowerCase() === storeName.trim().toLowerCase())) {
+      const matchingOutlets = outletsForHierarchy(stores, state, district, city, storeName, nextArea);
+      if (matchingOutlets.length > 0 && !matchingOutlets.some((o) => o.id === storeId)) {
+        const first = matchingOutlets[0]!;
+        setStoreId(first.id);
+        if (first.type) setAgency(first.type.toLowerCase() === "store" ? "Store" : "Agency");
+        onSyncStoreId(first.id);
       }
+      return;
     }
 
     setStoreName("");
@@ -279,7 +320,7 @@ export function useOrderStoreSelection({
     }
 
     // Automatically select the store's address / outlet
-    const matchingOutlets = outletsForHierarchy(stores, state, district, city, nextStore);
+    const matchingOutlets = outletsForHierarchy(stores, state, district, city, nextStore, area);
     const targetOutlet =
       matchingOutlets[0] ||
       stores.find(
@@ -326,6 +367,7 @@ export function useOrderStoreSelection({
     setState(assignedStatesList.length === 1 ? (assignedStatesList[0] || "") : "");
     setDistrict(assignedDistrictsList.length === 1 ? (assignedDistrictsList[0] || "") : "");
     setCity("");
+    setArea("");
     setStoreName("");
     setStoreId("");
     setAgency("");
@@ -336,12 +378,14 @@ export function useOrderStoreSelection({
     state,
     district,
     city,
+    area,
     storeName,
     storeId,
     agency,
     states,
     districts,
     cities,
+    areas,
     storeNames,
     storeOutlets,
     selectedStore,
@@ -349,6 +393,7 @@ export function useOrderStoreSelection({
     onStateChange: handleStateChange,
     onDistrictChange: handleDistrictChange,
     onCityChange: handleCityChange,
+    onAreaChange: handleAreaChange,
     onStoreNameChange: handleStoreNameChange,
     onStoreIdChange: handleStoreIdChange,
     onAgencyChange: setAgency,

@@ -10,6 +10,11 @@ export interface SafeImageProps extends React.ImgHTMLAttributes<HTMLImageElement
   fallbackText?: string;
 }
 
+const MISSING_PLACEHOLDER_PATTERNS = [
+  "/uploads/products/gopal-camphor-original.webp",
+  "/uploads/products/gk-prd-",
+];
+
 /**
  * Universal safe image component with graceful fallback when URL is missing or fails to load (Rule 1, Rule 3).
  * Prevents broken image icons and browser alt text overflow across all devices and network conditions.
@@ -26,7 +31,10 @@ export function SafeImage({
   ...props
 }: SafeImageProps) {
   const [hasError, setHasError] = React.useState(false);
-  const resolvedSrc = typeof src === "string" ? resolveUploadUrl(src) : src;
+  const rawSrc = typeof src === "string" ? src.trim() : "";
+  const isKnownMissingPlaceholder =
+    !rawSrc || MISSING_PLACEHOLDER_PATTERNS.some((pattern) => rawSrc.includes(pattern));
+  const resolvedSrc = isKnownMissingPlaceholder ? "" : resolveUploadUrl(rawSrc);
 
   React.useEffect(() => {
     setHasError(false);

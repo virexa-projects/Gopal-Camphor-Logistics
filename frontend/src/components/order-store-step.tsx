@@ -1,4 +1,4 @@
-import { ArrowRight, Building, Check, ClipboardList, MapPin, Store as StoreIcon } from "lucide-react";
+import { ArrowRight, Building, ClipboardCheck, ClipboardList, MapPin, Store as StoreIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { VisitLocationPin } from "@/components/visit-location-pin";
 import { SearchableChoice } from "@/components/searchable-choice";
@@ -10,6 +10,7 @@ interface OrderStoreStepProps {
   state: string;
   district: string;
   city: string;
+  area?: string | undefined;
   storeName: string;
   storeId: string;
   agency: string;
@@ -19,6 +20,7 @@ interface OrderStoreStepProps {
   states: string[];
   districts: string[];
   cities: string[];
+  areas?: string[] | undefined;
   storeNames: string[];
   storeOutlets: Store[];
   agencies: string[];
@@ -27,6 +29,7 @@ interface OrderStoreStepProps {
   onStateChange: (state: string) => void;
   onDistrictChange: (district: string) => void;
   onCityChange: (city: string) => void;
+  onAreaChange?: ((area: string) => void) | undefined;
   onStoreNameChange: (storeName: string) => void;
   onStoreIdChange: (storeId: string) => void;
   onAgencyChange?: (agency: string) => void;
@@ -40,6 +43,7 @@ interface OrderStoreStepProps {
   // Navigation
   detailsReady: boolean;
   onContinue: () => void;
+  onLogStoreVisit?: () => void;
 }
 
 /**
@@ -51,6 +55,7 @@ export function OrderStoreStep({
   state,
   district,
   city,
+  area = "",
   storeName,
   storeId,
   agency,
@@ -58,12 +63,14 @@ export function OrderStoreStep({
   states,
   districts,
   cities,
+  areas = [],
   storeNames,
   storeOutlets,
   agencies,
   onStateChange,
   onDistrictChange,
   onCityChange,
+  onAreaChange,
   onStoreNameChange,
   onStoreIdChange,
   onAgencyChange,
@@ -73,7 +80,17 @@ export function OrderStoreStep({
   onCaptureLocation,
   detailsReady,
   onContinue,
+  onLogStoreVisit,
 }: OrderStoreStepProps) {
+  const hasValidGps = Boolean(
+    accurateLocation &&
+      Number.isFinite(accurateLocation.latitude) &&
+      Number.isFinite(accurateLocation.longitude) &&
+      (accurateLocation.latitude !== 0 || accurateLocation.longitude !== 0) &&
+      !locationError,
+  );
+  const canProceed = detailsReady && hasValidGps;
+
   return (
     <section className="rounded-xl border border-border bg-card p-3.5 shadow-2xs sm:p-6 md:p-7 lg:p-8 sm:rounded-2xl">
       <div className="mb-4 sm:mb-6">
@@ -133,8 +150,32 @@ export function OrderStoreStep({
           />
         </div>
 
-        {/* 4. STORE */}
-        <div className="min-w-0">
+        {/* 4. AREA / LOCALITY (Right after City to narrow stores within the selected city) */}
+        {onAreaChange && (
+          <div className="min-w-0">
+            <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+              <MapPin className="size-3.5 text-primary" /> AREA / LOCALITY
+            </p>
+            <SearchableChoice
+              label="Select area or locality"
+              value={area}
+              placeholder={!city ? "Select city first" : areas.length === 0 ? "All areas (none listed)" : "All areas"}
+              disabled={!city || areas.length === 0}
+              options={
+                city && areas.length > 0
+                  ? [
+                      ...(areas.length > 1 ? [{ value: "", label: "All areas" }] : []),
+                      ...areas.map((value) => ({ value, label: value })),
+                    ]
+                  : []
+              }
+              onChange={onAreaChange}
+            />
+          </div>
+        )}
+
+        {/* 5. STORE */}
+        <div className={`min-w-0 ${onAreaChange ? "md:col-span-2" : ""}`}>
           <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
             <StoreIcon className="size-3.5 text-primary" /> STORE
           </p>
@@ -148,7 +189,7 @@ export function OrderStoreStep({
           />
         </div>
 
-        {/* 5. STORE ADDRESS */}
+        {/* 6. STORE ADDRESS */}
         <div className="min-w-0 md:col-span-2">
           <div className="mb-1.5 flex items-center justify-between">
             <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
@@ -174,7 +215,7 @@ export function OrderStoreStep({
           />
         </div>
 
-        {/* 6. PRICE LIST */}
+        {/* 7. PRICE LIST */}
         <div className="min-w-0 md:col-span-2">
           <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
             <ClipboardList className="size-3.5 text-primary" /> PRICE LIST
@@ -191,7 +232,7 @@ export function OrderStoreStep({
           </div>
         </div>
 
-        {/* 7. Dedicated High-Accuracy GPS Visit Location (Strictly No Manual Entry, Rule 1) */}
+        {/* 8. Dedicated High-Accuracy GPS Visit Location (Strictly No Manual Entry, Rule 1) */}
         <div className="min-w-0 md:col-span-2">
           <VisitLocationPin
             location={accurateLocation}
@@ -201,22 +242,39 @@ export function OrderStoreStep({
           />
         </div>
 
-        {/* 8. Continue Button (Requires both store selection and GPS pin) */}
-        <div className="pt-2 md:col-span-2">
-          <Button
-            size="lg"
-            className="h-11 sm:h-12 w-full gap-2 text-xs sm:text-sm font-semibold cursor-pointer shadow-xs"
-            disabled={!detailsReady}
-            onClick={onContinue}
-          >
-            Continue to catalog <ArrowRight className="size-4" />
-          </Button>
-          {!detailsReady && (
-            <p className="mt-2 text-center text-xs text-muted-foreground">
+        {/* 9. Continue Button & Store Visited (No Order) CTA (Requires store selection and GPS pin) */}
+        <div className="pt-2 md:col-span-2 space-y-2.5">
+          {/* Use grid on xs so stacked buttons retain full h-11 height without flex-1 basis collapse */}
+          <div className="grid grid-cols-1 gap-2.5 sm:flex sm:flex-row">
+            <Button
+              size="lg"
+              className="h-11 sm:h-12 w-full shrink-0 sm:w-auto sm:flex-1 gap-2 text-xs sm:text-sm font-semibold cursor-pointer shadow-xs"
+              disabled={!canProceed}
+              onClick={onContinue}
+            >
+              Continue to catalog <ArrowRight className="size-4" />
+            </Button>
+            {onLogStoreVisit && (
+              <Button
+                type="button"
+                variant="success"
+                size="lg"
+                className="h-11 sm:h-12 w-full shrink-0 sm:w-auto gap-2 text-xs sm:text-sm font-semibold cursor-pointer"
+                disabled={!canProceed}
+                onClick={onLogStoreVisit}
+              >
+                <ClipboardCheck className="size-4" /> Store Visited (No Order)
+              </Button>
+            )}
+          </div>
+          {!canProceed && (
+            <p className="text-center text-xs text-muted-foreground">
               {!storeId
                 ? "Please select store outlet first."
-                : !accurateLocation?.latitude
-                ? "Please tap \"Pin GPS Location\" above to enable catalog."
+                : locationError
+                ? "Please fix GPS access and tap \"Retry GPS\" above to enable catalog or visit log."
+                : !hasValidGps
+                ? "Please tap \"Pin GPS Location\" above to enable catalog or visit log."
                 : "Please complete outlet selection."}
             </p>
           )}

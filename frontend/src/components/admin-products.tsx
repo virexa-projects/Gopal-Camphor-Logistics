@@ -266,7 +266,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
             className="h-9 px-3.5 text-xs font-semibold gap-2 rounded-lg cursor-pointer"
             onClick={() => setImportOpen(true)}
           >
-            <Upload className="size-4" /> Import CSV / Excel
+            <Upload className="size-4" /> Import CSV
           </Button>
           <Button
             variant="outline"
@@ -520,7 +520,7 @@ export function AdminProducts(props: AdminProductsProps = {}) {
         onConfirm={handleDeleteConfirm}
       />
 
-      {/* Spreadsheet Import Dialog (CSV / Excel .xlsx) */}
+      {/* CSV Import Dialog */}
       <ProductImportDialog
         open={importOpen}
         onClose={() => setImportOpen(false)}

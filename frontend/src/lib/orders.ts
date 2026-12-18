@@ -9,6 +9,7 @@ export type OrderLine = {
   quantity: number;
   unitPrice: number;
   gstRate: number;
+  specification?: string | undefined;
 };
 
 export type Order = {
@@ -26,6 +27,7 @@ export type Order = {
   area: string;
   city: string;
   agency: string;
+  orderType?: "order" | "visit" | undefined;
   visitLocation?: string | undefined;
   latitude?: number | undefined;
   longitude?: number | undefined;
@@ -58,20 +60,90 @@ export function formatOrderDate(date: string) {
   });
 }
 
+/** Returns true when this record logs a Store Visit without ordered products. */
+export function isStoreVisitOrder(order: Pick<Order, "orderType" | "lines">): boolean {
+  return order.orderType === "visit" || order.lines.length === 0;
+}
+
 /** Next order number after the highest existing one, e.g. GK-0001. */
 export function nextOrderNumber(orders: Pick<Order, "number">[]) {
   const max = orders.reduce((m, o) => Math.max(m, Number(o.number.replace(/\D/g, "")) || 0), 0);
   return `GK-${String(max + 1).padStart(4, "0")}`;
 }
 
-/** Totals from stored line prices. Statutory GST is calculated directly on items. */
+export interface GstDiscountInput {
+  camphorDiscount?: number;
+  otherDiscount?: number;
+  totalDiscount?: number;
+}
+
+export interface GstLineInput {
+  name?: string | undefined;
+  category?: string | undefined;
+  lineTotal?: number | undefined;
+  unitPrice?: number | undefined;
+  quantity?: number | undefined;
+  gstRate?: number | undefined;
+}
+
+export function isCamphorProductLine(name?: string, category?: string): boolean {
+  if ((category || "").trim().toLowerCase() === "camphor") return true;
+  return /camphor|karpooram/i.test(name || "");
+}
+
+/**
+ * Calculates GST strictly on the taxable subtotal AFTER all store & coupon discounts,
+ * allocating store discounts to their respective product categories before coupon reductions.
+ */
+export function computeDiscountedOrderGst(
+  lines: GstLineInput[],
+  { camphorDiscount = 0, otherDiscount = 0, totalDiscount = 0 }: GstDiscountInput
+): number {
+  if (!lines || lines.length === 0) return 0;
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+
+  let camphorSubtotal = 0;
+  let otherSubtotal = 0;
+  const parsed = lines.map((line) => {
+    const amount = Math.max(0, line.lineTotal ?? (line.unitPrice || 0) * (line.quantity || 0));
+    const camphor = isCamphorProductLine(line.name, line.category);
+    if (camphor) {
+      camphorSubtotal += amount;
+    } else {
+      otherSubtotal += amount;
+    }
+    return { amount, camphor, gstRate: Math.max(0, line.gstRate || 0) };
+  });
+
+  const subtotal = camphorSubtotal + otherSubtotal;
+  if (subtotal <= 0) return 0;
+
+  const appliedCamphorDisc = Math.min(camphorSubtotal, Math.max(0, camphorDiscount));
+  const appliedOtherDisc = Math.min(otherSubtotal, Math.max(0, otherDiscount));
+  const camphorFactor = camphorSubtotal > 0 ? Math.max(0, camphorSubtotal - appliedCamphorDisc) / camphorSubtotal : 1;
+  const otherFactor = otherSubtotal > 0 ? Math.max(0, otherSubtotal - appliedOtherDisc) / otherSubtotal : 1;
+
+  const afterStoreTotal = Math.max(0, subtotal - appliedCamphorDisc - appliedOtherDisc);
+  const effectiveTotalDiscount = Math.min(subtotal, Math.max(0, totalDiscount));
+  const orderLevelDiscount = Math.max(0, effectiveTotalDiscount - appliedCamphorDisc - appliedOtherDisc);
+  const orderLevelFactor = afterStoreTotal > 0 ? Math.max(0, afterStoreTotal - orderLevelDiscount) / afterStoreTotal : 0;
+
+  const rawGst = parsed.reduce((sum, item) => {
+    const afterStore = item.amount * (item.camphor ? camphorFactor : otherFactor);
+    const taxableValue = afterStore * orderLevelFactor;
+    return sum + taxableValue * (item.gstRate / 100);
+  }, 0);
+
+  return round2(rawGst);
+}
+
+/** Totals from stored line prices with GST applied strictly on the discounted subtotal. */
 export function orderTotals(
   order: Pick<Order, "lines" | "discount"> &
     Partial<Pick<Order, "camphorDiscount" | "otherDiscount" | "couponDiscount" | "couponCode">>
 ) {
   const round2 = (n: number) => Math.round(n * 100) / 100;
   const subtotal = round2(order.lines.reduce((s, l) => s + l.unitPrice * l.quantity, 0));
-  const gst = round2(order.lines.reduce((s, l) => s + l.unitPrice * l.quantity * (l.gstRate / 100), 0));
   const camphor = round2(order.camphorDiscount || 0);
   const other = round2(order.otherDiscount || 0);
   let coupon = round2(order.couponDiscount || 0);
@@ -85,6 +157,11 @@ export function orderTotals(
   const effectiveDiscount =
     camphor > 0 || other > 0 || coupon > 0 ? camphor + other + coupon : order.discount || 0;
   const discount = round2(Math.min(Math.max(effectiveDiscount, 0), subtotal));
+  const gst = computeDiscountedOrderGst(order.lines, {
+    camphorDiscount: camphor,
+    otherDiscount: other,
+    totalDiscount: discount,
+  });
   const total = Math.max(0, round2(subtotal - discount + gst));
   return {
     subtotal,
@@ -129,6 +206,7 @@ export function filterOrders(list: Order[], f: OrderFilters) {
         o.status || "pending",
         o.rejectionReason ?? "",
         o.remark ?? "",
+        isStoreVisitOrder(o) ? "store visited no order visit" : "",
         ...o.lines.map((l) => l.name),
       ].join(" ").toLowerCase();
       if (!hay.includes(q)) return false;

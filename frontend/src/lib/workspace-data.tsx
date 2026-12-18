@@ -31,6 +31,7 @@ export type Store = {
   area: string;
   address: string;
   contactPhone?: string | undefined;
+  contactPhone2?: string | undefined;
   gst?: string | undefined;
   type?: ("agency" | "store") | undefined;
   status?: ("active" | "inactive") | undefined;

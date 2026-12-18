@@ -39,6 +39,7 @@ export function useCreateStaffMutation() {
     mutationFn: (payload: CreateStaffPayload) => createStaff(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: STAFF_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
     },
   });
 }
@@ -53,6 +54,7 @@ export function useUpdateStaffMutation() {
       updateStaff(id, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: STAFF_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
     },
   });
 }
@@ -67,6 +69,7 @@ export function useResetStaffPasswordMutation() {
       resetStaffPassword(id, { password }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: STAFF_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
     },
   });
 }
@@ -81,6 +84,7 @@ export function useResetStaffPhoneMutation() {
       resetStaffPhone(id, { phone }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: STAFF_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
     },
   });
 }
@@ -94,6 +98,7 @@ export function useDeleteStaffMutation() {
     mutationFn: (id: string) => deleteStaff(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: STAFF_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
     },
   });
 }

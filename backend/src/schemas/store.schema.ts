@@ -34,8 +34,12 @@ export const createStoreSchema = z.object({
   contactPhone: z
     .string()
     .trim()
-    .regex(/^[0-9+\-\s()]*$/, "Please enter a valid phone number")
-    .max(20, "Contact phone cannot exceed 20 characters")
+    .max(120, "Contact number 1 cannot exceed 120 characters")
+    .optional(),
+  contactPhone2: z
+    .string()
+    .trim()
+    .max(120, "Contact number 2 cannot exceed 120 characters")
     .optional(),
   gst: z
     .string()

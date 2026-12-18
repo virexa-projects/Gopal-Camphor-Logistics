@@ -17,17 +17,13 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
     minute: "2-digit",
   });
 
-  const subtotal = order.lines?.length
-    ? Math.round(order.lines.reduce((s, l) => s + (l.lineTotal ?? l.unitPrice * l.quantity), 0) * 100) / 100
-    : order.subtotal;
-  const gst = order.lines?.length
-    ? Math.round(order.lines.reduce((s, l) => s + ((l.lineTotal ?? l.unitPrice * l.quantity) * (l.gstRate / 100)), 0) * 100) / 100
-    : order.gst;
+  const subtotal = order.subtotal;
+  const gst = order.gst;
   const camphorDisc = Math.round((order.camphorDiscount || 0) * 100) / 100;
   const otherDisc = Math.round((order.otherDiscount || 0) * 100) / 100;
   const couponDisc = Math.round((order.couponDiscount || 0) * 100) / 100;
   const discount = Math.round(Math.min(order.discount || 0, subtotal) * 100) / 100;
-  const grandTotal = Math.max(0, Math.round((subtotal - discount + gst) * 100) / 100);
+  const grandTotal = order.total;
 
   const rawMapsUrl =
     order.mapsUrl ||
@@ -47,6 +43,7 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
         <td class="col-item">
           <strong style="color: #0f172a;">${escapeHtml(line.name)}</strong>
           ${line.code ? `<div style="font-size: 11px; color: #64748b; font-family: monospace; margin-top: 1px;">Code: ${escapeHtml(line.code)}</div>` : ""}
+          ${line.specification ? `<div style="font-size: 11px; color: #334155; margin-top: 2px;">Spec: ${escapeHtml(line.specification)}</div>` : ""}
         </td>
         <td class="col-unit" style="text-align: center; color: #475569;">${escapeHtml(line.unit || "pack")}</td>
         <td class="col-qty" style="text-align: center; font-weight: 600;">${line.quantity}</td>
@@ -349,7 +346,7 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
         </p>
         ${(store?.address) ? `<p style="font-size: 12px; color: #334155; margin-bottom: 2px;">${escapeHtml(store.address)}</p>` : ""}
         <p style="font-size: 12px; color: #475569;">${escapeHtml([store?.area || order.area, store?.city || order.city, store?.district || order.district, store?.state || order.state].filter(Boolean).join(", "))}</p>
-        ${(store?.contactPhone || (order as any).storePhone) ? `<p style="margin-top: 3px; font-size: 12px; color: #475569;">Contact Phone: <strong>${escapeHtml(store?.contactPhone || (order as any).storePhone)}</strong></p>` : ""}
+        ${(store?.contactPhone || (store as any)?.contactPhone2 || (order as any).storePhone) ? `<p style="margin-top: 3px; font-size: 12px; color: #475569;">Contact Phone: <strong>${escapeHtml([store?.contactPhone, (store as any)?.contactPhone2].filter(Boolean).join(" / ") || (order as any).storePhone)}</strong></p>` : ""}
         <p style="margin-top: 3px; font-size: 11px; color: #64748b;">GSTIN: <strong>${escapeHtml(store?.gst || "Not provided")}</strong> &bull; Pricing: <strong>${escapeHtml(order.agency || "Standard")}</strong></p>
       </div>
       <div class="info-box">
