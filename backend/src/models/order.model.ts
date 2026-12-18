@@ -9,6 +9,7 @@ export type OrderType = (typeof ORDER_TYPES)[number];
 export interface IOrderLine {
   productId: string;
   code?: string | undefined;
+  productNo?: string | undefined;
   category?: string | undefined;
   name: string;
   unit: string;
@@ -77,6 +78,7 @@ const orderLineSchema = new Schema<IOrderLine>(
   {
     productId: { type: String, required: true, trim: true },
     code: { type: String, trim: true, default: "" },
+    productNo: { type: String, trim: true, default: "" },
     category: { type: String, trim: true, default: "" },
     name: { type: String, required: true, trim: true },
     unit: { type: String, required: true, default: "pack" },

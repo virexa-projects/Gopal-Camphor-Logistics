@@ -21,11 +21,13 @@ import { OffersCard, PriceBreakdown } from "@/components/order-offers";
 import type { Coupon } from "@/lib/coupons";
 import type { AccurateLocation } from "@/lib/use-accurate-geolocation";
 
+import { ProductCodeBadges } from "@/components/product-no-badge";
+
 interface CartDetailItem {
   productId: string;
   quantity: number;
   specification?: string | undefined;
-  product: { id: string; name: string; code?: string | undefined; unit: string; image: string };
+  product: { id: string; name: string; code?: string | undefined; productNo?: string | undefined; unit: string; image: string };
   price: { amount: number; gstRate: number } | undefined;
   lineTotal: number;
 }
@@ -275,11 +277,11 @@ export function OrderSendStep({
                     />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {line.product.code && (
-                          <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-bold text-foreground">
-                            {line.product.code}
-                          </span>
-                        )}
+                        <ProductCodeBadges
+                          code={line.product.code}
+                          productNo={line.product.productNo}
+                          size="sm"
+                        />
                         <span className="text-[10px] text-muted-foreground font-medium">
                           {line.product.unit}
                         </span>

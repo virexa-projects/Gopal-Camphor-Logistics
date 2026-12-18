@@ -6,6 +6,7 @@ import { Product } from "../models/product.model.js";
 import { broadcastCatalogUpdate } from "../websocket.js";
 import type { CreateProductInput, UpdateProductInput } from "../schemas/product.schema.js";
 import { allocateNextSequence } from "../utils/counter.js";
+import { buildProductSearchConditions } from "../utils/product-search.js";
 
 const LEGACY_MISSING_PRODUCT_IMAGE = "/uploads/products/gopal-camphor-original.webp";
 
@@ -97,15 +98,7 @@ export async function getProducts(req: Request, res: Response) {
     }
 
     if (search) {
-      const sanitized = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const searchRegex = new RegExp(sanitized, "i");
-      query.$or = [
-        { name: searchRegex },
-        { code: searchRegex },
-        { productNo: searchRegex },
-        { category: searchRegex },
-        { description: searchRegex },
-      ];
+      query.$or = buildProductSearchConditions(search);
     }
 
     const skip = (page - 1) * limit;

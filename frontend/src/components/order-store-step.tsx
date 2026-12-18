@@ -159,14 +159,11 @@ export function OrderStoreStep({
             <SearchableChoice
               label="Select area or locality"
               value={area}
-              placeholder={!city ? "Select city first" : areas.length === 0 ? "All areas (none listed)" : "All areas"}
+              placeholder={!city ? "Select city first" : areas.length === 0 ? "No areas listed" : "Select an area"}
               disabled={!city || areas.length === 0}
               options={
                 city && areas.length > 0
-                  ? [
-                      ...(areas.length > 1 ? [{ value: "", label: "All areas" }] : []),
-                      ...areas.map((value) => ({ value, label: value })),
-                    ]
+                  ? areas.map((value) => ({ value, label: value }))
                   : []
               }
               onChange={onAreaChange}

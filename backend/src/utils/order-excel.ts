@@ -4,6 +4,7 @@ import { normalizeOrderDiscounts } from "./order-totals.js";
 export interface OrderItemMeta {
   productId?: string | undefined;
   code?: string | undefined;
+  productNo?: string | undefined;
   name: string;
   unit?: string | undefined;
   quantity: number;
@@ -100,24 +101,25 @@ export async function generateOrderExcelBuffer(
     views: [{ showGridLines: true, state: "normal" }],
   });
 
-  // 1. Column Widths (9 columns including per-product Specification)
+  // 1. Column Widths (10 columns including separate Item Code, Product No, and Specification)
   ws.columns = [
     { key: "sno", width: 7 },       // Col 1 (A)
     { key: "code", width: 15 },     // Col 2 (B)
-    { key: "desc", width: 32 },     // Col 3 (C)
-    { key: "spec", width: 28 },     // Col 4 (D)
-    { key: "unit", width: 12 },     // Col 5 (E)
-    { key: "qty", width: 10 },      // Col 6 (F)
-    { key: "price", width: 16 },    // Col 7 (G)
-    { key: "gst", width: 12 },      // Col 8 (H)
-    { key: "total", width: 18 },    // Col 9 (I)
+    { key: "productNo", width: 15 },// Col 3 (C)
+    { key: "desc", width: 32 },     // Col 4 (D)
+    { key: "spec", width: 28 },     // Col 5 (E)
+    { key: "unit", width: 12 },     // Col 6 (F)
+    { key: "qty", width: 10 },      // Col 7 (G)
+    { key: "price", width: 16 },    // Col 8 (H)
+    { key: "gst", width: 12 },      // Col 9 (I)
+    { key: "total", width: 18 },    // Col 10 (J)
   ];
 
   // 2. Main Title Banner (Row 1 & 2)
-  ws.mergeCells("A1:I1");
+  ws.mergeCells("A1:J1");
   const row1 = ws.getRow(1);
   row1.height = 30;
-  for (let c = 1; c <= 9; c++) {
+  for (let c = 1; c <= 10; c++) {
     const cell = row1.getCell(c);
     cell.value = "GOPAL KARPOORAM — SALES ORDER MANIFEST";
     cell.font = { name: "Arial", size: 13, bold: true, color: { argb: "FFFFFFFF" } };
@@ -126,10 +128,10 @@ export async function generateOrderExcelBuffer(
   }
 
   // Row 2: Tagline
-  ws.mergeCells("A2:I2");
+  ws.mergeCells("A2:J2");
   const row2 = ws.getRow(2);
   row2.height = 18;
-  for (let c = 1; c <= 9; c++) {
+  for (let c = 1; c <= 10; c++) {
     const cell = row2.getCell(c);
     cell.value = "Factory Direct Pooja & Pure Camphor Logistics | Official Sales Invoice Manifest";
     cell.font = { name: "Arial", size: 8.5, italic: true, color: { argb: "FFE2E8F0" } };
@@ -138,10 +140,10 @@ export async function generateOrderExcelBuffer(
   }
 
   // Row 3: Company Address & Location (Requested by user)
-  ws.mergeCells("A3:I3");
+  ws.mergeCells("A3:J3");
   const row3 = ws.getRow(3);
   row3.height = 18;
-  for (let c = 1; c <= 9; c++) {
+  for (let c = 1; c <= 10; c++) {
     const cell = row3.getCell(c);
     cell.value = "286-B, TELUGUBRAMIN STREET, COIMBATORE-1, Tamil Nadu (State Code: 33)";
     cell.font = { name: "Arial", size: 8.5, bold: true, color: { argb: "FF334155" } };
@@ -150,10 +152,10 @@ export async function generateOrderExcelBuffer(
   }
 
   // Row 4: Company Tax ID & Official Email
-  ws.mergeCells("A4:I4");
+  ws.mergeCells("A4:J4");
   const row4 = ws.getRow(4);
   row4.height = 18;
-  for (let c = 1; c <= 9; c++) {
+  for (let c = 1; c <= 10; c++) {
     const cell = row4.getCell(c);
     cell.value = "GSTIN: 33ACHPG4958J1ZF | PAN: ACHPG4958J | Email: camphorgopal@gmail.com";
     cell.font = { name: "Arial", size: 8.5, bold: false, color: { argb: "FF475569" } };
@@ -165,16 +167,16 @@ export async function generateOrderExcelBuffer(
   ws.getRow(5).height = 6;
 
   // Row 6: Section Headers (Bill To vs Order Info)
-  ws.mergeCells("A6:D6");
-  for (let c = 1; c <= 4; c++) {
+  ws.mergeCells("A6:E6");
+  for (let c = 1; c <= 5; c++) {
     const cell = ws.getRow(6).getCell(c);
     cell.value = "BILL TO (CUSTOMER / OUTLET DETAILS)";
     cell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FFFFFFFF" } };
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF334155" } };
     cell.alignment = { horizontal: "center", vertical: "middle" };
   }
-  ws.mergeCells("E6:I6");
-  for (let c = 5; c <= 9; c++) {
+  ws.mergeCells("F6:J6");
+  for (let c = 6; c <= 10; c++) {
     const cell = ws.getRow(6).getCell(c);
     cell.value = "ORDER & DISPATCH METADATA";
     cell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FFFFFFFF" } };
@@ -262,18 +264,18 @@ export async function generateOrderExcelBuffer(
     cA.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
     cA.alignment = { horizontal: "left", vertical: "middle" };
 
-    // Value 1 (Col B:D)
-    ws.mergeCells(`B${m.rowNum}:D${m.rowNum}`);
-    for (let c = 2; c <= 4; c++) {
+    // Value 1 (Col B:E)
+    ws.mergeCells(`B${m.rowNum}:E${m.rowNum}`);
+    for (let c = 2; c <= 5; c++) {
       const cell = row.getCell(c);
       cell.value = m.v1;
       cell.font = { name: "Arial", size: 8.5, bold: m.v1Bold, color: { argb: "FF0F172A" } };
       cell.alignment = { horizontal: "left", vertical: "middle" };
     }
 
-    // Label 2 (Col E:F)
-    ws.mergeCells(`E${m.rowNum}:F${m.rowNum}`);
-    for (let c = 5; c <= 6; c++) {
+    // Label 2 (Col F:G)
+    ws.mergeCells(`F${m.rowNum}:G${m.rowNum}`);
+    for (let c = 6; c <= 7; c++) {
       const cell = row.getCell(c);
       cell.value = m.l2;
       cell.font = { name: "Arial", size: 8.5, bold: true, color: { argb: "FF475569" } };
@@ -281,9 +283,9 @@ export async function generateOrderExcelBuffer(
       cell.alignment = { horizontal: "left", vertical: "middle" };
     }
 
-    // Value 2 (Col G:I)
-    ws.mergeCells(`G${m.rowNum}:I${m.rowNum}`);
-    for (let c = 7; c <= 9; c++) {
+    // Value 2 (Col H:J)
+    ws.mergeCells(`H${m.rowNum}:J${m.rowNum}`);
+    for (let c = 8; c <= 10; c++) {
       const cell = row.getCell(c);
       const isUrl = String(m.v2).startsWith("http");
       if (isUrl) {
@@ -304,6 +306,7 @@ export async function generateOrderExcelBuffer(
   const headerLabels = [
     "S.No",
     "Item Code",
+    "Product No",
     "Product Description",
     "Specification",
     "Unit",
@@ -323,7 +326,7 @@ export async function generateOrderExcelBuffer(
     cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1E3A8A" } };
     cell.alignment = {
       vertical: "middle",
-      horizontal: colNum === 3 || colNum === 4 ? "left" : colNum === 7 || colNum === 9 ? "right" : "center",
+      horizontal: colNum === 4 || colNum === 5 ? "left" : colNum === 8 || colNum === 10 ? "right" : "center",
     };
     cell.border = {
       top: { style: "thin", color: { argb: "FF1E293B" } },
@@ -368,45 +371,50 @@ export async function generateOrderExcelBuffer(
     c2.value = item.code || "—";
     c2.alignment = { horizontal: "center", vertical: "middle" };
 
-    // Col 3: Product Description
+    // Col 3: Product No
     const c3 = row.getCell(3);
-    c3.value = item.name;
-    c3.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+    c3.value = item.productNo || "—";
+    c3.alignment = { horizontal: "center", vertical: "middle" };
 
-    // Col 4: Per-Product Specification
+    // Col 4: Product Description
     const c4 = row.getCell(4);
-    c4.value = specText || "—";
+    c4.value = item.name;
     c4.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
 
-    // Col 5: Unit
+    // Col 5: Per-Product Specification
     const c5 = row.getCell(5);
-    c5.value = item.unit || "Box";
-    c5.alignment = { horizontal: "center", vertical: "middle" };
+    c5.value = specText || "—";
+    c5.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
 
-    // Col 6: Quantity (supports whole & single-decimal quantities cleanly)
+    // Col 6: Unit
     const c6 = row.getCell(6);
-    c6.value = item.quantity;
-    c6.numFmt = Number.isInteger(item.quantity) ? "0" : "0.0";
+    c6.value = item.unit || "Box";
     c6.alignment = { horizontal: "center", vertical: "middle" };
 
-    // Col 7: Unit Price
+    // Col 7: Quantity (supports whole & single-decimal quantities cleanly)
     const c7 = row.getCell(7);
-    c7.value = item.unitPrice;
-    c7.numFmt = "₹#,##0.00";
-    c7.alignment = { horizontal: "right", vertical: "middle" };
+    c7.value = item.quantity;
+    c7.numFmt = Number.isInteger(item.quantity) ? "0" : "0.0";
+    c7.alignment = { horizontal: "center", vertical: "middle" };
 
-    // Col 8: GST Rate
+    // Col 8: Unit Price
     const c8 = row.getCell(8);
-    c8.value = `${item.gstRate || 0}%`;
-    c8.alignment = { horizontal: "center", vertical: "middle" };
+    c8.value = item.unitPrice;
+    c8.numFmt = "₹#,##0.00";
+    c8.alignment = { horizontal: "right", vertical: "middle" };
 
-    // Col 9: Line Total
+    // Col 9: GST Rate
     const c9 = row.getCell(9);
-    c9.value = lineTotal;
-    c9.numFmt = "₹#,##0.00";
-    c9.alignment = { horizontal: "right", vertical: "middle" };
+    c9.value = `${item.gstRate || 0}%`;
+    c9.alignment = { horizontal: "center", vertical: "middle" };
 
-    for (let c = 1; c <= 9; c++) {
+    // Col 10: Line Total
+    const c10 = row.getCell(10);
+    c10.value = lineTotal;
+    c10.numFmt = "₹#,##0.00";
+    c10.alignment = { horizontal: "right", vertical: "middle" };
+
+    for (let c = 1; c <= 10; c++) {
       const cell = row.getCell(c);
       cell.font = { name: "Arial", size: 9, color: { argb: "FF0F172A" } };
       cell.border = borders;
@@ -459,18 +467,18 @@ export async function generateOrderExcelBuffer(
     val: number,
     isDiscount = false
   ) => {
-    ws.mergeCells(`G${currRow}:H${currRow}`);
+    ws.mergeCells(`H${currRow}:I${currRow}`);
     const row = ws.getRow(currRow);
     row.height = 20;
 
-    for (let c = 7; c <= 8; c++) {
+    for (let c = 8; c <= 9; c++) {
       const cell = row.getCell(c);
       cell.value = label;
       cell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FF475569" } };
       cell.alignment = { horizontal: "right", vertical: "middle" };
     }
 
-    const valueCell = row.getCell(9);
+    const valueCell = row.getCell(10);
     valueCell.value = isDiscount && val > 0 ? -Math.abs(val) : val;
     valueCell.font = {
       name: "Arial",
@@ -503,7 +511,7 @@ export async function generateOrderExcelBuffer(
   renderSummaryMetric("GST tax:", order.gst != null ? order.gst : 0);
 
   // 6. Order total
-  ws.mergeCells(`G${currRow}:H${currRow}`);
+  ws.mergeCells(`H${currRow}:I${currRow}`);
   const grandRow = ws.getRow(currRow);
   grandRow.height = 28;
   const grandBorders = {
@@ -511,7 +519,7 @@ export async function generateOrderExcelBuffer(
     bottom: { style: "double" as const, color: { argb: "FF1E3A8A" } },
   };
 
-  for (let c = 7; c <= 8; c++) {
+  for (let c = 8; c <= 9; c++) {
     const cell = grandRow.getCell(c);
     cell.value = "Order total:";
     cell.font = { name: "Arial", size: 11, bold: true, color: { argb: "FF1E3A8A" } };
@@ -520,7 +528,7 @@ export async function generateOrderExcelBuffer(
     cell.border = grandBorders;
   }
 
-  const grandCell = grandRow.getCell(9);
+  const grandCell = grandRow.getCell(10);
   grandCell.value =
     order.total != null
       ? order.total
@@ -547,8 +555,8 @@ export async function generateOrderExcelBuffer(
   remLabelCell.font = { name: "Arial", size: 9, bold: true, color: { argb: "FF64748B" } };
   remLabelCell.alignment = { horizontal: "left", vertical: "top" };
 
-  ws.mergeCells(`C${currRow}:I${currRow}`);
-  for (let c = 3; c <= 9; c++) {
+  ws.mergeCells(`C${currRow}:J${currRow}`);
+  for (let c = 3; c <= 10; c++) {
     const cell = remarkRow.getCell(c);
     cell.value = order.remark || "—";
     cell.font = { name: "Arial", size: 9, italic: true, color: { argb: "FF334155" } };

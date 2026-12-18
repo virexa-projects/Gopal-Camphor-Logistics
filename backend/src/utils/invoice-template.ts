@@ -42,7 +42,7 @@ export function renderInvoiceHtml(rawOrder: IOrder, store?: any): string {
         <td class="col-num" style="text-align: center; color: #64748b;">${idx + 1}</td>
         <td class="col-item">
           <strong style="color: #0f172a;">${escapeHtml(line.name)}</strong>
-          ${line.code ? `<div style="font-size: 11px; color: #64748b; font-family: monospace; margin-top: 1px;">Code: ${escapeHtml(line.code)}</div>` : ""}
+          ${line.code || line.productNo ? `<div style="font-size: 11px; color: #64748b; font-family: monospace; margin-top: 1px;">${[line.code ? `Code: ${escapeHtml(line.code)}` : "", line.productNo ? `Product No: ${escapeHtml(line.productNo)}` : ""].filter(Boolean).join(" &middot; ")}</div>` : ""}
           ${line.specification ? `<div style="font-size: 11px; color: #334155; margin-top: 2px;">Spec: ${escapeHtml(line.specification)}</div>` : ""}
         </td>
         <td class="col-unit" style="text-align: center; color: #475569;">${escapeHtml(line.unit || "pack")}</td>
