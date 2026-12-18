@@ -11,6 +11,7 @@ import {
   uploadProfilePhoto,
 } from "@/lib/api-client";
 import { useAuthStore } from "@/store/useAuthStore";
+import { canViewOrderHistory } from "@/lib/role-access";
 import { useEffect } from "react";
 
 export const AUTH_KEYS = {
@@ -187,6 +188,15 @@ export function useIsMarketing(): boolean {
   const user = useAuthStore((s) => s.user);
   if (!user) return false;
   return user.role === "marketing";
+}
+
+/**
+ * Whether the signed-in user may open the Order history module.
+ * Marketing staff are blocked (see `canViewOrderHistory` in lib/role-access).
+ */
+export function useCanViewOrderHistory(): boolean {
+  const role = useAuthStore((s) => s.user?.role);
+  return canViewOrderHistory(role);
 }
 
 

@@ -1,5 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { ClipboardList, History } from "lucide-react";
+import { useCanViewOrderHistory } from "@/hooks/useAuth";
 
 /**
  * Mobile-first Bottom Navigation Tab Bar (Rule 1 & Rule 3).
@@ -11,6 +12,7 @@ import { ClipboardList, History } from "lucide-react";
  */
 export function FieldBottomNav() {
   const pathname = useLocation({ select: (l) => l.pathname });
+  const canViewHistory = useCanViewOrderHistory();
 
   const tabs = [
     {
@@ -19,12 +21,10 @@ export function FieldBottomNav() {
       icon: ClipboardList,
       isActive: pathname === "/",
     },
-    {
-      to: "/orders" as const,
-      label: "Order history",
-      icon: History,
-      isActive: pathname === "/orders",
-    },
+    // Marketing staff have no access to Order history (lib/role-access)
+    ...(canViewHistory
+      ? [{ to: "/orders" as const, label: "Order history", icon: History, isActive: pathname === "/orders" }]
+      : []),
   ];
 
   return (

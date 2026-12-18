@@ -24,14 +24,19 @@ router.post(
   createOrder
 );
 
+// Roles allowed into the Order history module (list + Excel report).
+// Marketing staff only place orders and are deliberately excluded (Rule 8);
+// keep in sync with frontend/src/lib/role-access.ts.
+const ORDER_HISTORY_ROLES = ["admin", "shop", "agency", "account"] as const;
+
 // List orders with pagination and filtering (Rule 10)
-router.get("/", authenticate, getOrders);
+router.get("/", authenticate, requireRole(...ORDER_HISTORY_ROLES), getOrders);
 
 // Admin dashboard aggregated analytics (placed before /:id to avoid shadowing)
 router.get("/analytics", authenticate, requireRole("admin"), getOrderDashboardAnalytics);
 
 // Date-range Excel report download (placed before /:id to avoid route parameter shadowing)
-router.get("/report/excel", authenticate, getOrdersReportExcel);
+router.get("/report/excel", authenticate, requireRole(...ORDER_HISTORY_ROLES), getOrdersReportExcel);
 
 // Order Invoice and Excel routes: accessible via authenticated session OR signed share token (Rule 8)
 router.get("/:id/invoice", optionalAuthenticate, getOrderInvoice);

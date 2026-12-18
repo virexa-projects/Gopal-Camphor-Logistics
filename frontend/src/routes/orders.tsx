@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
 import { ArrowLeft, FileSpreadsheet, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { OrderReportDialog } from "@/components/order-report-dialog";
 import { OrdersFilterDialog } from "@/components/orders-filter-dialog";
 import { OrdersDesktopTable, OrdersMobileList } from "@/components/orders-history-views";
 import { useRequireStaff } from "@/components/field-session";
-import { redirectAdminFromFieldRoute } from "@/lib/field-route-guard";
+import { guardOrderHistoryRoute } from "@/lib/field-route-guard";
 import { todayIso } from "@/lib/coupons";
 import { filterOrders, orderTotals, type Order } from "@/lib/orders";
 import { mapOrderItemToOrder } from "@/lib/order-mapper";
@@ -20,11 +20,11 @@ import { formatRupees, useWorkspaceData } from "@/lib/workspace-data";
 import { useOrdersQuery } from "@/hooks/useOrders";
 import { useStoreFilterOptionsQuery } from "@/hooks/useStores";
 import { FieldProfileDropdown } from "@/components/field-header";
-import { useIsMarketing } from "@/hooks/useAuth";
-import { useAuthStore } from "@/store/useAuthStore";
+import { useCanViewOrderHistory } from "@/hooks/useAuth";
 
 export const Route = createFileRoute("/orders")({
-  beforeLoad: ({ context }) => redirectAdminFromFieldRoute(context),
+  // Blocks Admin (-> /admin) and Marketing staff (-> /) from the Order history module
+  beforeLoad: ({ context }) => guardOrderHistoryRoute(context),
   head: () => ({
     meta: [
       { title: "Order history | Gopal Karpooram field sales" },
@@ -49,12 +49,10 @@ function isoOffset(days: number) {
 function OrdersPage() {
   const me = useRequireStaff();
   const { orders: localOrders } = useWorkspaceData();
-  const { user } = useAuthStore();
-  const isMarketingHook = useIsMarketing();
-  const isMarketing =
-    user?.role === "admin"
-      ? false
-      : isMarketingHook || Boolean(me?.role?.toLowerCase().includes("marketing"));
+  // Marketing staff must never see Order history; the route guard redirects them,
+  // this is the in-component fallback (e.g. role resolved after first render).
+  const allowed = useCanViewOrderHistory() && !me?.role?.toLowerCase().includes("marketing");
+  const queriesEnabled = Boolean(me) && allowed;
 
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
@@ -81,21 +79,21 @@ function OrdersPage() {
       from: from || undefined,
       to: to || undefined,
     },
-    { enabled: Boolean(me) }
+    { enabled: queriesEnabled }
   );
 
   // Lightweight indexed KPI summary queries (limit=1 uses server $group totals)
   const todayStatsQuery = useOrdersQuery(
     { staffId: me?.id, page: 1, limit: 1, from: today, to: today },
-    { enabled: Boolean(me) }
+    { enabled: queriesEnabled }
   );
   const monthStatsQuery = useOrdersQuery(
     { staffId: me?.id, page: 1, limit: 1, from: monthStart, to: today },
-    { enabled: Boolean(me) }
+    { enabled: queriesEnabled }
   );
   const allStatsQuery = useOrdersQuery(
     { staffId: me?.id, page: 1, limit: 1 },
-    { enabled: Boolean(me) }
+    { enabled: queriesEnabled }
   );
   const filterOptionsQuery = useStoreFilterOptionsQuery();
 
@@ -163,6 +161,7 @@ function OrdersPage() {
     return [...set].sort((a, b) => a.localeCompare(b));
   }, [filterOptionsQuery.data?.stores, filterOptionsQuery.data?.names, city, pageRows]);
 
+  if (!allowed) return <Navigate to="/" replace />;
   if (!me) return <main className="min-h-screen bg-background" aria-busy="true" />;
 
   const canEdit = me.permissions.includes("Edit orders");
@@ -281,7 +280,7 @@ function OrdersPage() {
 
   return (
     <main className="min-h-screen bg-background text-foreground lg:flex lg:items-start">
-      {!isMarketing && <OrderDesktopSidebar />}
+      <OrderDesktopSidebar />
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur lg:hidden">
           <div className="flex h-14 items-center justify-between gap-2 px-2.5 sm:px-4">
@@ -302,18 +301,9 @@ function OrdersPage() {
 
         <header className="sticky top-0 z-30 hidden h-[66px] items-center justify-between gap-4 border-b border-border bg-card/95 px-6 backdrop-blur lg:flex xl:px-8">
           <div className="flex items-center gap-2 text-xs">
-            {isMarketing ? (
-              <Link to="/" className="flex items-center gap-2 font-medium text-muted-foreground hover:text-foreground">
-                <ArrowLeft className="size-4" />
-                <span>Back to New Order</span>
-              </Link>
-            ) : (
-              <>
-                <span className="text-muted-foreground">Field sales</span>
-                <span className="text-muted-foreground">/</span>
-                <span className="font-semibold">Order history</span>
-              </>
-            )}
+            <span className="text-muted-foreground">Field sales</span>
+            <span className="text-muted-foreground">/</span>
+            <span className="font-semibold">Order history</span>
           </div>
           <FieldProfileDropdown />
         </header>

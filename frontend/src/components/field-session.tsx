@@ -5,7 +5,7 @@ import { useWorkspaceData, type StaffMember } from "@/lib/workspace-data";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useOrderCartStore } from "@/store/useOrderCartStore";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
+import { useCanViewOrderHistory, useCurrentUser, useLogoutMutation } from "@/hooks/useAuth";
 import { resolveStaffDisplayName } from "@/lib/staff-display";
 
 /** Returns the signed-in non-admin field staff member, blocking Admin accounts back to /admin. */
@@ -101,11 +101,12 @@ export function useSignOut() {
 /** Compact phone top-bar actions: switch between new order and history, sign out. */
 export function FieldMobileActions({ current = "order" }: { current?: "order" | "history" }) {
   const handleSignOut = useSignOut();
+  const canViewHistory = useCanViewOrderHistory();
   const pill = "flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground";
   return (
     <div className="flex items-center gap-1.5">
       {current === "order" ? (
-        <Link to="/orders" className={pill}><History className="size-3.5" /> Orders</Link>
+        canViewHistory && <Link to="/orders" className={pill}><History className="size-3.5" /> Orders</Link>
       ) : (
         <Link to="/" className={pill}><ClipboardList className="size-3.5" /> New order</Link>
       )}
