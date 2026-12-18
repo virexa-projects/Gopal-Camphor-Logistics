@@ -25,6 +25,7 @@ export function useStoresQuery(params: {
   city?: string | undefined;
   state?: string | undefined;
   district?: string | undefined;
+  area?: string | undefined;
   type?: string | undefined;
   status?: string | undefined;
 } = {}) {

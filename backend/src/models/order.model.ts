@@ -39,8 +39,11 @@ export interface IOrder extends Document {
   discount: number;
   camphorDiscount?: number | undefined;
   otherDiscount?: number | undefined;
+  camphorDiscountRate?: number | undefined;
+  otherDiscountRate?: number | undefined;
   couponDiscount?: number | undefined;
   gst: number;
+  roundOff?: number | undefined;
   total: number;
   couponCode?: string | undefined;
   couponTitle?: string | undefined;
@@ -54,6 +57,8 @@ export interface IOrder extends Document {
     amount: number;
     camphorDiscount?: number | undefined;
     otherDiscount?: number | undefined;
+    camphorDiscountRate?: number | undefined;
+    otherDiscountRate?: number | undefined;
     couponDiscount?: number | undefined;
     subtotalBeforeDiscount: number;
     netSubtotal: number;
@@ -160,8 +165,11 @@ const orderSchema = new Schema<IOrder>(
     discount: { type: Number, required: true, min: 0, default: 0 },
     camphorDiscount: { type: Number, min: 0, default: 0 },
     otherDiscount: { type: Number, min: 0, default: 0 },
+    camphorDiscountRate: { type: Number, min: 0, max: 100 },
+    otherDiscountRate: { type: Number, min: 0, max: 100 },
     couponDiscount: { type: Number, min: 0, default: 0 },
     gst: { type: Number, required: true, min: 0, default: 0 },
+    roundOff: { type: Number, default: 0 },
     total: { type: Number, required: true, min: 0, default: 0 },
     couponCode: { type: String, trim: true },
     couponTitle: { type: String, trim: true },
@@ -175,6 +183,8 @@ const orderSchema = new Schema<IOrder>(
       amount: { type: Number, min: 0 },
       camphorDiscount: { type: Number, min: 0, default: 0 },
       otherDiscount: { type: Number, min: 0, default: 0 },
+      camphorDiscountRate: { type: Number, min: 0, max: 100 },
+      otherDiscountRate: { type: Number, min: 0, max: 100 },
       couponDiscount: { type: Number, min: 0, default: 0 },
       subtotalBeforeDiscount: { type: Number, min: 0 },
       netSubtotal: { type: Number, min: 0 },

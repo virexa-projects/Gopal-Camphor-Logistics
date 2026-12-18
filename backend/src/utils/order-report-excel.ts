@@ -1,5 +1,5 @@
 import ExcelJS from "exceljs";
-import { normalizeOrderDiscounts } from "./order-totals.js";
+import { applyOrderRoundOff, computeOrderGstSlabs, computeOrderLineBreakdowns, normalizeOrderDiscounts, splitCgstSgst } from "./order-totals.js";
 import type { OrderExcelData } from "./order-excel.js";
 
 export interface ReportOrderRecord extends OrderExcelData {
@@ -95,6 +95,19 @@ export async function generateOrdersReportExcelBuffer(
     views: [{ showGridLines: true, state: "frozen", ySplit: 5 }],
   });
 
+  const activeSlabRates = Array.from(
+    new Set(
+      orders.flatMap((o) =>
+        (o.lines || []).map((l) => Math.max(0, Number(l.gstRate) || 0)).filter((r) => r > 0)
+      )
+    )
+  ).sort((a, b) => a - b);
+
+  const slabSummaryCols = activeSlabRates.flatMap((rate) => [
+    { key: `cgst_${rate}`, width: 13 },
+    { key: `sgst_${rate}`, width: 13 },
+  ]);
+
   const summaryCols = [
     { key: "sno", width: 7 },
     { key: "orderNo", width: 14 },
@@ -113,7 +126,11 @@ export async function generateOrdersReportExcelBuffer(
     { key: "couponCode", width: 14 },
     { key: "couponDisc", width: 14 },
     { key: "totalDisc", width: 14 },
-    { key: "gst", width: 14 },
+    { key: "taxable", width: 15 },
+    ...slabSummaryCols,
+    { key: "cgst", width: 13 },
+    { key: "sgst", width: 13 },
+    { key: "roundOff", width: 12 },
     { key: "total", width: 16 },
     { key: "status", width: 12 },
     { key: "gps", width: 28 },
@@ -143,6 +160,11 @@ export async function generateOrdersReportExcelBuffer(
   );
   summaryWs.getRow(4).height = 8;
 
+  const slabSummaryHeaders = activeSlabRates.flatMap((rate) => [
+    `${rate}% CGST`,
+    `${rate}% SGST`,
+  ]);
+
   const summaryHeaders = [
     "S.No",
     "Order No.",
@@ -161,7 +183,11 @@ export async function generateOrdersReportExcelBuffer(
     "Coupon Code",
     "Coupon Disc",
     "Total Disc",
-    "GST",
+    "Taxable Subtotal",
+    ...slabSummaryHeaders,
+    "Total CGST",
+    "Total SGST",
+    "Round Off",
     "Grand Total",
     "Status",
     "Visit GPS Location",
@@ -172,12 +198,23 @@ export async function generateOrdersReportExcelBuffer(
   headerRow.values = summaryHeaders;
   styleTableHeader(headerRow, summaryColCount);
 
+  const slabColCount = slabSummaryCols.length;
+  const sumSlabCgst = new Map<number, number>();
+  const sumSlabSgst = new Map<number, number>();
+  const roundOffColIdx = 18 + slabColCount + 3;
+  const statusColIdx = 18 + slabColCount + 5;
+  const currencyCols = new Set<number>([12, 13, 14, 16, 17, 18]);
+  for (let c = 19; c <= 18 + slabColCount + 4; c++) currencyCols.add(c);
+
   let sumSubtotal = 0;
   let sumCamphor = 0;
   let sumOther = 0;
   let sumCoupon = 0;
   let sumDiscount = 0;
-  let sumGst = 0;
+  let sumTaxable = 0;
+  let sumCgst = 0;
+  let sumSgst = 0;
+  let sumRoundOff = 0;
   let sumTotal = 0;
 
   orders.forEach((o, idx) => {
@@ -187,16 +224,34 @@ export async function generateOrdersReportExcelBuffer(
     const otherDisc = isVisit ? 0 : round2(o.otherDiscount || 0);
     const couponDisc = isVisit ? 0 : round2(o.couponDiscount || 0);
     const totalDisc = isVisit ? 0 : round2(o.discount || 0);
-    const gst = isVisit ? 0 : round2(o.gst || 0);
-    const grandTotal = isVisit ? 0 : round2(o.total || 0);
+    const taxable = isVisit ? 0 : Math.max(0, round2(subtotal - totalDisc));
+    const effectiveGst = isVisit ? 0 : round2(o.gst || 0);
+    const { cgst, sgst } = isVisit ? { cgst: 0, sgst: 0 } : splitCgstSgst(effectiveGst);
+    const orderSlabs = isVisit ? [] : computeOrderGstSlabs(o.lines, camphorDisc, otherDisc, totalDisc);
+    const slabLookup = new Map(orderSlabs.map((s) => [s.gstRate, s]));
+    const { roundOff, total: grandTotal } = isVisit
+      ? { roundOff: 0, total: 0 }
+      : applyOrderRoundOff(taxable + effectiveGst);
 
     sumSubtotal = round2(sumSubtotal + subtotal);
     sumCamphor = round2(sumCamphor + camphorDisc);
     sumOther = round2(sumOther + otherDisc);
     sumCoupon = round2(sumCoupon + couponDisc);
     sumDiscount = round2(sumDiscount + totalDisc);
-    sumGst = round2(sumGst + gst);
+    sumTaxable = round2(sumTaxable + taxable);
+    sumCgst = round2(sumCgst + cgst);
+    sumSgst = round2(sumSgst + sgst);
+    sumRoundOff = round2(sumRoundOff + roundOff);
     sumTotal = round2(sumTotal + grandTotal);
+
+    const rowSlabValues = activeSlabRates.flatMap((rate) => {
+      const s = slabLookup.get(rate);
+      const cAmt = s?.cgstAmount ?? 0;
+      const sAmt = s?.sgstAmount ?? 0;
+      sumSlabCgst.set(rate, round2((sumSlabCgst.get(rate) ?? 0) + cAmt));
+      sumSlabSgst.set(rate, round2((sumSlabSgst.get(rate) ?? 0) + sAmt));
+      return [cAmt, sAmt];
+    });
 
     const coords =
       typeof o.latitude === "number" && typeof o.longitude === "number"
@@ -221,7 +276,11 @@ export async function generateOrdersReportExcelBuffer(
       o.couponCode || "",
       couponDisc,
       totalDisc,
-      gst,
+      taxable,
+      ...rowSlabValues,
+      cgst,
+      sgst,
+      roundOff,
       grandTotal,
       o.status || (isVisit ? "completed" : "pending"),
       o.visitLocation || "",
@@ -239,10 +298,10 @@ export async function generateOrdersReportExcelBuffer(
       } else if (idx % 2 === 1) {
         cell.fill = ZEBRA_ROW_FILL;
       }
-      if ([1, 2, 3, 4, 5, 11, 20].includes(c)) {
+      if ([1, 2, 3, 4, 5, 11, statusColIdx].includes(c)) {
         cell.alignment = { horizontal: "center", vertical: "middle" };
-      } else if ([12, 13, 14, 16, 17, 18, 19].includes(c)) {
-        cell.numFmt = INR_CURRENCY_FORMAT;
+      } else if (currencyCols.has(c)) {
+        cell.numFmt = c === roundOffColIdx ? "+₹#,##0.00;−₹#,##0.00;₹0.00" : INR_CURRENCY_FORMAT;
         cell.alignment = { horizontal: "right", vertical: "middle" };
       } else {
         cell.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
@@ -268,7 +327,11 @@ export async function generateOrdersReportExcelBuffer(
     "",
     sumCoupon,
     sumDiscount,
-    sumGst,
+    sumTaxable,
+    ...activeSlabRates.flatMap((rate) => [sumSlabCgst.get(rate) ?? 0, sumSlabSgst.get(rate) ?? 0]),
+    sumCgst,
+    sumSgst,
+    sumRoundOff,
     sumTotal,
     "",
     "",
@@ -281,8 +344,8 @@ export async function generateOrdersReportExcelBuffer(
     cell.fill = TOTAL_ROW_FILL;
     cell.border = THIN_BORDER;
     cell.font = { name: "Arial", size: 9.5, bold: true, color: { argb: "FF0F172A" } };
-    if ([12, 13, 14, 16, 17, 18, 19].includes(c)) {
-      cell.numFmt = INR_CURRENCY_FORMAT;
+    if (currencyCols.has(c)) {
+      cell.numFmt = c === roundOffColIdx ? "+₹#,##0.00;−₹#,##0.00;₹0.00" : INR_CURRENCY_FORMAT;
       cell.alignment = { horizontal: "right", vertical: "middle" };
     } else if ([2, 3, 11].includes(c)) {
       cell.alignment = { horizontal: "center", vertical: "middle" };
@@ -308,7 +371,12 @@ export async function generateOrdersReportExcelBuffer(
     { key: "unit", width: 12 },
     { key: "qty", width: 10 },
     { key: "rate", width: 14 },
-    { key: "gst", width: 10 },
+    { key: "discPct", width: 11 },
+    { key: "discount", width: 13 },
+    { key: "cgstPct", width: 10 },
+    { key: "cgstAmt", width: 13 },
+    { key: "sgstPct", width: 10 },
+    { key: "sgstAmt", width: 13 },
     { key: "lineTotal", width: 16 },
     { key: "orderTotal", width: 16 },
     { key: "status", width: 12 },
@@ -338,7 +406,12 @@ export async function generateOrdersReportExcelBuffer(
     "Pack / Unit",
     "Qty",
     "Rate",
-    "GST %",
+    "Discount %",
+    "Discount",
+    "CGST %",
+    "CGST",
+    "SGST %",
+    "SGST",
     "Line Total",
     "Order Total",
     "Status",
@@ -365,7 +438,17 @@ export async function generateOrdersReportExcelBuffer(
         ]
       : o.lines;
 
-    for (const l of entries) {
+    const breakdowns = isVisit
+      ? []
+      : computeOrderLineBreakdowns(
+          o.lines,
+          o.camphorDiscount || 0,
+          o.otherDiscount || 0,
+          o.discount || 0
+        );
+
+    for (const [idx, l] of entries.entries()) {
+      const b = isVisit ? undefined : breakdowns[idx];
       const lineTotal = round2(l.lineTotal ?? l.unitPrice * l.quantity);
       const specText = (l.specification || "").trim();
       const row = itemsWs.addRow([
@@ -383,7 +466,12 @@ export async function generateOrdersReportExcelBuffer(
         l.unit || "",
         l.quantity,
         round2(l.unitPrice || 0),
-        l.gstRate || 0,
+        b?.discountRate ?? 0,
+        b?.discount ?? 0,
+        b?.cgstRate ?? (l.gstRate || 0) / 2,
+        b?.cgstAmount ?? 0,
+        b?.sgstRate ?? (l.gstRate || 0) / 2,
+        b?.sgstAmount ?? 0,
         lineTotal,
         isVisit ? 0 : round2(o.total || 0),
         o.status || (isVisit ? "completed" : "pending"),
@@ -399,9 +487,9 @@ export async function generateOrdersReportExcelBuffer(
         } else if (rowIdx % 2 === 1) {
           cell.fill = ZEBRA_ROW_FILL;
         }
-        if ([1, 2, 3, 12, 13, 15, 18].includes(c)) {
+        if ([1, 2, 3, 12, 13, 15, 17, 19, 23].includes(c)) {
           cell.alignment = { horizontal: "center", vertical: "middle" };
-        } else if ([14, 16, 17].includes(c)) {
+        } else if ([14, 16, 18, 20, 21, 22].includes(c)) {
           cell.numFmt = INR_CURRENCY_FORMAT;
           cell.alignment = { horizontal: "right", vertical: "middle" };
         } else {

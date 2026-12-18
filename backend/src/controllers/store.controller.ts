@@ -73,6 +73,7 @@ export async function getStores(req: Request, res: Response) {
     const city = ((req.query.city as string) || "").trim();
     const state = ((req.query.state as string) || "").trim();
     const district = ((req.query.district as string) || "").trim();
+    const area = ((req.query.area as string) || "").trim();
     const status = ((req.query.status as string) || "").trim();
     const type = ((req.query.type as string) || "").trim();
 
@@ -105,16 +106,17 @@ export async function getStores(req: Request, res: Response) {
       });
     }
 
-    // City filter: case-insensitive regex, matches city or area (Rule 10)
+    // City filter: case-insensitive exact match on city only. Area now has its own
+    // dedicated filter below, so city no longer falls back to matching area (Rule 10).
     if (city && city !== "All" && city !== "All cities") {
       const citySanitized = city.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      const cityRegex = new RegExp(`^\\s*${citySanitized}\\s*$`, "i");
-      andClauses.push({
-        $or: [
-          { city: cityRegex },
-          { area: cityRegex },
-        ],
-      });
+      andClauses.push({ city: new RegExp(`^\\s*${citySanitized}\\s*$`, "i") });
+    }
+
+    // Area filter: case-insensitive exact match on the indexed `area` field (Rule 10).
+    if (area && area !== "All" && area !== "All areas") {
+      const areaSanitized = area.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      andClauses.push({ area: new RegExp(`^\\s*${areaSanitized}\\s*$`, "i") });
     }
 
     if (status && status !== "All" && status.toLowerCase() !== "all") {
@@ -136,6 +138,7 @@ export async function getStores(req: Request, res: Response) {
           { area: searchRegex },
           { city: searchRegex },
           { state: searchRegex },
+          { district: searchRegex },
           { code: searchRegex },
           { address: searchRegex },
           { gst: searchRegex },
@@ -211,11 +214,12 @@ function dedupeCaseInsensitive(arr: string[]): string[] {
  */
 export async function getStoreFilterOptions(_req: Request, res: Response) {
   try {
-    const [cities, states, districts, storeDocs] = await Promise.all([
+    const [cities, states, districts, areas, storeDocs] = await Promise.all([
       Store.distinct("city"),
       Store.distinct("state"),
       Store.distinct("district"),
-      Store.find({ status: { $ne: "inactive" } }).select("name state district city").lean(),
+      Store.distinct("area"),
+      Store.find({ status: { $ne: "inactive" } }).select("name state district city area").lean(),
     ]);
 
     const names = storeDocs
@@ -228,17 +232,21 @@ export async function getStoreFilterOptions(_req: Request, res: Response) {
       state: (s.state || "") as string,
       district: (s.district || "") as string,
       city: (s.city || "") as string,
+      // Area is included so the admin Area dropdown can cascade from state/district/city.
+      area: (s.area || "") as string,
     }));
 
     const cleanStates = dedupeCaseInsensitive(states as string[]);
     const cleanDistricts = dedupeCaseInsensitive(districts as string[]);
     const cleanCities = dedupeCaseInsensitive(cities as string[]);
+    const cleanAreas = dedupeCaseInsensitive(areas as string[]);
 
     res.json({
       success: true,
       states: cleanStates,
       districts: cleanDistricts,
       cities: cleanCities,
+      areas: cleanAreas,
       names,
       stores,
     });

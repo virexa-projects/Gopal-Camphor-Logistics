@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { SafeImage } from "@/components/ui/safe-image";
 import { Textarea } from "@/components/ui/textarea";
 import { formatRupees, type Store } from "@/lib/workspace-data";
+import { computeOrderGstSlabs } from "@/lib/orders";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { OffersCard, PriceBreakdown } from "@/components/order-offers";
 import type { Coupon } from "@/lib/coupons";
@@ -27,7 +28,7 @@ interface CartDetailItem {
   productId: string;
   quantity: number;
   specification?: string | undefined;
-  product: { id: string; name: string; code?: string | undefined; productNo?: string | undefined; unit: string; image: string };
+  product: { id: string; name: string; code?: string | undefined; productNo?: string | undefined; category?: string | undefined; unit: string; image: string };
   price: { amount: number; gstRate: number } | undefined;
   lineTotal: number;
 }
@@ -54,6 +55,7 @@ interface OrderSendStepProps {
   couponDiscount?: number | undefined;
   gst?: number;
   gstAfterDiscount?: number;
+  roundOff?: number | undefined;
   total: number;
   remark: string;
   shareNote: string;
@@ -99,6 +101,7 @@ export function OrderSendStep({
   couponDiscount = 0,
   gst,
   gstAfterDiscount,
+  roundOff,
   total,
   remark,
   shareNote,
@@ -291,7 +294,8 @@ export function OrderSendStep({
                       </p>
                       <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
                         {line.quantity} × {formatRupees(line.price?.amount ?? 0)}
-                        {(line.price?.gstRate ?? 0) > 0 && ` (+${line.price?.gstRate}% GST)`}
+                        {(line.price?.gstRate ?? 0) > 0 &&
+                          ` (+${(line.price?.gstRate ?? 0) / 2}% CGST + ${(line.price?.gstRate ?? 0) / 2}% SGST)`}
                       </p>
                       {line.specification?.trim() && (
                         <p className="mt-1 rounded bg-primary/5 px-2 py-0.5 text-[11px] text-foreground break-words">
@@ -370,6 +374,15 @@ export function OrderSendStep({
             <PriceBreakdown
               subtotal={subtotal}
               gst={gst ?? gstAfterDiscount ?? 0}
+              gstSlabs={computeOrderGstSlabs(
+                cartDetails.map((line) => ({
+                  name: line.product.name,
+                  category: line.product.category,
+                  lineTotal: line.lineTotal,
+                  gstRate: line.price?.gstRate ?? 0,
+                })),
+                { camphorDiscount, otherDiscount, totalDiscount: discount }
+              )}
               total={total}
               discount={discount}
               camphorDiscount={camphorDiscount}
@@ -378,6 +391,7 @@ export function OrderSendStep({
               otherDiscountRate={otherDiscountRate}
               couponDiscount={couponDiscount}
               code={appliedCoupon?.code}
+              roundOff={roundOff}
             />
           </div>
         )}
@@ -413,6 +427,15 @@ export function OrderSendStep({
           <PriceBreakdown
             subtotal={subtotal}
             gst={gst ?? gstAfterDiscount ?? 0}
+            gstSlabs={computeOrderGstSlabs(
+              cartDetails.map((line) => ({
+                name: line.product.name,
+                category: line.product.category,
+                lineTotal: line.lineTotal,
+                gstRate: line.price?.gstRate ?? 0,
+              })),
+              { camphorDiscount, otherDiscount, totalDiscount: discount }
+            )}
             total={total}
             discount={discount}
             camphorDiscount={camphorDiscount}
@@ -421,6 +444,7 @@ export function OrderSendStep({
             otherDiscountRate={otherDiscountRate}
             couponDiscount={couponDiscount}
             code={appliedCoupon?.code}
+            roundOff={roundOff}
           />
 
           <div className="mt-5 space-y-2.5">

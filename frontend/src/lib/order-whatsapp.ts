@@ -2,7 +2,7 @@ import { APP_CONFIG, resolveApiUrl } from "@/lib/config";
 import { formatRupees, type Store } from "@/lib/workspace-data";
 import type { AccurateLocation } from "@/lib/use-accurate-geolocation";
 import type { ClientCreateOrderInput } from "@/lib/order-api";
-import { computeDiscountedOrderGst, isCamphorProductLine, orderTotals, type Order } from "@/lib/orders";
+import { applyOrderRoundOff, computeDiscountedOrderGst, computeOrderGstSlabs, formatSignedRupees, isCamphorProductLine, orderTotals, resolveOrderDiscountRates, splitCgstSgst, type Order, type OrderGstSlab } from "@/lib/orders";
 
 export interface WhatsappOrderParams {
   orderNumber: string;
@@ -14,7 +14,9 @@ export interface WhatsappOrderParams {
   accurateLocation: AccurateLocation | null;
   visitLocation: string;
   cartDetails: Array<{
-    product: { name: string; code?: string | undefined; productNo?: string | undefined };
+    product: { name: string; code?: string | undefined; productNo?: string | undefined; category?: string | undefined };
+    price?: { amount?: number | undefined; gstRate?: number | undefined } | undefined;
+    gstRate?: number | undefined;
     quantity: number;
     specification?: string | undefined;
     lineTotal: number;
@@ -28,6 +30,8 @@ export interface WhatsappOrderParams {
   couponDiscount?: number | undefined;
   gst?: number | undefined;
   gstAfterDiscount?: number | undefined;
+  gstSlabs?: OrderGstSlab[] | undefined;
+  roundOff?: number | undefined;
   total: number;
   appliedCoupon?: { code: string; title: string } | null | undefined;
   remark: string;
@@ -85,6 +89,10 @@ export interface OrderDiscountsBreakdown {
   totalDiscount: number;
   netSubtotal: number;
   gstAfterDiscount: number;
+  cgstAfterDiscount: number;
+  sgstAfterDiscount: number;
+  gstSlabs: OrderGstSlab[];
+  roundOff: number;
   finalTotal: number;
 }
 
@@ -159,7 +167,24 @@ export function calculateStoreOrderDiscounts(params: {
       ? Math.round((gst * (netSubtotal / subtotal)) * 100) / 100
       : 0;
 
-  const finalTotal = Math.max(0, Math.round((netSubtotal + gstAfterDiscount) * 100) / 100);
+  const { cgst: cgstAfterDiscount, sgst: sgstAfterDiscount } = splitCgstSgst(gstAfterDiscount);
+  const gstSlabs = hasPerLineGstRates
+    ? computeOrderGstSlabs(
+        cartDetails.map((line) => ({
+          name: line.product.name,
+          category: line.product.category,
+          lineTotal: line.lineTotal,
+          gstRate: line.price?.gstRate ?? line.gstRate ?? 0,
+        })),
+        {
+          camphorDiscount: camphorDiscountAmount,
+          otherDiscount: otherDiscountAmount,
+          totalDiscount,
+        }
+      )
+    : [];
+  const exactTotal = Math.max(0, Math.round((netSubtotal + gstAfterDiscount) * 100) / 100);
+  const { roundOff, total: finalTotal } = applyOrderRoundOff(exactTotal);
 
   return {
     camphorSubtotal,
@@ -172,6 +197,10 @@ export function calculateStoreOrderDiscounts(params: {
     totalDiscount,
     netSubtotal,
     gstAfterDiscount,
+    cgstAfterDiscount,
+    sgstAfterDiscount,
+    gstSlabs,
+    roundOff,
     finalTotal,
   };
 }
@@ -324,6 +353,28 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     return `https://wa.me/${targetWhatsApp}?text=${encodeURIComponent(visitLines.join("\n"))}`;
   }
 
+  const effectiveTax = gst ?? gstAfterDiscount ?? 0;
+  const { cgst: cgstTax, sgst: sgstTax } = splitCgstSgst(effectiveTax);
+  const effectiveDiscSum =
+    (camphorDiscount || 0) + (otherDiscount || 0) + (couponDiscount || 0) || discount || 0;
+  const taxableSub = Math.max(0, Math.round((subtotal - Math.min(subtotal, effectiveDiscSum)) * 100) / 100);
+  const effectiveRoundOff = params.roundOff ?? applyOrderRoundOff(taxableSub + effectiveTax).roundOff;
+  const resolvedSlabs =
+    params.gstSlabs ??
+    computeOrderGstSlabs(
+      cartDetails.map((line) => ({
+        name: line.product.name,
+        category: line.product.category,
+        lineTotal: line.lineTotal,
+        gstRate: line.price?.gstRate ?? line.gstRate ?? 0,
+      })),
+      {
+        camphorDiscount: camphorDiscount ?? 0,
+        otherDiscount: otherDiscount ?? 0,
+        totalDiscount: effectiveDiscSum,
+      }
+    );
+
   const lines = [
     `*GOPAL KARPOORAM — SALES ORDER CONFIRMATION*`,
     `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
@@ -348,7 +399,14 @@ export function buildWhatsappOrderUrl(params: WhatsappOrderParams): string {
     `Camphor Discount${camphorDiscountRate ? ` (${camphorDiscountRate}%)` : ""}: ${camphorDiscount && camphorDiscount > 0 ? `-${formatRupees(camphorDiscount)}` : "₹0.00"}`,
     `Other Product Discount${otherDiscountRate ? ` (${otherDiscountRate}%)` : ""}: ${otherDiscount && otherDiscount > 0 ? `-${formatRupees(otherDiscount)}` : "₹0.00"}`,
     `Coupon Discount${appliedCoupon?.code ? ` (${appliedCoupon.code})` : ""}: ${couponDiscount && couponDiscount > 0 ? `-${formatRupees(couponDiscount)}` : (appliedCoupon && discount > 0 && !camphorDiscount && !otherDiscount ? `-${formatRupees(discount)}` : "₹0.00")}`,
-    `GST Tax: ${formatRupees(gst ?? gstAfterDiscount ?? 0)}`,
+    `Taxable Subtotal: ${formatRupees(taxableSub)}`,
+    ...(resolvedSlabs.length > 0
+      ? resolvedSlabs.flatMap((slab) => [
+          `${slab.gstRate}% CGST (${slab.cgstRate}%): ${formatRupees(slab.cgstAmount)}`,
+          `${slab.gstRate}% SGST (${slab.sgstRate}%): ${formatRupees(slab.sgstAmount)}`,
+        ])
+      : [`CGST Tax: ${formatRupees(cgstTax)}`, `SGST Tax: ${formatRupees(sgstTax)}`]),
+    `Round Off: ${formatSignedRupees(effectiveRoundOff, true)}`,
     `*TOTAL AMOUNT: ${formatRupees(total)}*`,
     ...(remark.trim() ? ["", `*Remark:* ${remark.trim()}`] : []),
     "",
@@ -376,6 +434,7 @@ export function buildWhatsappUrlFromOrder(
       }
 ): string {
   const t = orderTotals(order);
+  const { camphorDiscountRate, otherDiscountRate } = resolveOrderDiscountRates(order, matchedStore);
   const state = matchedStore?.state || "";
   const district = matchedStore?.district || "";
 
@@ -412,6 +471,7 @@ export function buildWhatsappUrlFromOrder(
     visitLocation: order.visitLocation || "Recorded",
     cartDetails: order.lines.map((l) => ({
       product: { name: l.name },
+      gstRate: l.gstRate,
       quantity: l.quantity,
       ...(l.specification ? { specification: l.specification } : {}),
       lineTotal: l.unitPrice * l.quantity,
@@ -419,11 +479,13 @@ export function buildWhatsappUrlFromOrder(
     subtotal: t.subtotal,
     discount: t.discount,
     camphorDiscount: order.camphorDiscount,
-    camphorDiscountRate: matchedStore?.camphorDiscount,
+    camphorDiscountRate,
     otherDiscount: order.otherDiscount,
-    otherDiscountRate: matchedStore?.otherDiscount,
+    otherDiscountRate,
     couponDiscount: t.couponDiscount,
     gstAfterDiscount: t.gst,
+    gstSlabs: t.gstSlabs,
+    roundOff: t.roundOff,
     total: t.total,
     appliedCoupon: order.couponCode
       ? { code: order.couponCode, title: order.couponTitle || order.couponCode }
