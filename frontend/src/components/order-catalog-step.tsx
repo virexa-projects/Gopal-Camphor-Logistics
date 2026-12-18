@@ -45,6 +45,27 @@ export function OrderCatalogStep({
   controlsVisible = true,
   onSearchFocusChange,
 }: OrderCatalogStepProps) {
+  function scrollCatalogToTop() {
+    if (typeof window === "undefined") return;
+    const currentY = window.scrollY || window.pageYOffset || document.documentElement?.scrollTop || 0;
+    if (currentY <= 0) return;
+    try {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    } catch {
+      // Ignore jsdom unimplemented scrollTo error
+    }
+  }
+
+  function handleSearchChange(nextQuery: string) {
+    onSetSearch(nextQuery);
+    scrollCatalogToTop();
+  }
+
+  function handleCategoryChange(nextCategory: string) {
+    onSetCategory(nextCategory);
+    scrollCatalogToTop();
+  }
+
   return (
     <section aria-label="Product catalog" className="min-w-0">
       {/* Step Header (Shown on desktop; mobile uses sticky OrderInnerHeader with back button) */}
@@ -83,12 +104,12 @@ export function OrderCatalogStep({
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
             aria-label="Search products"
-            placeholder="Search products"
+            placeholder="Search name, code, or product no..."
             value={search}
             onFocus={() => onSearchFocusChange?.(true)}
             onBlur={() => onSearchFocusChange?.(false)}
-            onChange={(event) => onSetSearch(event.target.value)}
-            className="h-full min-w-0 rounded-none border-0 bg-transparent px-0 text-sm shadow-none focus:outline-none"
+            onChange={(event) => handleSearchChange(event.target.value)}
+            className="h-full min-w-0 rounded-none border-0 bg-transparent px-0 text-base shadow-none focus:outline-none sm:text-sm"
           />
           {search && (
             <Button
@@ -96,7 +117,7 @@ export function OrderCatalogStep({
               size="icon"
               aria-label="Clear product search"
               className="size-8 text-muted-foreground hover:text-foreground cursor-pointer"
-              onClick={() => onSetSearch("")}
+              onClick={() => handleSearchChange("")}
             >
               <X className="size-4" />
             </Button>
@@ -126,7 +147,7 @@ export function OrderCatalogStep({
                     ? "bg-accent font-semibold text-primary hover:bg-accent hover:text-primary"
                     : "bg-muted text-muted-foreground hover:bg-secondary hover:text-foreground"
                 }`}
-                onClick={() => onSetCategory(item)}
+                onClick={() => handleCategoryChange(item)}
               >
                 {item}
               </Button>

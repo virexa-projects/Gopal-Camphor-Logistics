@@ -12,6 +12,7 @@ import { roundQty } from "@/lib/quantity";
 import { useStoresQuery } from "@/hooks/useStores";
 import { useProductsQuery } from "@/hooks/useProducts";
 import { useCouponsQuery } from "@/hooks/useCoupons";
+import { ProductCodeBadges } from "@/components/product-no-badge";
 
 interface OrderDetailDialogProps {
   order: Order;
@@ -203,9 +204,23 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                   <>
                     <h3 className="mb-2 mt-5 text-sm font-semibold">Items</h3>
                     <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-                      {(editing ? lines : order.lines).map((l) => (
+                      {(editing ? lines : order.lines).map((l) => {
+                        const matchedProd = allProducts.find(
+                          (p) =>
+                            p.id === l.productId ||
+                            (l.code && p.code === l.code) ||
+                            p.name.trim().toLowerCase() === l.name.trim().toLowerCase()
+                        );
+                        const itemCode = l.code || matchedProd?.code;
+                        const itemProductNo = l.productNo || matchedProd?.productNo;
+                        return (
                         <li key={l.productId} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap">
                           <div className="min-w-0 flex-1">
+                            {(itemCode || itemProductNo) && (
+                              <div className="mb-1">
+                                <ProductCodeBadges code={itemCode} productNo={itemProductNo} size="xs" />
+                              </div>
+                            )}
                             <p
                               className={`truncate text-sm font-medium ${
                                 editing && l.quantity === 0 ? "text-muted-foreground line-through" : ""
@@ -237,7 +252,8 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                             {formatRupees(l.unitPrice * l.quantity)}
                           </span>
                         </li>
-                      ))}
+                        );
+                      })}
                     </ul>
 
                     <div className="mt-4 space-y-2 text-sm">

@@ -34,6 +34,7 @@ export function mapOrderItemToOrder(o: OrderItem): Order {
     lines: o.lines.map((l) => ({
       productId: l.productId,
       code: l.code,
+      productNo: l.productNo,
       name: l.name,
       unit: l.unit,
       quantity: l.quantity,

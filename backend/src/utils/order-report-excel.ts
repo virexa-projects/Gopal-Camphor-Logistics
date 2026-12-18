@@ -302,6 +302,7 @@ export async function generateOrdersReportExcelBuffer(
     { key: "area", width: 18 },
     { key: "staff", width: 18 },
     { key: "code", width: 14 },
+    { key: "productNo", width: 14 },
     { key: "product", width: 32 },
     { key: "spec", width: 28 },
     { key: "unit", width: 12 },
@@ -331,6 +332,7 @@ export async function generateOrdersReportExcelBuffer(
     "Area / Locality",
     "Staff Name",
     "Product Code",
+    "Product No",
     "Product Name",
     "Specification",
     "Pack / Unit",
@@ -351,6 +353,7 @@ export async function generateOrdersReportExcelBuffer(
       ? [
           {
             code: "—",
+            productNo: "—",
             name: "STORE VISIT (No Order)",
             specification: "",
             unit: "—",
@@ -374,6 +377,7 @@ export async function generateOrdersReportExcelBuffer(
         o.area || "",
         o.staffName || "",
         l.code || "",
+        l.productNo || "",
         l.name,
         specText,
         l.unit || "",
@@ -395,9 +399,9 @@ export async function generateOrdersReportExcelBuffer(
         } else if (rowIdx % 2 === 1) {
           cell.fill = ZEBRA_ROW_FILL;
         }
-        if ([1, 2, 3, 11, 12, 14, 17].includes(c)) {
+        if ([1, 2, 3, 12, 13, 15, 18].includes(c)) {
           cell.alignment = { horizontal: "center", vertical: "middle" };
-        } else if ([13, 15, 16].includes(c)) {
+        } else if ([14, 16, 17].includes(c)) {
           cell.numFmt = INR_CURRENCY_FORMAT;
           cell.alignment = { horizontal: "right", vertical: "middle" };
         } else {

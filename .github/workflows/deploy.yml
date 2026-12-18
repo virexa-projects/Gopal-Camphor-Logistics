@@ -154,19 +154,6 @@ jobs:
               'VITE_WS_URL=wss://marketing.gopalcamphor.in/ws' \
               'VITE_PUBLIC_APP_URL=https://marketing.gopalcamphor.in' \
               > frontend/.env
-          elif [ ! -f frontend/.env ]; then
-            echo "==> Creating default production frontend/.env for marketing.gopalcamphor.in"
-            printf '%s\n' \
-              'NITRO_PRESET=node_server' \
-              'VITE_APP_NAME="Gopal Karpooram Logistics"' \
-              'VITE_WHATSAPP_TARGET_PHONE=918098777777' \
-              'VITE_APP_ENV=production' \
-              'VITE_PORT=3000' \
-              'VITE_BACKEND_TARGET=https://marketing.gopalcamphor.in' \
-              'VITE_API_URL=https://marketing.gopalcamphor.in/api' \
-              'VITE_WS_URL=wss://marketing.gopalcamphor.in/ws' \
-              'VITE_PUBLIC_APP_URL=https://marketing.gopalcamphor.in' \
-              > frontend/.env
           fi
 
           if [ ! -f backend/.env ]; then
@@ -215,16 +202,46 @@ jobs:
           trap - EXIT
           ENDSSH
 
-          # Single clean SSH connection (avoids ssh-keyscan multi-connection preauth bursts)
-          ssh -i ~/.ssh/hostinger_deploy_key \
-            -p "$PORT" \
-            -o BatchMode=yes \
-            -o ConnectTimeout=25 \
-            -o ServerAliveInterval=15 \
-            -o StrictHostKeyChecking=no \
-            -o UserKnownHostsFile=/dev/null \
-            "${SSH_USER}@${SSH_HOST}" \
-            bash -s -- "$TARGET_DIR" "$DEPLOY_BRANCH" "$B64_BACKEND_ENV" "$B64_FRONTEND_ENV" < ~/.ssh/deploy.sh
+          # Single-session SSH deploy with IPv4 + transport retry on transient exit code 255
+          DEPLOY_STATUS=1
+          for ATTEMPT in 1 2 3; do
+            echo "==> SSH deploy attempt ${ATTEMPT}/3 (port ${PORT})"
+            set +e
+            ssh -4 -i ~/.ssh/hostinger_deploy_key \
+              -p "$PORT" \
+              -o BatchMode=yes \
+              -o ConnectTimeout=30 \
+              -o ConnectionAttempts=2 \
+              -o ServerAliveInterval=15 \
+              -o ServerAliveCountMax=6 \
+              -o StrictHostKeyChecking=no \
+              -o UserKnownHostsFile=/dev/null \
+              "${SSH_USER}@${SSH_HOST}" \
+              bash -s -- "$TARGET_DIR" "$DEPLOY_BRANCH" "$B64_BACKEND_ENV" "$B64_FRONTEND_ENV" < ~/.ssh/deploy.sh
+            DEPLOY_STATUS=$?
+            set -e
+
+            if [ "$DEPLOY_STATUS" -eq 0 ]; then
+              break
+            fi
+
+            # Only retry on OpenSSH transport/connection errors (exit code 255)
+            if [ "$DEPLOY_STATUS" -ne 255 ] || [ "$ATTEMPT" -eq 3 ]; then
+              break
+            fi
+
+            echo "SSH connection failed (exit 255). Retrying in 10s..."
+            sleep 10
+          done
+
+          if [ "$DEPLOY_STATUS" -ne 0 ]; then
+            if [ "$DEPLOY_STATUS" -eq 255 ]; then
+              RUNNER_IP="$(curl -4 -fsS --max-time 5 https://ifconfig.me || echo 'unknown')"
+              echo "ERROR: SSH timed out or failed from GitHub runner IP ${RUNNER_IP} on port ${PORT}."
+              echo "Check Hostinger VPS hPanel firewall, CloudPanel firewall, ufw, and fail2ban."
+            fi
+            exit "$DEPLOY_STATUS"
+          fi
 
           rm -f ~/.ssh/hostinger_deploy_key ~/.ssh/deploy.sh
           trap - EXIT

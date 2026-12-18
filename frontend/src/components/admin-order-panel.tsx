@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Download, ExternalLink, FileText, MapPin, X } from "lucide-react";
+import { Download, ExternalLink, MapPin, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { resolveApiUrl } from "@/lib/config";
 import { formatOrderDate, isStoreVisitOrder, orderTotals, type Order } from "@/lib/orders";
@@ -19,17 +19,20 @@ const PRODUCT_CODE_FALLBACKS: Record<string, string> = {
   "Sambrani Herbal Dhoop Cups": "PRD-1009",
 };
 
+import { ProductNoBadge } from "@/components/product-no-badge";
+
 interface CatalogProductRef {
   id?: string | undefined;
   _id?: string | undefined;
   code?: string | undefined;
+  productNo?: string | undefined;
   unit?: string | undefined;
   name: string;
 }
 
 /**
  * Slide-over inspection drawer for an admin order with live store & catalog metadata,
- * verified GPS coordinates, Excel export, and tax invoice view (Rules 1, 3 & 4).
+ * verified GPS coordinates, and Excel export (Rules 1, 3 & 4).
  */
 export function OrderPanel({
   order: o,
@@ -171,11 +174,12 @@ export function OrderPanel({
                     </h3>
                   </div>
                   <div className="overflow-x-auto rounded-lg border border-border bg-card">
-                    <table className="w-full min-w-[560px] text-left text-xs">
+                    <table className="w-full min-w-[600px] text-left text-xs">
                       <thead className="border-b border-border bg-muted/40 font-semibold uppercase tracking-wider text-muted-foreground">
                         <tr>
                           <th className="px-3.5 py-2.5">Item Details</th>
                           <th className="px-2.5 py-2.5">Code</th>
+                          <th className="px-2.5 py-2.5">Product No</th>
                           <th className="px-2.5 py-2.5">Unit</th>
                           <th className="px-2.5 py-2.5 text-right">Qty</th>
                           <th className="px-2.5 py-2.5 text-right">Rate</th>
@@ -192,6 +196,7 @@ export function OrderPanel({
                               p.name.trim().toLowerCase() === l.name.trim().toLowerCase()
                           );
                           const code = l.code || matchedProd?.code || PRODUCT_CODE_FALLBACKS[l.name.trim()] || "PRD";
+                          const productNo = l.productNo || matchedProd?.productNo || "";
                           const unit = l.unit || matchedProd?.unit || "pack";
                           const lineAmt = l.unitPrice * l.quantity;
                           return (
@@ -205,9 +210,16 @@ export function OrderPanel({
                                 )}
                               </td>
                               <td className="whitespace-nowrap px-2.5 py-2.5 align-middle">
-                                <span className="inline-flex items-center rounded border border-border bg-muted/80 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                                <span className="inline-flex items-center rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none text-foreground">
                                   {code}
                                 </span>
+                              </td>
+                              <td className="whitespace-nowrap px-2.5 py-2.5 align-middle">
+                                {productNo ? (
+                                  <ProductNoBadge value={productNo} size="sm" />
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
                               </td>
                               <td className="whitespace-nowrap px-2.5 py-2.5 align-middle text-muted-foreground">
                                 {unit}
@@ -298,14 +310,6 @@ export function OrderPanel({
                 className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md bg-primary px-4 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
               >
                 <Download className="size-3.5" /> Download Excel (.xlsx) <ExternalLink className="size-3" />
-              </a>
-              <a
-                href={resolveApiUrl(`/api/orders/${o.number}/invoice${tokenQuery}`)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-md border border-border bg-card px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
-              >
-                <FileText className="size-3.5" /> View Tax Invoice <ExternalLink className="size-3" />
               </a>
             </div>
           )}

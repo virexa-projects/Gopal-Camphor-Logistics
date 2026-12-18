@@ -4,6 +4,7 @@ import { roundQty } from "@/lib/quantity";
 export type OrderLine = {
   productId: string;
   code?: string | undefined;
+  productNo?: string | undefined;
   name: string;
   unit: string;
   quantity: number;
