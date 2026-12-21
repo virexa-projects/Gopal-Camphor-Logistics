@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   createOrder,
   getOrders,
@@ -30,8 +30,8 @@ export function useOrdersQuery(params: {
     queryKey: [...ORDERS_QUERY_KEY, params],
     queryFn: () => getOrders(params),
     enabled: options?.enabled ?? true,
-    staleTime: 1000 * 10, // 10 seconds fresh cache
-    refetchOnMount: "always",
+    staleTime: 1000 * 20, // 20 seconds cache (WebSocket notifies on new/updated orders)
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -45,6 +45,7 @@ export function useOrderDashboardAnalyticsQuery(
     queryKey: [...ORDERS_QUERY_KEY, "analytics", params],
     queryFn: () => getOrderDashboardAnalytics(params),
     staleTime: 1000 * 30,
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -1,12 +1,20 @@
 import { Request, Response, NextFunction } from "express";
-import jwt from "jsonwebtoken";
+import { Types } from "mongoose";
 import { User, UserRole } from "../models/user.model.js";
 import { ENV } from "../config/env.js";
+import { Device } from "../models/device.model.js";
+import { DeviceSession } from "../models/device-session.model.js";
+import { decodeSessionToken } from "../utils/session-token.js";
+import { getCachedAuthRecord, setCachedAuthRecord } from "../utils/read-cache.js";
 
 export interface AuthUserPayload {
   id: string;
   phone: string;
   role: UserRole;
+  /** Server-side session id (DeviceSession.jti) - used for logout & targeted revocation. */
+  sessionId?: string;
+  /** Approved device this session is bound to. */
+  deviceId?: string;
 }
 
 declare global {
@@ -40,26 +48,78 @@ export function extractTokenFromRequest(req: Request): string | undefined {
   );
 }
 
+export type TokenRejectReason = "inactive" | "missing" | "invalid" | "revoked" | "device";
+
 /**
- * Verifies JWT signature and confirms user still exists with active status in MongoDB.
+ * Validates a session token at EVERY authentication boundary (REST + WebSocket).
+ *
+ * A valid signature is not enough. All of these must hold, checked against MongoDB:
+ *   1. JWT signature / expiry / audience valid and it carries a session id + device id
+ *   2. the DeviceSession row exists, belongs to the same user + device and is not revoked
+ *   3. the device is still the user's APPROVED device (revoked/replaced devices fail here)
+ *   4. the user still exists and is active
+ * So a revoked device can never regain access with an old JWT, even before it expires.
  */
 export async function verifyActiveUserToken(
   token: string
-): Promise<{ user?: AuthUserPayload; reason?: "inactive" | "missing" | "invalid" }> {
+): Promise<{ user?: AuthUserPayload; reason?: TokenRejectReason }> {
+  const decoded = decodeSessionToken(token);
+  if (!decoded) return { reason: "invalid" };
+  if (!Types.ObjectId.isValid(decoded.id) || !Types.ObjectId.isValid(decoded.did)) {
+    return { reason: "invalid" };
+  }
+
   try {
-    const decoded = jwt.verify(token, ENV.JWT_SECRET) as AuthUserPayload;
-    const user = await User.findById(decoded.id).select("role phone status").lean();
-    if (!user) {
-      return { reason: "missing" };
+    const cached = getCachedAuthRecord(decoded.jti);
+    if (cached && cached.id === decoded.id && cached.deviceId === decoded.did) {
+      return {
+        user: {
+          id: cached.id,
+          phone: cached.phone,
+          role: cached.role,
+          sessionId: cached.sessionId,
+          deviceId: cached.deviceId,
+        },
+      };
     }
-    if (user.status !== "active") {
-      return { reason: "inactive" };
+
+    const [session, device, user] = await Promise.all([
+      DeviceSession.findOne({ jti: decoded.jti }).select("userId deviceId revokedAt expiresAt").lean(),
+      Device.findById(decoded.did).select("userId status").lean(),
+      User.findById(decoded.id).select("role phone status").lean(),
+    ]);
+
+    if (!user) return { reason: "missing" };
+    if (
+      !session ||
+      session.revokedAt ||
+      session.expiresAt.getTime() <= Date.now() ||
+      String(session.userId) !== decoded.id ||
+      String(session.deviceId) !== decoded.did
+    ) {
+      return { reason: "revoked" };
     }
+    if (!device || device.status !== "approved" || String(device.userId) !== decoded.id) {
+      return { reason: "device" };
+    }
+    if (user.status !== "active") return { reason: "inactive" };
+
+    setCachedAuthRecord(decoded.jti, {
+      id: decoded.id,
+      phone: user.phone,
+      role: user.role,
+      sessionId: decoded.jti,
+      deviceId: decoded.did,
+      sessionExpiresAtMs: session.expiresAt.getTime(),
+    });
+
     return {
       user: {
         id: decoded.id,
         phone: user.phone,
         role: user.role,
+        sessionId: decoded.jti,
+        deviceId: decoded.did,
       },
     };
   } catch {
@@ -93,8 +153,13 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     const message =
       verified.reason === "missing"
         ? "User account no longer exists. Please sign in again."
+        : verified.reason === "device"
+        ? "This device is no longer authorized for your account. Please contact your administrator."
+        : verified.reason === "revoked"
+        ? "Your session was ended. Please sign in again."
         : "Session expired or invalid token. Please sign in again.";
-    res.status(401).json({ success: false, message });
+    // `code` lets the frontend show the right screen without parsing messages
+    res.status(401).json({ success: false, code: `SESSION_${(verified.reason || "invalid").toUpperCase()}`, message });
     return;
   }
 

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { CheckCircle2, ExternalLink, Loader2, MapPin, Navigation, PlusCircle, Send, Store as StoreIcon } from "lucide-react";
+import { CheckCircle2, ExternalLink, Loader2, MapPin, Navigation, PlusCircle, Store as StoreIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,12 +30,11 @@ interface StoreVisitDialogProps {
   submitError: string | null;
   onClose: () => void;
   onSubmitVisit: (remark: string) => Promise<SavedVisitReceipt | null>;
-  onResendWhatsapp: (url: string) => void;
   onStartNextOrder: () => void;
 }
 
 /**
- * Step 1 Modal to log a Store Visit (No Order) with verified GPS proof, notes/remarks, and WhatsApp dispatch (Rule 1, Rule 3, Rule 4, Rule 6).
+ * Step 1 Modal to log a Store Visit (No Order) with verified GPS proof and remarks directly in database (Rule 1, Rule 3, Rule 4, Rule 6).
  */
 export function StoreVisitDialog({
   open,
@@ -46,7 +45,6 @@ export function StoreVisitDialog({
   submitError,
   onClose,
   onSubmitVisit,
-  onResendWhatsapp,
   onStartNextOrder,
 }: StoreVisitDialogProps) {
   const [note, setNote] = React.useState("Store visited — no order today");
@@ -74,7 +72,7 @@ export function StoreVisitDialog({
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
             {savedVisit
-              ? "Recorded in system with verified GPS proof and opened in WhatsApp."
+              ? "Recorded in database with verified GPS proof."
               : "Record your store visit with GPS location and notes without adding products."}
           </DialogDescription>
         </DialogHeader>
@@ -182,10 +180,10 @@ export function StoreVisitDialog({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="w-full sm:w-auto gap-1.5 cursor-pointer"
-                onClick={() => onResendWhatsapp(savedVisit.whatsappUrl)}
+                className="w-full sm:w-auto cursor-pointer"
+                onClick={onClose}
               >
-                <Send className="size-3.5" /> Send again in WhatsApp
+                Close
               </Button>
               <Button
                 type="button"
@@ -225,7 +223,7 @@ export function StoreVisitDialog({
                   </>
                 ) : (
                   <>
-                    <Send className="size-3.5" /> Save Visit &amp; WhatsApp
+                    <CheckCircle2 className="size-3.5" /> Save Visit
                   </>
                 )}
               </Button>

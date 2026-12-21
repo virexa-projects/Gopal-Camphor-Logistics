@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, Link, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, redirect, useNavigate } from "@tanstack/react-router";
 import { useAuthStore } from "@/store/useAuthStore";
 import { AUTH_KEYS, useCurrentUser } from "@/hooks/useAuth";
 import { getCurrentUser } from "@/lib/api-client";
@@ -72,8 +72,9 @@ export const Route = createFileRoute("/admin")({
  * Renders Sidebar and Header, and injects route-specific views via TanStack Router <Outlet />.
  */
 function AdminLayout() {
+  const navigate = useNavigate();
   const { user, isAuthenticated, isLoading } = useAuthStore();
-  const userQuery = useCurrentUser();
+  const userQuery = useCurrentUser({ refetchOnMount: false });
   const handleSignOut = useSignOut();
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
@@ -83,12 +84,12 @@ function AdminLayout() {
   const currentUser = user || userQuery.data?.user;
   const isUserAuthenticated = isAuthenticated || Boolean(userQuery.data?.user);
 
-  // 1. Automatically redirect unauthenticated users directly to /login
+  // 1. Redirect unauthenticated users to /login without forcing a full browser reload
   useEffect(() => {
-    if (!isLoading && !userQuery.isLoading && !isUserAuthenticated) {
-      window.location.href = "/login";
+    if (!isLoading && !userQuery.isLoading && !userQuery.isFetching && !isUserAuthenticated) {
+      navigate({ to: "/login", replace: true });
     }
-  }, [isLoading, userQuery.isLoading, isUserAuthenticated]);
+  }, [isLoading, userQuery.isLoading, userQuery.isFetching, isUserAuthenticated, navigate]);
 
   // 2. Loading state while session verification completes via HTTP-only cookie
   if ((isLoading || userQuery.isLoading) && !currentUser) {

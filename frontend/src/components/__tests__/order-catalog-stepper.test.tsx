@@ -2,7 +2,7 @@ import { act, fireEvent, render, renderHook, screen } from "@testing-library/rea
 import { describe, expect, it, vi } from "vitest";
 import { OrderCatalogStep } from "@/components/order-catalog-step";
 import { OrderProductDialog } from "@/components/order-product-dialog";
-import { buildOrderApiPayload, buildWhatsappOrderUrl } from "@/lib/order-whatsapp";
+import { buildOrderApiPayload } from "@/lib/order-whatsapp";
 import { useOrderCartStore } from "@/store/useOrderCartStore";
 import { useScrollDirectionVisible } from "@/hooks/useScrollDirectionVisible";
 import type { Product, RegionalPrice, Store } from "@/lib/workspace-data";
@@ -210,28 +210,6 @@ describe("OrderCatalogStep inline Add-to-Cart stepper", () => {
     });
     expect(payload.lines[0]?.specification).toBe("50g airtight pouch");
 
-    const waUrl = buildWhatsappOrderUrl({
-      orderNumber: "GK-0010",
-      selectedStore: sampleStore,
-      city: "Coimbatore",
-      agency: "Store",
-      staffName: "Mohan",
-      accurateLocation: null,
-      visitLocation: "RS Puram",
-      cartDetails: [
-        {
-          product: SAMPLE_PRODUCT,
-          quantity: 3,
-          specification: "50g airtight pouch",
-          lineTotal: 105,
-        },
-      ],
-      subtotal: 105,
-      discount: 0,
-      total: 123.9,
-      remark: "",
-    });
-    expect(decodeURIComponent(waUrl)).toContain("Spec: 50g airtight pouch");
     useOrderCartStore.getState().markOrderDispatched();
     expect(useOrderCartStore.getState().orderDispatched).toBe(true);
     useOrderCartStore.getState().clearCart();

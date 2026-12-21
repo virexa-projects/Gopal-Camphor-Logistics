@@ -342,3 +342,30 @@ export function TopProductsChart({ data }: { data: DashboardAnalyticsData["topPr
   );
 }
 
+/**
+ * Lazy-loaded Recharts grid wrapper so dashboard KPIs paint immediately before chart scripts finish parsing (Rule 1).
+ */
+export function AdminDashboardChartsSection({
+  analytics,
+}: {
+  analytics?: DashboardAnalyticsData | undefined;
+}) {
+  return (
+    <>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="min-w-0 lg:col-span-8">
+          <SalesTrendChart data={analytics?.dailyTrend ?? []} />
+        </div>
+        <div className="min-w-0 lg:col-span-4">
+          <OrderStatusChart data={analytics?.statusBreakdown ?? []} />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <CityPerformanceChart data={analytics?.topCities ?? []} />
+        <TopProductsChart data={analytics?.topProducts ?? []} />
+      </div>
+    </>
+  );
+}
+

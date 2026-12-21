@@ -1,4 +1,4 @@
-import { ArrowRight, Loader2, PlusCircle, Send, ShoppingCart, TicketPercent } from "lucide-react";
+import { ArrowRight, CheckCircle2, Loader2, PlusCircle, ShoppingCart, TicketPercent } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatRupees, type Store } from "@/lib/workspace-data";
 import type { Coupon } from "@/lib/coupons";
@@ -13,7 +13,7 @@ interface OrderMobileBarsProps {
   isSaved?: boolean;
   isSubmitting?: boolean | undefined;
   onContinueToSend: () => void;
-  onSendWhatsapp: () => void;
+  onSubmitOrder: () => void;
   onStartNextOrder?: () => void;
 }
 
@@ -31,7 +31,7 @@ export function OrderMobileBars({
   isSaved,
   isSubmitting = false,
   onContinueToSend,
-  onSendWhatsapp,
+  onSubmitOrder,
   onStartNextOrder,
 }: OrderMobileBarsProps) {
   if (step === "details") return null;
@@ -66,30 +66,32 @@ export function OrderMobileBars({
       {step === "send" && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 p-2.5 sm:p-3 pb-[max(0.75rem,env(safe-area-inset-bottom,12px))] backdrop-blur shadow-lg lg:hidden">
           <div className="mx-auto max-w-3xl flex gap-2">
-            {isSaved && onStartNextOrder && (
+            {isSaved ? (
+              onStartNextOrder && (
+                <Button
+                  className="h-11 sm:h-12 w-full gap-1.5 text-xs sm:text-sm font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-md"
+                  onClick={onStartNextOrder}
+                >
+                  <PlusCircle className="size-4" /> Start Next Order
+                </Button>
+              )
+            ) : (
               <Button
-                className="h-11 sm:h-12 flex-1 gap-1.5 text-xs sm:text-sm font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-md"
-                onClick={onStartNextOrder}
+                className="h-11 sm:h-12 w-full gap-1.5 text-xs sm:text-sm font-semibold cursor-pointer shadow-md"
+                disabled={isSubmitting || !hasItems || !selectedStore}
+                onClick={onSubmitOrder}
               >
-                <PlusCircle className="size-4" /> Next Order
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" /> Saving order...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="size-4" /> Submit Order
+                  </>
+                )}
               </Button>
             )}
-            <Button
-              className={`h-11 sm:h-12 gap-1.5 text-xs sm:text-sm font-semibold cursor-pointer shadow-md ${isSaved && onStartNextOrder ? "flex-1" : "w-full"}`}
-              variant={isSaved ? "outline" : "default"}
-              disabled={isSubmitting || !hasItems || !selectedStore}
-              onClick={onSendWhatsapp}
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" /> Saving order...
-                </>
-              ) : (
-                <>
-                  <Send className="size-4" /> {isSaved ? "WhatsApp Again" : "Send in WhatsApp"}
-                </>
-              )}
-            </Button>
           </div>
         </div>
       )}

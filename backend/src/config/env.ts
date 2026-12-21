@@ -72,4 +72,17 @@ export const ENV = {
   COOKIE_SECURE: process.env.COOKIE_SECURE
     ? process.env.COOKIE_SECURE === "true"
     : isProduction,
+
+  // Short-lived cookie that only proves "password was correct"; it never grants API access.
+  PREAUTH_COOKIE_NAME: process.env.PREAUTH_COOKIE_NAME || "gk_preauth",
+
+  // WebAuthn / passkey relying-party configuration (single-device login, see services/webauthn.service.ts).
+  // WEBAUTHN_ORIGINS: exact browser origins allowed to complete passkey ceremonies (comma-separated).
+  // WEBAUTHN_RP_ID is derived from the matching origin's hostname unless explicitly pinned.
+  WEBAUTHN_RP_NAME: process.env.WEBAUTHN_RP_NAME?.trim() || "Gopal Karpooram",
+  WEBAUTHN_RP_ID: process.env.WEBAUTHN_RP_ID?.trim() || undefined,
+  WEBAUTHN_ORIGINS: (process.env.WEBAUTHN_ORIGINS || process.env.CLIENT_URL || "http://localhost:5173")
+    .split(",")
+    .map((o) => o.trim().replace(/\/+$/, ""))
+    .filter(Boolean),
 } as const;

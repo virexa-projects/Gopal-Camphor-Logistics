@@ -28,7 +28,7 @@ export function OrderEmptyState({ hasOrders, onClear }: { hasOrders: boolean; on
       </span>
       <p className="mt-3 text-sm font-semibold">No orders yet</p>
       <p className="mt-1 text-xs text-muted-foreground">
-        Orders appear here after you tap &quot;Send order in WhatsApp&quot;.
+        Orders appear here after you submit an order.
       </p>
       <Button asChild variant="outline" className="mt-4">
         <Link to="/">Take a new order</Link>

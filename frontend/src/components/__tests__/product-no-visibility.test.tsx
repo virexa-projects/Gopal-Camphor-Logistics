@@ -282,7 +282,7 @@ describe("Product No search and visibility across order views", () => {
         onStartNextOrder={vi.fn()}
         onBackToProducts={vi.fn()}
         onBackToDetails={vi.fn()}
-        onSendWhatsapp={vi.fn()}
+        onSubmitOrder={vi.fn()}
       />
     );
 

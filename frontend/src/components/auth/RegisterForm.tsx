@@ -7,6 +7,10 @@ import { validateWithZod, clientRegisterSchema } from "@/lib/zod-formik";
 import { useRegisterMutation } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
+import { resolvePostLoginRedirect } from "@/lib/field-route-guard";
+import type { AuthUser } from "@/lib/api-client";
+import type { DeviceMode } from "@/lib/device-auth-api";
+import { DeviceVerification } from "@/components/auth/device-verification";
 
 interface RegisterFormProps {
   isFirstUser: boolean;
@@ -18,6 +22,19 @@ export function RegisterForm({ isFirstUser, onSuccess }: RegisterFormProps) {
   const registerMutation = useRegisterMutation();
   const [showPassword, setShowPassword] = React.useState(false);
   const [apiError, setApiError] = React.useState<string | null>(null);
+  // The new admin account must bind this device (passkey) before a session is issued.
+  const [deviceMode, setDeviceMode] = React.useState<DeviceMode | null>(null);
+  const didFinishRef = React.useRef(false);
+
+  const finishRegistration = React.useCallback(
+    (user: AuthUser) => {
+      if (didFinishRef.current) return;
+      didFinishRef.current = true;
+      onSuccess?.();
+      navigate({ to: resolvePostLoginRedirect(user) as never, replace: true });
+    },
+    [navigate, onSuccess]
+  );
 
   const formik = useFormik({
     initialValues: {
@@ -36,21 +53,33 @@ export function RegisterForm({ isFirstUser, onSuccess }: RegisterFormProps) {
         });
 
         toast.success(result.message || "Registration completed successfully!");
-        onSuccess?.();
-
-        // If the user registered as admin, redirect directly to admin panel
-        if (result.user?.role === "admin") {
-          navigate({ to: "/admin" });
-        } else {
-          navigate({ to: "/" });
+        if (result.step === "device") {
+          setDeviceMode(result.deviceMode ?? "register");
+          return;
         }
-      } catch (err: any) {
-        const msg = err.message || "Registration failed. Please try again.";
+        if (result.user) {
+          finishRegistration(result.user);
+        }
+      } catch (err: unknown) {
+        const msg = err instanceof Error && err.message ? err.message : "Registration failed. Please try again.";
         setApiError(msg);
         toast.error(msg);
       }
     },
   });
+
+  if (deviceMode) {
+    return (
+      <DeviceVerification
+        initialMode={deviceMode}
+        onSuccess={finishRegistration}
+        onBack={() => {
+          didFinishRef.current = false;
+          setDeviceMode(null);
+        }}
+      />
+    );
+  }
 
   return (
     <form onSubmit={formik.handleSubmit} noValidate className="space-y-4">

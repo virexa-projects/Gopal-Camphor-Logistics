@@ -4,6 +4,7 @@ import { Store } from "../models/store.model.js";
 import { broadcastCatalogUpdate } from "../websocket.js";
 import type { CreateStoreInput, UpdateStoreInput } from "../schemas/store.schema.js";
 import { allocateNextSequence } from "../utils/counter.js";
+import { apiReadCache } from "../utils/read-cache.js";
 
 async function resolveMaxStoreSeq(): Promise<number> {
   const stores = await Store.find({ code: { $regex: /^STR-\d+$/ } })
@@ -151,30 +152,38 @@ export async function getStores(req: Request, res: Response) {
     const query = andClauses.length > 0 ? { $and: andClauses } : {};
 
     const skip = (page - 1) * limit;
+    const loadStoresPayload = async () => {
+      const [stores, total] = await Promise.all([
+        Store.find(query)
+          .select("name code city state area district address contactPhone contactPhone2 gst type status camphorDiscount otherDiscount createdAt updatedAt")
+          .sort({ createdAt: -1 })
+          .skip(skip)
+          .limit(limit)
+          .lean(),
+        Store.countDocuments(query),
+      ]);
 
-    // Execute query with projection and limit (Rule 10)
-    const [stores, total] = await Promise.all([
-      Store.find(query)
-        .select("name code city state area district address contactPhone contactPhone2 gst type status camphorDiscount otherDiscount createdAt updatedAt")
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      Store.countDocuments(query),
-    ]);
+      return {
+        success: true,
+        data: stores.map((s: any) => formatStoreResponse(s)),
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit) || 1,
+        },
+      };
+    };
 
-    const formatted = stores.map((s: any) => formatStoreResponse(s));
+    const payload = search
+      ? await loadStoresPayload()
+      : await apiReadCache.getOrLoad(
+          `stores:list:${state}:${district}:${city}:${area}:${status}:${type}:${page}:${limit}`,
+          60_000,
+          loadStoresPayload
+        );
 
-    res.json({
-      success: true,
-      data: formatted,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit) || 1,
-      },
-    });
+    res.json(payload);
   } catch (error: any) {
     res.status(500).json({
       success: false,
@@ -214,42 +223,52 @@ function dedupeCaseInsensitive(arr: string[]): string[] {
  */
 export async function getStoreFilterOptions(_req: Request, res: Response) {
   try {
-    const [cities, states, districts, areas, storeDocs] = await Promise.all([
-      Store.distinct("city"),
-      Store.distinct("state"),
-      Store.distinct("district"),
-      Store.distinct("area"),
-      Store.find({ status: { $ne: "inactive" } }).select("name state district city area").lean(),
-    ]);
+    const payload = await apiReadCache.getOrLoad("stores:filter-options", 5 * 60_000, async () => {
+      // Single projected read replaces 5 redundant distinct + find queries (Rule 10).
+      const storeDocs = await Store.find({})
+        .select("name state district city area status")
+        .lean();
 
-    const names = storeDocs
-      .map((s: any) => s.name as string)
-      .filter(Boolean)
-      .sort();
+      const cities: string[] = [];
+      const states: string[] = [];
+      const districts: string[] = [];
+      const areas: string[] = [];
+      const names: string[] = [];
+      const stores: Array<{ name: string; state: string; district: string; city: string; area: string }> = [];
 
-    const stores = storeDocs.map((s: any) => ({
-      name: (s.name || "") as string,
-      state: (s.state || "") as string,
-      district: (s.district || "") as string,
-      city: (s.city || "") as string,
-      // Area is included so the admin Area dropdown can cascade from state/district/city.
-      area: (s.area || "") as string,
-    }));
+      for (const s of storeDocs as any[]) {
+        if (s.city) cities.push(s.city);
+        if (s.state) states.push(s.state);
+        if (s.district) districts.push(s.district);
+        if (s.area) areas.push(s.area);
 
-    const cleanStates = dedupeCaseInsensitive(states as string[]);
-    const cleanDistricts = dedupeCaseInsensitive(districts as string[]);
-    const cleanCities = dedupeCaseInsensitive(cities as string[]);
-    const cleanAreas = dedupeCaseInsensitive(areas as string[]);
+        if (s.status !== "inactive") {
+          if (s.name) names.push(s.name as string);
+          stores.push({
+            name: (s.name || "") as string,
+            state: (s.state || "") as string,
+            district: (s.district || "") as string,
+            city: (s.city || "") as string,
+            // Area is included so the admin Area dropdown can cascade from state/district/city.
+            area: (s.area || "") as string,
+          });
+        }
+      }
 
-    res.json({
-      success: true,
-      states: cleanStates,
-      districts: cleanDistricts,
-      cities: cleanCities,
-      areas: cleanAreas,
-      names,
-      stores,
+      names.sort();
+
+      return {
+        success: true,
+        states: dedupeCaseInsensitive(states),
+        districts: dedupeCaseInsensitive(districts),
+        cities: dedupeCaseInsensitive(cities),
+        areas: dedupeCaseInsensitive(areas),
+        names,
+        stores,
+      };
     });
+
+    res.json(payload);
   } catch (error: any) {
     res.status(500).json({
       success: false,

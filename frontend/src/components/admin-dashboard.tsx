@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Suspense, lazy, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -11,16 +11,25 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
-import {
-  CityPerformanceChart,
-  OrderStatusChart,
-  SalesTrendChart,
-  TopProductsChart,
-} from "@/components/admin-dashboard-charts";
 import { useOrderDashboardAnalyticsQuery } from "@/hooks/useOrders";
 import { todayIso } from "@/lib/coupons";
 import { resolveStaffDisplayName } from "@/lib/staff-display";
 import { formatRupees } from "@/lib/workspace-data";
+
+const AdminDashboardChartsSection = lazy(() =>
+  import("@/components/admin-dashboard-charts").then((m) => ({
+    default: m.AdminDashboardChartsSection,
+  }))
+);
+
+function DashboardChartsFallback() {
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12" aria-busy="true">
+      <div className="h-[310px] rounded-xl border border-border bg-card/60 animate-pulse lg:col-span-8" />
+      <div className="h-[310px] rounded-xl border border-border bg-card/60 animate-pulse lg:col-span-4" />
+    </div>
+  );
+}
 
 function daysAgoIso(days: number): string {
   const d = new Date();
@@ -193,21 +202,10 @@ export function AdminDashboard() {
         />
       </div>
 
-      {/* Primary Charts: Sales Trend (8 cols) + Status Donut (4 cols) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="min-w-0 lg:col-span-8">
-          <SalesTrendChart data={analytics?.dailyTrend ?? []} />
-        </div>
-        <div className="min-w-0 lg:col-span-4">
-          <OrderStatusChart data={analytics?.statusBreakdown ?? []} />
-        </div>
-      </div>
-
-      {/* Secondary Charts: Cities + Top Products */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <CityPerformanceChart data={analytics?.topCities ?? []} />
-        <TopProductsChart data={analytics?.topProducts ?? []} />
-      </div>
+      {/* Code-split interactive Recharts panels (Rule 1) */}
+      <Suspense fallback={<DashboardChartsFallback />}>
+        <AdminDashboardChartsSection analytics={analytics} />
+      </Suspense>
 
       {/* Compact Leaderboards: Top Field Staff + Recent Orders & Visits */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

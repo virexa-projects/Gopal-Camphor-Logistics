@@ -1,69 +1,78 @@
 import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
-import jwt from "jsonwebtoken";
 import { User, UserRole } from "../models/user.model.js";
+import { extractTokenFromRequest } from "../middleware/auth.js";
+import { findKnownDevices } from "../services/device-auth.service.js";
+import { clearPreauth, clearSessionCookie, issuePreauth, revokeSessions } from "../services/session.service.js";
+import { decodeSessionToken } from "../utils/session-token.js";
 import { RegisterInput, LoginInput, UpdateProfileInput, ChangePasswordInput } from "../schemas/auth.schema.js";
-import { ENV } from "../config/env.js";
 import { ensureUserStaffId, generateNextStaffId } from "../utils/staff-id.js";
-
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+import { apiReadCache } from "../utils/read-cache.js";
 
 /**
- * Helper to generate JWT token
+ * Response for a correct password: the browser must now prove it holds the account's approved
+ * device key (WebAuthn). No session cookie is issued here - only a short-lived pre-auth cookie.
+ *  deviceMode "authenticate": the account has known passkeys, ask this device to sign
+ *  deviceMode "register":     the account has no passkey yet, create one on this device
  */
-function createToken(payload: { id: string; phone: string; role: UserRole }): string {
-  return jwt.sign(payload, ENV.JWT_SECRET, { expiresIn: "7d" });
+async function startDeviceStep(res: Response, userId: string, status = 200, message = "Password verified. Confirm it's you on this device.") {
+  issuePreauth(res, userId);
+  const known = await findKnownDevices(userId);
+  res.status(status).json({
+    success: true,
+    step: "device",
+    deviceMode: known.length > 0 ? "authenticate" : "register",
+    message,
+  });
 }
 
 /**
- * Helper to set secure HTTP-only cookie
+ * Builds the canonical frontend AuthUser response shared across /api/auth/me and passkey sign-in.
  */
-function setAuthCookie(res: Response, token: string): void {
-  const cookieOptions: Record<string, unknown> = {
-    httpOnly: true,
-    secure: ENV.COOKIE_SECURE,
-    sameSite: ENV.COOKIE_SAME_SITE,
-    maxAge: SEVEN_DAYS_MS,
-    path: "/",
+export function serializeAuthUser(user: any, staffId?: string) {
+  return {
+    id: String(user._id),
+    phone: user.phone,
+    name: user.name || "",
+    companyName: user.companyName || "GOKUL ENTERPRISES",
+    email: user.email || "camphorgopal@gmail.com",
+    gstin: user.gstin || "33ACHPG4958J1ZF",
+    tagline: user.tagline || "",
+    role: user.role,
+    address: user.address || "286-B,TELUGUBRAMIN STREET",
+    city: user.city || "COIMBATORE-1",
+    state: user.state || "Tamil Nadu",
+    stateCode: user.stateCode || "33",
+    pan: user.pan || "ACHPG4958J",
+    photo: user.photo || "",
+    staffId: staffId ?? user.staffId ?? "",
+    district: user.district || "",
+    createdAt: user.createdAt,
   };
-  if (ENV.COOKIE_DOMAIN) {
-    cookieOptions["domain"] = ENV.COOKIE_DOMAIN;
-  }
-  res.cookie(ENV.COOKIE_NAME, token, cookieOptions);
 }
 
-/**
 /**
  * Fetches the authoritative enterprise admin company profile (prioritizing admins with saved branding/GSTIN).
+ * Uses one indexed query instead of sequential roundtrips (Rule 10).
  */
 export async function getEnterpriseAdmin() {
-  return (
-    (await User.findOne({
-      role: "admin",
-      gstin: { $exists: true, $ne: "" },
-    })
+  return apiReadCache.getOrLoad("auth:company", 5 * 60_000, async () => {
+    const admins = await User.find({ role: "admin" })
       .sort({ updatedAt: -1 })
+      .limit(10)
       .select("companyName photo tagline address city state stateCode gstin pan email phone")
-      .lean()) ||
-    (await User.findOne({
-      role: "admin",
-      photo: { $exists: true, $ne: "" },
-    })
-      .sort({ updatedAt: -1 })
-      .select("companyName photo tagline address city state stateCode gstin pan email phone")
-      .lean()) ||
-    (await User.findOne({
-      role: "admin",
-      companyName: { $exists: true, $ne: "Gopal Karpooram" },
-    })
-      .sort({ updatedAt: -1 })
-      .select("companyName photo tagline address city state stateCode gstin pan email phone")
-      .lean()) ||
-    (await User.findOne({ role: "admin" })
-      .sort({ updatedAt: -1 })
-      .select("companyName photo tagline address city state stateCode gstin pan email phone")
-      .lean())
-  );
+      .lean();
+
+    if (admins.length === 0) return null;
+
+    return (
+      admins.find((a) => Boolean((a as any).gstin?.trim())) ||
+      admins.find((a) => Boolean(a.photo?.trim())) ||
+      admins.find((a) => Boolean((a as any).companyName?.trim() && (a as any).companyName !== "Gopal Karpooram")) ||
+      admins[0] ||
+      null
+    );
+  });
 }
 
 /**
@@ -72,21 +81,26 @@ export async function getEnterpriseAdmin() {
  */
 export async function getAuthStatus(_req: Request, res: Response): Promise<void> {
   try {
-    const adminUser = await getEnterpriseAdmin();
-    const adminCount = adminUser ? 1 : await User.countDocuments({ role: "admin" });
-    const userCount = await User.estimatedDocumentCount();
-    res.json({
-      success: true,
-      hasAdmin: Boolean(adminUser),
-      hasUsers: userCount > 0,
-      userCount,
-      adminCount,
-      company: {
-        name: (adminUser as any)?.companyName || "Gopal Karpooram",
-        logo: (adminUser as any)?.photo || "",
-        tagline: (adminUser as any)?.tagline || "Field sales",
-      },
+    const payload = await apiReadCache.getOrLoad("auth:status", 60_000, async () => {
+      const adminUser = await getEnterpriseAdmin();
+      const [adminCount, userCount] = await Promise.all([
+        adminUser ? Promise.resolve(1) : User.countDocuments({ role: "admin" }),
+        User.estimatedDocumentCount(),
+      ]);
+      return {
+        success: true,
+        hasAdmin: Boolean(adminUser),
+        hasUsers: userCount > 0,
+        userCount,
+        adminCount,
+        company: {
+          name: (adminUser as any)?.companyName || "Gopal Karpooram",
+          logo: (adminUser as any)?.photo || "",
+          tagline: (adminUser as any)?.tagline || "Field sales",
+        },
+      };
     });
+    res.json(payload);
   } catch (error) {
     console.error("[Auth] Error checking auth status:", error);
     res.status(500).json({
@@ -187,29 +201,9 @@ export async function register(req: Request<{}, {}, RegisterInput>, res: Respons
       return;
     }
 
-    // Generate JWT and set HTTP-only cookie
-    const token = createToken({
-      id: newUser.id,
-      phone: newUser.phone,
-      role: newUser.role,
-    });
-
-    setAuthCookie(res, token);
-
-    res.status(201).json({
-      success: true,
-      message:
-        assignedRole === "admin"
-          ? "Welcome! You are the primary Admin of Gopal Camphor Logistics."
-          : "Registration successful. Welcome to Gopal Camphor field sales.",
-      user: {
-        id: newUser.id,
-        phone: newUser.phone,
-        name: newUser.name,
-        role: newUser.role,
-        staffId: newUser.staffId || staffId,
-      },
-    });
+    // The first admin must also bind a device before getting a session (bootstrap auto-approves it).
+    apiReadCache.deleteByPrefix("auth:");
+    await startDeviceStep(res, newUser.id, 201, "Admin account created. Now secure it with this device.");
   } catch (error) {
     console.error("[Auth] Registration error:", error);
     res.status(500).json({
@@ -263,30 +257,8 @@ export async function login(req: Request<{}, {}, LoginInput>, res: Response): Pr
       return;
     }
 
-    const token = createToken({
-      id: user.id,
-      phone: user.phone,
-      role: user.role,
-    });
-
-    setAuthCookie(res, token);
-
-    // Backfill Employee Code automatically for existing accounts registered without one
-    const staffId = await ensureUserStaffId(user.id, user.staffId);
-
-    res.json({
-      success: true,
-      message: `Welcome back, ${user.name || user.phone}!`,
-      user: {
-        id: user.id,
-        phone: user.phone,
-        name: user.name,
-        role: user.role,
-        staffId,
-        state: user.state || "",
-        district: user.district || "",
-      },
-    });
+    // Password alone never grants access: continue with the device (passkey) step.
+    await startDeviceStep(res, user.id);
   } catch (error) {
     console.error("[Auth] Login error:", error);
     res.status(500).json({
@@ -300,24 +272,17 @@ export async function login(req: Request<{}, {}, LoginInput>, res: Response): Pr
  * POST /api/auth/logout
  * Clears the HTTP-only authentication cookie.
  */
-export function logout(_req: Request, res: Response): void {
-  const cookieOptions: Record<string, unknown> = {
-    httpOnly: true,
-    secure: ENV.COOKIE_SECURE,
-    sameSite: ENV.COOKIE_SAME_SITE,
-    path: "/",
-  };
-  if (ENV.COOKIE_DOMAIN) {
-    cookieOptions["domain"] = ENV.COOKIE_DOMAIN;
+export async function logout(req: Request, res: Response): Promise<void> {
+  // Revoke the server-side session row so the JWT is dead even if it was copied elsewhere.
+  const token = extractTokenFromRequest(req);
+  const decoded = token ? decodeSessionToken(token) : null;
+  if (decoded) {
+    await revokeSessions({ jti: decoded.jti }, "logout").catch((err) =>
+      console.warn("[Auth] Logout session revoke failed:", err?.message || err)
+    );
   }
-
-  res.clearCookie(ENV.COOKIE_NAME, cookieOptions);
-  res.cookie(ENV.COOKIE_NAME, "", {
-    ...cookieOptions,
-    expires: new Date(0),
-    maxAge: 0,
-  });
-
+  clearSessionCookie(res);
+  clearPreauth(res);
   res.json({
     success: true,
     message: "Logged out successfully.",
@@ -346,25 +311,7 @@ export async function getMe(req: Request, res: Response): Promise<void> {
 
     res.json({
       success: true,
-      user: {
-        id: user._id,
-        phone: user.phone,
-        name: user.name || "",
-        companyName: (user as any).companyName || "GOKUL ENTERPRISES",
-        email: (user as any).email || "camphorgopal@gmail.com",
-        gstin: (user as any).gstin || "33ACHPG4958J1ZF",
-        tagline: (user as any).tagline || "",
-        role: user.role,
-        address: user.address || "286-B,TELUGUBRAMIN STREET",
-        city: (user as any).city || "COIMBATORE-1",
-        state: user.state || "Tamil Nadu",
-        stateCode: (user as any).stateCode || "33",
-        pan: (user as any).pan || "ACHPG4958J",
-        photo: user.photo || "",
-        staffId,
-        district: user.district || "",
-        createdAt: user.createdAt,
-      },
+      user: serializeAuthUser(user, staffId),
     });
   } catch (error) {
     console.error("[Auth] Get current user error:", error);
@@ -431,6 +378,7 @@ export async function updateProfile(req: Request, res: Response): Promise<void> 
       if (Object.keys(enterpriseSync).length > 0) {
         await User.updateMany({ role: "admin" }, { $set: enterpriseSync });
       }
+      apiReadCache.deleteByPrefix("auth:");
     }
 
     res.json({
@@ -489,6 +437,9 @@ export async function changePassword(req: Request, res: Response): Promise<void>
     const salt = await bcrypt.genSalt(10);
     user.password = await bcrypt.hash(newPassword, salt);
     await user.save();
+
+    // Password changed: end every OTHER session of this user (keep the current one signed in).
+    await revokeSessions({ userId: user.id, exceptJti: req.user.sessionId }, "password changed");
 
     res.json({
       success: true,

@@ -101,8 +101,8 @@ export function AdminStaff() {
     try {
       const res = await createMutation.mutateAsync(payload);
       toast.success(res.message || "Staff member created successfully!");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create staff member");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to create staff member");
       throw err;
     }
   };
@@ -111,8 +111,8 @@ export function AdminStaff() {
     try {
       const res = await updateMutation.mutateAsync({ id, payload });
       toast.success(res.message || "Staff member updated successfully!");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update staff member");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update staff member");
       throw err;
     }
   };
@@ -121,8 +121,8 @@ export function AdminStaff() {
     try {
       const res = await resetPasswordMutation.mutateAsync({ id, password: newPass });
       toast.success(res.message || "Password reset successfully!");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to reset password");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to reset password");
       throw err;
     }
   };
@@ -131,18 +131,23 @@ export function AdminStaff() {
     try {
       const res = await resetPhoneMutation.mutateAsync({ id, phone: newPhone });
       toast.success(res.message || "Phone number updated successfully!");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to update phone number");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to update phone number");
       throw err;
     }
   };
 
   const handleDelete = async (id: string) => {
+    const target = staffList.find((member) => member.id === id) || targetDeleteStaff;
+    if (target?.role === "admin") {
+      toast.error("Administrator accounts cannot be deleted");
+      return;
+    }
     try {
       const res = await deleteMutation.mutateAsync(id);
       toast.success(res.message || "Staff member removed successfully");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete staff member");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to delete staff member");
       throw err;
     }
   };
@@ -392,19 +397,33 @@ export function AdminStaff() {
                       <Smartphone className="size-3.5" />
                     </Button>
 
-                    {/* Delete Staff */}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="size-8 text-muted-foreground hover:text-destructive"
-                      title="Remove Staff"
-                      onClick={() => {
-                        setTargetDeleteStaff(person);
-                        setDeleteModalOpen(true);
-                      }}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
+                    {/* Delete Staff (disabled for admin accounts) */}
+                    {person.role === "admin" ? (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled
+                        className="size-8 cursor-not-allowed text-muted-foreground/40"
+                        title="Administrator accounts cannot be deleted"
+                        aria-label="Administrator accounts cannot be deleted"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-8 text-muted-foreground hover:text-destructive"
+                        title="Remove Staff"
+                        aria-label={`Remove ${person.name || person.phone}`}
+                        onClick={() => {
+                          setTargetDeleteStaff(person);
+                          setDeleteModalOpen(true);
+                        }}
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               );

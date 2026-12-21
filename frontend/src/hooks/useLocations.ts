@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getLocationsApi,
   getLocationTreeApi,
@@ -32,7 +32,8 @@ export function useLocationsQuery(params: {
   return useQuery({
     queryKey: [...LOCATIONS_QUERY_KEY, params],
     queryFn: () => getLocationsApi(params),
-    staleTime: 1000 * 60 * 2, // 2 minutes fresh cache
+    staleTime: 1000 * 60 * 3, // 3 minutes fresh cache
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -44,7 +45,7 @@ export function useLocationTreeQuery() {
   return useQuery({
     queryKey: LOCATION_TREE_QUERY_KEY,
     queryFn: () => getLocationTreeApi(),
-    staleTime: 1000 * 60 * 5, // 5 minutes cache
+    staleTime: 1000 * 60 * 10, // 10 minutes cache
   });
 }
 
@@ -62,8 +63,8 @@ export function useCreateLocationMutation() {
       queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
       toast.success(response.message || "Location created successfully");
     },
-    onError: (error: any) => {
-      toast.error(error?.message || "Failed to create location");
+    onError: (error: unknown) => {
+      toast.error(error instanceof Error ? error.message : "Failed to create location");
     },
   });
 }
@@ -82,8 +83,8 @@ export function useBulkCreateLocationMutation() {
       queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
       toast.success(response.message || "Locations added successfully");
     },
-    onError: (error: any) => {
-      toast.error(error?.message || "Failed to add locations");
+    onError: (error: unknown) => {
+      toast.error(error instanceof Error ? error.message : "Failed to add locations");
     },
   });
 }
@@ -102,7 +103,7 @@ export function useQuickAddLocationMutation() {
       queryClient.invalidateQueries({ queryKey: LOCATION_TREE_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
     },
-    onError: (error: any) => {
+    onError: (error: unknown) => {
       console.warn("[QuickAddLocation Error]", error);
     },
   });
@@ -123,8 +124,8 @@ export function useUpdateLocationMutation() {
       queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
       toast.success(response.message || "Location updated successfully");
     },
-    onError: (error: any) => {
-      toast.error(error?.message || "Failed to update location");
+    onError: (error: unknown) => {
+      toast.error(error instanceof Error ? error.message : "Failed to update location");
     },
   });
 }
@@ -143,8 +144,8 @@ export function useDeleteLocationMutation() {
       queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
       toast.success(response.message || "Location removed");
     },
-    onError: (error: any) => {
-      toast.error(error?.message || "Failed to delete location");
+    onError: (error: unknown) => {
+      toast.error(error instanceof Error ? error.message : "Failed to delete location");
     },
   });
 }

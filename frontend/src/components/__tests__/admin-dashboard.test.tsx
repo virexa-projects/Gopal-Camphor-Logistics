@@ -102,7 +102,7 @@ describe("AdminDashboard", () => {
     expect(screen.getAllByText("Field Orders").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("Store Visits").length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText("Pending Approvals")).not.toBeInTheDocument();
-    expect(screen.getByText("Sales & Activity Trend")).toBeInTheDocument();
+    expect(await screen.findByText("Sales & Activity Trend", {}, { timeout: 6000 })).toBeInTheDocument();
     expect(screen.getByText("Activity Breakdown")).toBeInTheDocument();
     expect(screen.getByText("Top Cities by Revenue")).toBeInTheDocument();
     expect(screen.getByText("Top Selling Products")).toBeInTheDocument();

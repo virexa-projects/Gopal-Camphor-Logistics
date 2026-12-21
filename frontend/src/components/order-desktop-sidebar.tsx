@@ -4,7 +4,7 @@ import { ChevronLeft, ClipboardList, History, LogOut, PanelLeftClose, PanelLeftO
 import { Button } from "@/components/ui/button";
 import { useWorkspaceData } from "@/lib/workspace-data";
 import { useSignOut } from "@/components/field-session";
-import { useCompanyInfo } from "@/hooks/useAuth";
+import { useCanViewOrderHistory, useCompanyInfo } from "@/hooks/useAuth";
 import { useAuthStore } from "@/store/useAuthStore";
 import { SafeImage } from "@/components/ui/safe-image";
 import { useOrderCartStore } from "@/store/useOrderCartStore";
@@ -16,6 +16,7 @@ export function OrderDesktopSidebar() {
   const { currentStaff } = useWorkspaceData();
   const authUser = useAuthStore((s) => s.user);
   const handleSignOut = useSignOut();
+  const canViewHistory = useCanViewOrderHistory();
   const { companyName, companyLogo, companyTagline } = useCompanyInfo();
 
   const staffDisplayName = resolveStaffDisplayName(
@@ -27,7 +28,8 @@ export function OrderDesktopSidebar() {
 
   const items = [
     { to: "/" as const, label: "New order", icon: ClipboardList },
-    { to: "/orders" as const, label: "Order history", icon: History },
+    // Marketing staff have no access to Order history (lib/role-access)
+    ...(canViewHistory ? [{ to: "/orders" as const, label: "Order history", icon: History }] : []),
   ];
   const initials = resolveStaffFirstInitial(staffDisplayName, authUser?.phone || currentStaff?.phone, "F");
 

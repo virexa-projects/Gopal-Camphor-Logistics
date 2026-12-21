@@ -54,6 +54,9 @@ export interface AuthResponse {
   success: boolean;
   message: string;
   user?: AuthUser;
+  /** "device": password accepted, the passkey step must run before any session exists. */
+  step?: "device";
+  deviceMode?: "authenticate" | "register";
 }
 
 export interface UpdateProfilePayload {
@@ -76,7 +79,10 @@ export interface ChangePasswordPayload {
   newPassword: string;
 }
 
-async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+/** Error thrown for non-2xx responses; `code` is the backend's machine-readable reason. */
+export type ApiError = Error & { status?: number; code?: string; errors?: unknown };
+
+export async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const response = await fetch(resolveApiUrl(endpoint), {
     ...options,
     credentials: "include", // Send and receive HTTP-only cookies
@@ -90,8 +96,9 @@ async function apiFetch<T>(endpoint: string, options: RequestInit = {}): Promise
 
   if (!response.ok) {
     const errorMsg = data.message || `Request failed with status ${response.status}`;
-    const error = new Error(errorMsg) as Error & { status?: number; errors?: unknown };
+    const error = new Error(errorMsg) as ApiError;
     error.status = response.status;
+    error.code = typeof data.code === "string" ? data.code : undefined;
     error.errors = data.errors;
     throw error;
   }

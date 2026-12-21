@@ -11,6 +11,7 @@ import {
   uploadProfilePhoto,
 } from "@/lib/api-client";
 import { useAuthStore } from "@/store/useAuthStore";
+import { canViewOrderHistory } from "@/lib/role-access";
 import { useEffect } from "react";
 
 export const AUTH_KEYS = {
@@ -26,7 +27,7 @@ export function useAuthStatus() {
   return useQuery({
     queryKey: AUTH_KEYS.status,
     queryFn: getAuthStatus,
-    staleTime: 1000 * 60, // 1 minute
+    staleTime: 1000 * 60 * 5, // 5 minutes
     retry: 1,
   });
 }
@@ -34,10 +35,11 @@ export function useAuthStatus() {
 /**
  * Public company profile query (Rule 10).
  */
-export function useCompanyQuery() {
+export function useCompanyQuery(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: AUTH_KEYS.company,
     queryFn: getCompanyProfile,
+    enabled: options?.enabled ?? true,
     staleTime: 1000 * 60 * 5, // 5 minutes
     retry: 1,
   });
@@ -49,10 +51,10 @@ export function useCompanyQuery() {
  */
 export function useCompanyInfo() {
   const user = useAuthStore((s) => s.user);
-  const companyQuery = useCompanyQuery();
-  const authStatus = useAuthStatus();
+  const hasAdminBranding = Boolean(user?.role === "admin" && user?.companyName);
+  const companyQuery = useCompanyQuery({ enabled: !hasAdminBranding });
 
-  const company = companyQuery.data?.company || authStatus.data?.company;
+  const company = companyQuery.data?.company;
   const companyLogo = (user?.role === "admin" && user?.photo) || company?.logo || user?.photo || "";
   const companyName = (user?.role === "admin" && user?.companyName) || company?.name || user?.companyName || "Gopal Karpooram";
   const companyTagline = (user?.role === "admin" && user?.tagline) || company?.tagline || user?.tagline || "Field sales";
@@ -63,7 +65,7 @@ export function useCompanyInfo() {
 /**
  * Hydrates current authenticated user from HTTP-only cookie.
  */
-export function useCurrentUser() {
+export function useCurrentUser(options?: { refetchOnMount?: boolean | "always" }) {
   const setUser = useAuthStore((s) => s.setUser);
   const setIsLoading = useAuthStore((s) => s.setIsLoading);
 
@@ -72,6 +74,7 @@ export function useCurrentUser() {
     queryFn: getCurrentUser,
     staleTime: 1000 * 60 * 5, // 5 minutes
     retry: false,
+    refetchOnMount: options?.refetchOnMount ?? true,
   });
 
   useEffect(() => {
@@ -187,6 +190,15 @@ export function useIsMarketing(): boolean {
   const user = useAuthStore((s) => s.user);
   if (!user) return false;
   return user.role === "marketing";
+}
+
+/**
+ * Whether the signed-in user may open the Order history module.
+ * Marketing staff are blocked (see `canViewOrderHistory` in lib/role-access).
+ */
+export function useCanViewOrderHistory(): boolean {
+  const role = useAuthStore((s) => s.user?.role);
+  return canViewOrderHistory(role);
 }
 
 

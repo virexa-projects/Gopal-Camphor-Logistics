@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseDecimalQty, roundQty, sanitizeDecimalInput, stepQty } from "../quantity";
-import { applyOrderRoundOff, computeOrderGstSlabs, computeOrderLineBreakdowns, formatSignedRupees, orderTotals, orderWhatsappText, resolveOrderDiscountRates, splitCgstSgst, type Order } from "../orders";
+import { applyOrderRoundOff, computeOrderGstSlabs, computeOrderLineBreakdowns, formatSignedRupees, orderTotals, resolveOrderDiscountRates, splitCgstSgst, type Order } from "../orders";
 import { couponDiscount, eligibleCoupons, isCouponEligible, type Coupon } from "../coupons";
 import { calculateStoreOrderDiscounts } from "../order-whatsapp";
 import { clientOrderLineSchema } from "../order-api";
@@ -117,13 +117,6 @@ describe("orderTotals and store discount calculations", () => {
     expect(breakdowns[0]?.discount).toBeGreaterThan(0);
     expect(breakdowns[0]?.discountRate).toBeGreaterThan(0);
     expect(splitCgstSgst(totals.gst)).toEqual({ cgst: 13.05, sgst: 13.05 });
-
-    const waText = orderWhatsappText(order);
-    expect(waText).toContain("12% CGST (6%):");
-    expect(waText).toContain("12% SGST (6%):");
-    expect(waText).toContain("18% CGST (9%):");
-    expect(waText).toContain("18% SGST (9%):");
-    expect(waText).not.toContain("\nGST Tax:");
 
     // Mixed 5% + 12% + 18% dynamic slab reconciliation
     const multiSlabs = computeOrderGstSlabs(
@@ -244,10 +237,6 @@ describe("orderTotals and store discount calculations", () => {
     expect(t.gst).toBe(43.74);
     expect(t.roundOff).toBe(0.33);
     expect(t.total).toBe(510);
-
-    const waText = orderWhatsappText(mixedOrder);
-    expect(waText).toContain("Round Off: +₹0.33");
-    expect(waText).toContain("*TOTAL AMOUNT: ₹510.00*");
   });
 
   it("updates store discounts dynamically for 9%, 7%, and 6% rates while preserving historical order rate labels", () => {
@@ -308,9 +297,6 @@ describe("orderTotals and store discount calculations", () => {
       camphorDiscountRate: 2,
       otherDiscountRate: 10,
     });
-    const waText = orderWhatsappText(olderOrder, editedStoreNowAt6);
-    expect(waText).toContain("Other Product Discount (10%): -₹100.00");
-    expect(waText).not.toContain("Other Product Discount (6%)");
   });
 });
 

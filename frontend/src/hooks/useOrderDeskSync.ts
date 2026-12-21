@@ -11,30 +11,31 @@ import { toast } from "sonner";
  */
 export async function invalidateOrderDeskQueries(queryClient: ReturnType<typeof useQueryClient>): Promise<void> {
   await Promise.allSettled([
-    queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY, refetchType: "all" }),
-    queryClient.invalidateQueries({ queryKey: PRODUCT_CATEGORIES_KEY, refetchType: "all" }),
-    queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY, refetchType: "all" }),
-    queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY, refetchType: "all" }),
-    queryClient.invalidateQueries({ queryKey: COUPONS_QUERY_KEY, refetchType: "all" }),
-    queryClient.invalidateQueries({ queryKey: LOCATION_TREE_QUERY_KEY, refetchType: "all" }),
+    queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY, refetchType: "active" }),
+    queryClient.invalidateQueries({ queryKey: PRODUCT_CATEGORIES_KEY, refetchType: "active" }),
+    queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY, refetchType: "active" }),
+    queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY, refetchType: "active" }),
+    queryClient.invalidateQueries({ queryKey: COUPONS_QUERY_KEY, refetchType: "active" }),
+    queryClient.invalidateQueries({ queryKey: LOCATION_TREE_QUERY_KEY, refetchType: "active" }),
   ]);
 }
 
-const SYNC_COOLDOWN_MS = 5000;
+const VISIBILITY_SYNC_COOLDOWN_MS = 60_000;
 
 /**
  * Synchronization hook for Order Desk (Rule 1, Rule 2, Rule 7).
- * Refreshes data on mount and when app returns to foreground, throttled with a 5s cooldown.
+ * Relies on TanStack Query staleTime and WebSocket updates on mount, refreshing
+ * active queries when returning to foreground after a 60s cooldown or manual sync.
  */
 export function useOrderDeskSync() {
   const queryClient = useQueryClient();
   const [isSyncing, setIsSyncing] = useState(false);
-  const lastSyncRef = useRef(0);
+  const lastSyncRef = useRef(Date.now());
 
   const syncAll = useCallback(
     async (showNotification = false) => {
       const now = Date.now();
-      if (!showNotification && now - lastSyncRef.current < SYNC_COOLDOWN_MS) {
+      if (!showNotification && now - lastSyncRef.current < VISIBILITY_SYNC_COOLDOWN_MS) {
         return;
       }
       lastSyncRef.current = now;
@@ -52,10 +53,6 @@ export function useOrderDeskSync() {
     },
     [queryClient]
   );
-
-  useEffect(() => {
-    void syncAll(false);
-  }, [syncAll]);
 
   useEffect(() => {
     const handleVisibility = () => {

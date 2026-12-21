@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ChevronDown, History, LogOut, RefreshCw, User } from "lucide-react";
 import { useAuthStore } from "@/store/useAuthStore";
-import { useCompanyInfo } from "@/hooks/useAuth";
+import { useCanViewOrderHistory, useCompanyInfo } from "@/hooks/useAuth";
 import { SafeImage } from "@/components/ui/safe-image";
 import {
   resolveStaffDisplayName,
@@ -37,6 +37,7 @@ export function FieldProfileDropdown() {
   const { currentStaff } = useWorkspaceData();
   const handleSignOut = useSignOut();
   const { user } = useAuthStore();
+  const canViewHistory = useCanViewOrderHistory();
   const [showLogoutConfirm, setShowLogoutConfirm] = React.useState(false);
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
 
@@ -164,15 +165,18 @@ export function FieldProfileDropdown() {
 
           <DropdownMenuSeparator />
 
-          <DropdownMenuItem asChild>
-            <Link
-              to="/orders"
-              className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium cursor-pointer"
-            >
-              <History className="size-4 text-muted-foreground" />
-              <span>Order History</span>
-            </Link>
-          </DropdownMenuItem>
+          {/* Order history is hidden for Marketing staff (lib/role-access) */}
+          {canViewHistory && (
+            <DropdownMenuItem asChild>
+              <Link
+                to="/orders"
+                className="flex items-center gap-2.5 px-2.5 py-2 text-xs font-medium cursor-pointer"
+              >
+                <History className="size-4 text-muted-foreground" />
+                <span>Order History</span>
+              </Link>
+            </DropdownMenuItem>
+          )}
 
           <DropdownMenuItem asChild>
             <Link

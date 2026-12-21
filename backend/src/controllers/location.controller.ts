@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { Location, ILocation } from "../models/location.model.js";
 import { broadcastCatalogUpdate } from "../websocket.js";
+import { apiReadCache } from "../utils/read-cache.js";
 import {
   createLocationSchema,
   updateLocationSchema,
@@ -12,7 +13,6 @@ import {
 import {
   escapeRegex,
   dedupeCaseInsensitive,
-  cleanupLegacyLocationDuplicates,
 } from "./location.helpers.js";
 
 /**
@@ -100,71 +100,83 @@ export async function getLocations(req: Request, res: Response): Promise<void> {
  */
 export async function getLocationTree(_req: Request, res: Response): Promise<void> {
   try {
-    const locations = await Location.find({ active: true })
-      .select("state district city")
-      .sort({ state: 1, district: 1, city: 1 })
-      .lean();
+    const payload = await apiReadCache.getOrLoad("locations:tree", 10 * 60_000, async () => {
+      const locations = await Location.find({ active: true })
+        .select("state district city")
+        .sort({ state: 1, district: 1, city: 1 })
+        .lean();
 
-    const statesSet = new Set<string>();
-    const districtsSet = new Set<string>();
-    const citiesSet = new Set<string>();
-    const districtsByState: Record<string, string[]> = {};
-    const citiesByDistrict: Record<string, string[]> = {};
-    const citiesByState: Record<string, string[]> = {};
+      const statesSet = new Set<string>();
+      const districtsSet = new Set<string>();
+      const citiesSet = new Set<string>();
+      const districtsByState: Record<string, string[]> = {};
+      const citiesByDistrict: Record<string, string[]> = {};
+      const citiesByState: Record<string, string[]> = {};
 
-    for (const loc of locations) {
-      let state = loc.state?.trim() || "";
-      if (state.replace(/[\s_-]+/g, "").toLowerCase() === "tamilnadu") {
-        state = "Tamil Nadu";
-      }
-      const district = loc.district?.trim();
-      const city = loc.city?.trim();
+      // O(1) lowercase lookup sets prevent quadratic scans over 5,000+ master locations.
+      const stateDistSeen = new Map<string, Set<string>>();
+      const stateCitySeen = new Map<string, Set<string>>();
+      const distCitySeen = new Map<string, Set<string>>();
 
-      if (state) {
-        statesSet.add(state);
-        if (!districtsByState[state]) {
-          districtsByState[state] = [];
+      const pushUnique = (
+        map: Record<string, string[]>,
+        seenMap: Map<string, Set<string>>,
+        key: string,
+        value: string
+      ) => {
+        let seen = seenMap.get(key);
+        if (!seen) {
+          seen = new Set();
+          seenMap.set(key, seen);
         }
-        if (district && !districtsByState[state].some((d) => d.toLowerCase() === district.toLowerCase())) {
-          districtsByState[state].push(district);
+        const lower = value.toLowerCase();
+        if (!seen.has(lower)) {
+          seen.add(lower);
+          (map[key] ||= []).push(value);
         }
+      };
+
+      for (const loc of locations) {
+        let state = loc.state?.trim() || "";
+        if (state.replace(/[\s_-]+/g, "").toLowerCase() === "tamilnadu") {
+          state = "Tamil Nadu";
+        }
+        const district = loc.district?.trim();
+        const city = loc.city?.trim();
+
+        if (state) {
+          statesSet.add(state);
+          if (!districtsByState[state]) districtsByState[state] = [];
+          if (district) pushUnique(districtsByState, stateDistSeen, state, district);
+          if (city) pushUnique(citiesByState, stateCitySeen, state, city);
+        }
+
+        if (district) {
+          districtsSet.add(district);
+          if (!citiesByDistrict[district]) citiesByDistrict[district] = [];
+          if (city) pushUnique(citiesByDistrict, distCitySeen, district, city);
+        }
+
         if (city) {
-          if (!citiesByState[state]) {
-            citiesByState[state] = [];
-          }
-          if (!citiesByState[state].some((c) => c.toLowerCase() === city.toLowerCase())) {
-            citiesByState[state].push(city);
-          }
+          citiesSet.add(city);
         }
       }
 
-      if (district) {
-        districtsSet.add(district);
-        if (!citiesByDistrict[district]) {
-          citiesByDistrict[district] = [];
-        }
-        if (city && !citiesByDistrict[district].some((c) => c.toLowerCase() === city.toLowerCase())) {
-          citiesByDistrict[district].push(city);
-        }
-      }
-
-      if (city) {
-        citiesSet.add(city);
-      }
-    }
-
-    res.json({
-      success: true,
-      data: {
-        states: dedupeCaseInsensitive(Array.from(statesSet)),
-        districts: dedupeCaseInsensitive(Array.from(districtsSet)),
-        cities: dedupeCaseInsensitive(Array.from(citiesSet)),
-        districtsByState,
-        citiesByDistrict,
-        citiesByState,
-        totalLocations: locations.length,
-      },
+      return {
+        success: true,
+        data: {
+          states: dedupeCaseInsensitive(Array.from(statesSet)),
+          districts: dedupeCaseInsensitive(Array.from(districtsSet)),
+          cities: dedupeCaseInsensitive(Array.from(citiesSet)),
+          districtsByState,
+          citiesByDistrict,
+          citiesByState,
+          totalLocations: locations.length,
+        },
+      };
     });
+
+    res.json(payload);
   } catch (error) {
     console.error("[Location Controller] getLocationTree error:", error);
     res.status(500).json({

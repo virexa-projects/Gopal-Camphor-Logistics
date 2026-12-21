@@ -7,7 +7,10 @@ import { validateWithZod, clientLoginSchema } from "@/lib/zod-formik";
 import { useLoginMutation } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
-import { isFieldSalesPath } from "@/lib/field-route-guard";
+import { resolvePostLoginRedirect } from "@/lib/field-route-guard";
+import type { AuthUser } from "@/lib/api-client";
+import type { DeviceMode } from "@/lib/device-auth-api";
+import { DeviceVerification } from "@/components/auth/device-verification";
 
 interface LoginFormProps {
   onSuccess?: (() => void) | undefined;
@@ -19,6 +22,22 @@ export function LoginForm({ onSuccess, redirectPath }: LoginFormProps) {
   const loginMutation = useLoginMutation();
   const [showPassword, setShowPassword] = React.useState(false);
   const [apiError, setApiError] = React.useState<string | null>(null);
+  // Set after a correct password: the passkey step must finish before any session exists.
+  const [deviceMode, setDeviceMode] = React.useState<DeviceMode | null>(null);
+  const didFinishRef = React.useRef(false);
+
+  const finishSignIn = React.useCallback(
+    (user: AuthUser, message?: string) => {
+      if (didFinishRef.current) return;
+      didFinishRef.current = true;
+      // Notify parent page before navigating so LoginPage's effect does not issue a competing navigate().
+      onSuccess?.();
+      toast.success(message || `Welcome back, ${user.name || user.phone}!`);
+      const target = resolvePostLoginRedirect(user, redirectPath);
+      navigate({ to: target as never, replace: true });
+    },
+    [navigate, onSuccess, redirectPath]
+  );
 
   const formik = useFormik({
     initialValues: {
@@ -34,28 +53,33 @@ export function LoginForm({ onSuccess, redirectPath }: LoginFormProps) {
           password: values.password.trim(),
         });
 
-        toast.success(result.message || "Logged in successfully!");
-        onSuccess?.();
-
-        // Priority redirect: marketing staff (and non-admin field team) ALWAYS redirect to "/"
-        if (result.user?.role === "marketing" || result.user?.role !== "admin") {
-          navigate({ to: "/" });
-        } else if (
-          redirectPath &&
-          !redirectPath.startsWith("/login") &&
-          !isFieldSalesPath(redirectPath)
-        ) {
-          navigate({ to: redirectPath as any });
-        } else {
-          navigate({ to: "/admin" });
+        if (result.step === "device") {
+          setDeviceMode(result.deviceMode ?? "register");
+          return;
         }
-      } catch (err: any) {
-        const msg = err.message || "Invalid phone number or password.";
+        // Defensive: a backend without device binding would return the user directly.
+        if (result.user) finishSignIn(result.user, result.message);
+      } catch (err: unknown) {
+        const msg = err instanceof Error && err.message ? err.message : "Invalid phone number or password.";
         setApiError(msg);
         toast.error(msg);
       }
     },
   });
+
+  if (deviceMode) {
+    return (
+      <DeviceVerification
+        initialMode={deviceMode}
+        onSuccess={finishSignIn}
+        onBack={() => {
+          didFinishRef.current = false;
+          setDeviceMode(null);
+          formik.setFieldValue("password", "");
+        }}
+      />
+    );
+  }
 
   return (
     <form onSubmit={formik.handleSubmit} noValidate className="space-y-4">

@@ -5,7 +5,7 @@ import { ChevronRight, ClipboardList, History, LogOut, UserRound, X } from "luci
 import { Button } from "@/components/ui/button";
 import { useWorkspaceData } from "@/lib/workspace-data";
 import { useSignOut } from "@/components/field-session";
-import { useCompanyInfo } from "@/hooks/useAuth";
+import { useCanViewOrderHistory, useCompanyInfo } from "@/hooks/useAuth";
 import { SafeImage } from "@/components/ui/safe-image";
 import { resolveStaffFirstInitial } from "@/lib/staff-display";
 
@@ -41,10 +41,11 @@ export function ProfileMenuButton() {
   const { currentStaff } = useWorkspaceData();
   const handleSignOut = useSignOut();
   const [open, setOpen] = useState(false);
+  const canViewHistory = useCanViewOrderHistory();
   if (!currentStaff) return null;
   const items = [
     { to: "/account" as const, label: "Account details", icon: UserRound },
-    { to: "/orders" as const, label: "Order history", icon: History },
+    ...(canViewHistory ? [{ to: "/orders" as const, label: "Order history", icon: History }] : []),
     { to: "/" as const, label: "New order", icon: ClipboardList },
   ];
   return (

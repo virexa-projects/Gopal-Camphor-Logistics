@@ -1,0 +1,161 @@
+openapi: 3.0.3
+info:
+  title: Gopal Camphor - Single-device login & device authorization
+  version: 1.0.0
+  description: |
+    Sign-in is two steps. (1) POST /api/auth/login with phone + password returns `step: device`
+    and sets a 10-minute pre-auth cookie (no API access). (2) The browser proves it holds the
+    account's approved device key (WebAuthn passkey) via /api/auth/device/*. Only then is the
+    session cookie issued. Each account has at most ONE approved device; a sign-in from any other
+    device creates a pending request that an admin must approve (old device is then revoked).
+servers:
+  - url: /api
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: token }
+    preauth: { type: apiKey, in: cookie, name: gk_preauth }
+  schemas:
+    Error:
+      type: object
+      properties:
+        success: { type: boolean, example: false }
+        code:
+          type: string
+          enum: [PREAUTH_REQUIRED, ACCOUNT_INACTIVE, WEBAUTHN_ORIGIN, CHALLENGE_INVALID, CHALLENGE_EXPIRED,
+                 REGISTRATION_INVALID, AUTHENTICATION_INVALID, UNKNOWN_DEVICE, NO_DEVICE, DEVICE_PENDING,
+                 DEVICE_REJECTED, DEVICE_REVOKED, DEVICE_CONFLICT, NOT_FOUND,
+                 SESSION_REVOKED, SESSION_DEVICE, SESSION_INVALID, SESSION_MISSING]
+        message: { type: string }
+    CursorPage:
+      type: object
+      properties:
+        success: { type: boolean }
+        data: { type: array, items: { type: object } }
+        nextCursor: { type: string, nullable: true, description: "Pass as ?cursor= to get the next page" }
+paths:
+  /auth/login:
+    post:
+      summary: Step 1 - verify password (no session yet)
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [phone, password], properties: { phone: { type: string }, password: { type: string } } }
+      responses:
+        "200":
+          description: Password correct; continue with the device step. Sets the gk_preauth cookie.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  step: { type: string, enum: [device] }
+                  deviceMode: { type: string, enum: [authenticate, register] }
+        "401": { description: Invalid phone or password }
+        "403": { description: Account inactive }
+  /auth/device/options:
+    post:
+      summary: Step 2a - get a one-time WebAuthn challenge (expires in 5 minutes, single use)
+      security: [{ preauth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [mode], properties: { mode: { type: string, enum: [authenticate, register] } } }
+      responses:
+        "200": { description: PublicKeyCredentialRequestOptionsJSON or PublicKeyCredentialCreationOptionsJSON in `options` }
+        "401": { description: Pre-auth missing/expired, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: Origin not in WEBAUTHN_ORIGINS }
+        "409": { description: "mode=authenticate but the account has no device (NO_DEVICE)" }
+  /auth/device/verify:
+    post:
+      summary: Step 2b - submit the signed WebAuthn response
+      security: [{ preauth: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode, response]
+              properties:
+                mode: { type: string, enum: [authenticate, register] }
+                response: { type: object, description: RegistrationResponseJSON / AuthenticationResponseJSON }
+      responses:
+        "200": { description: "Approved device - session cookie `token` set; body contains `user`" }
+        "202": { description: "New device registered but BLOCKED pending admin approval (DEVICE_PENDING); admins notified" }
+        "400": { description: Challenge expired/replayed or registration invalid }
+        "401": { description: Signature invalid or unknown passkey }
+        "403": { description: "Device pending / rejected (with reason) / revoked" }
+        "409": { description: Passkey already registered }
+  /auth/logout:
+    post:
+      summary: Revoke the current session server-side and clear cookies
+      responses: { "200": { description: Logged out } }
+  /devices/requests:
+    get:
+      summary: List device requests (admin)
+      security: [{ session: [] }]
+      parameters:
+        - { in: query, name: status, schema: { type: string, enum: [pending, approved, rejected, cancelled], default: pending } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { in: query, name: cursor, schema: { type: string } }
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CursorPage" } } } }, "403": { description: Not admin } }
+  /devices/pending-count:
+    get: { summary: Pending request count (admin badge), security: [{ session: [] }], responses: { "200": { description: "{ count }" } } }
+  /devices:
+    get:
+      summary: List devices (admin) - public keys are never returned
+      security: [{ session: [] }]
+      parameters:
+        - { in: query, name: status, schema: { type: string, enum: [approved, pending, revoked, rejected, superseded], default: approved } }
+        - { in: query, name: userId, schema: { type: string } }
+        - { in: query, name: limit, schema: { type: integer } }
+        - { in: query, name: cursor, schema: { type: string } }
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CursorPage" } } } } }
+  /devices/audit:
+    get:
+      summary: Device login history and admin actions (admin)
+      security: [{ session: [] }]
+      parameters:
+        - { in: query, name: userId, schema: { type: string } }
+        - { in: query, name: limit, schema: { type: integer } }
+        - { in: query, name: cursor, schema: { type: string } }
+      responses: { "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CursorPage" } } } } }
+  /devices/requests/{id}/approve:
+    post:
+      summary: Approve - new device becomes the only device; old device revoked, its sessions and sockets ended
+      security: [{ session: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      responses: { "200": { description: Approved }, "404": { description: Not found }, "409": { description: Already decided (concurrent approval) } }
+  /devices/requests/{id}/reject:
+    post:
+      summary: Reject - new device stays blocked; current device untouched
+      security: [{ session: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { reason: { type: string, maxLength: 300 } } } } } }
+      responses: { "200": { description: Rejected }, "409": { description: Already decided } }
+  /devices/{id}/revoke:
+    post:
+      summary: Revoke an approved device (sessions + sockets ended immediately)
+      security: [{ session: [] }]
+      parameters: [{ in: path, name: id, required: true, schema: { type: string } }]
+      requestBody: { content: { application/json: { schema: { type: object, properties: { reason: { type: string, maxLength: 300 } } } } } }
+      responses: { "200": { description: Revoked }, "409": { description: Device not approved } }
+  /devices/users/{userId}/authorize-replacement:
+    post:
+      summary: Next new device registered within 24h is approved automatically (replaces current one)
+      security: [{ session: [] }]
+      parameters: [{ in: path, name: userId, required: true, schema: { type: string } }]
+      responses: { "200": { description: Window opened } }
+  /devices/policy:
+    get: { summary: Read device policy, security: [{ session: [] }], responses: { "200": { description: "{ policy }" } } }
+    put:
+      summary: Update device policy
+      security: [{ session: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                autoApproveFirstDevice: { type: boolean }
+                repeatedAttemptAlertThreshold: { type: integer, minimum: 2, maximum: 50 }
+      responses: { "200": { description: Updated } }

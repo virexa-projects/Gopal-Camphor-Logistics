@@ -33,23 +33,6 @@ export function dedupeCaseInsensitive(arr: string[]): string[] {
 }
 
 /**
- * Background cleanup for legacy all-caps duplicates in Location collection (Rule 10).
- */
-export async function cleanupLegacyLocationDuplicates(): Promise<void> {
-  try {
-    await Location.deleteMany({
-      $or: [
-        { state: "TAMILNADU" },
-        { district: "COIMBATORE" },
-        { city: "COIMBATORE" },
-      ],
-    });
-  } catch {
-    // Non-blocking
-  }
-}
-
-/**
  * Auto-seeds Location collection from existing Store and Price records
  * if Location master is empty. Ensures backward compatibility without manual entry.
  */

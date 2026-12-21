@@ -87,22 +87,39 @@ function renderOrderSendStep(overrides: Partial<Parameters<typeof OrderSendStep>
       onStartNextOrder={vi.fn()}
       onBackToProducts={vi.fn()}
       onBackToDetails={vi.fn()}
-      onSendWhatsapp={vi.fn()}
+      onSubmitOrder={vi.fn()}
       {...overrides}
     />,
   );
 }
 
 describe("OrderSendStep", () => {
-  it("does not render Download Excel CTAs or empty Coupons & Offers section after dispatch", () => {
+  it("does not render Download Excel CTAs, WhatsApp buttons, or empty Coupons & Offers section after dispatch", () => {
     renderOrderSendStep();
 
-    expect(screen.getByText(/order gk-0004 dispatched!/i)).toBeInTheDocument();
+    expect(screen.getByText(/order gk-0004 saved!/i)).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /excel|\.xlsx/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /excel|\.xlsx/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /coupons & offers/i })).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /start next order/i })).toHaveLength(2);
-    expect(screen.getByRole("button", { name: /send again in whatsapp/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /whatsapp/i })).not.toBeInTheDocument();
+  });
+
+  it("renders Submit Order CTA before saving and invokes onSubmitOrder on click", async () => {
+    const onSubmitOrder = vi.fn();
+    const { fireEvent } = await import("@testing-library/react");
+    renderOrderSendStep({
+      isSaved: false,
+      savedOrderNumber: "",
+      shareNote: "",
+      onSubmitOrder,
+    });
+
+    const submitBtn = screen.getByRole("button", { name: /submit order/i });
+    expect(submitBtn).toBeEnabled();
+    fireEvent.click(submitBtn);
+    expect(onSubmitOrder).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /whatsapp/i })).not.toBeInTheDocument();
   });
 
   it("renders Coupons & Offers section when valid coupons exist for the agency", () => {

@@ -2,7 +2,6 @@ import {
   MapPin,
   Navigation,
   Plus,
-  Send,
   ShoppingBasket,
   Store as StoreIcon,
   ExternalLink,
@@ -71,12 +70,12 @@ interface OrderSendStepProps {
   onStartNextOrder?: () => void;
   onBackToProducts: () => void;
   onBackToDetails: () => void;
-  onSendWhatsapp: () => void;
+  onSubmitOrder: () => void;
   onViewAllCoupons?: () => void;
 }
 
 /**
- * Step 3 Review & WhatsApp Send Step (Rule 1 & Rule 3).
+ * Step 3 Review & Submit Step (Rule 1 & Rule 3).
  * Code split to keep route files strictly below 600 lines (Rule 2).
  */
 export function OrderSendStep({
@@ -117,23 +116,23 @@ export function OrderSendStep({
   onStartNextOrder,
   onBackToProducts,
   onBackToDetails,
-  onSendWhatsapp,
+  onSubmitOrder,
   onViewAllCoupons,
 }: OrderSendStepProps) {
   const isOrderSaved = Boolean(isSaved || savedOrderNumber || shareNote);
   const hasCoordinates = Boolean(location?.latitude && location?.longitude);
 
   return (
-    <section aria-label="Send order" className="w-full max-w-full overflow-x-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-x-6 xl:grid-cols-[minmax(0,1fr)_370px] xl:gap-x-8 2xl:grid-cols-[minmax(0,1fr)_390px]">
+    <section aria-label="Review and submit order" className="w-full max-w-full overflow-x-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-x-6 xl:grid-cols-[minmax(0,1fr)_370px] xl:gap-x-8 2xl:grid-cols-[minmax(0,1fr)_390px]">
       <div className="mb-5 hidden sm:block lg:col-span-2 lg:mb-8">
         <div className="app-kicker mb-1.5 flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-primary" /> Step 3 of 3 · Review & Send
+          <span className="size-1.5 rounded-full bg-primary" /> Step 3 of 3 · Review &amp; Submit
         </div>
         <h1 className="app-page-title">
-          Send the order
+          Submit the order
         </h1>
         <p className="app-subtitle mt-1">
-          Check the items and GPS visit proof, then share with the sales team.
+          Check the items and GPS visit proof, then save the order to the system.
         </p>
       </div>
 
@@ -160,10 +159,10 @@ export function OrderSendStep({
                 <CheckCircle2 className="size-5 shrink-0 text-success" />
                 <div>
                   <p className="text-sm font-semibold">
-                    Order {savedOrderNumber || "Saved"} Dispatched!
+                    Order {savedOrderNumber || ""} Saved!
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Order recorded in system &amp; WhatsApp opened.
+                    Order recorded in database.
                   </p>
                 </div>
               </div>
@@ -419,7 +418,7 @@ export function OrderSendStep({
         aria-label="Order summary & offers"
         className="hidden lg:block lg:sticky lg:top-20 space-y-4 lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto lg:pr-1"
       >
-        {/* 1. Order Total Summary & WhatsApp Action Card (Always visible at top) */}
+        {/* 1. Order Total Summary & Submit Action Card (Always visible at top) */}
         <div className="rounded-xl border border-border bg-card p-5 shadow-xs">
           <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             Order Total
@@ -448,30 +447,32 @@ export function OrderSendStep({
           />
 
           <div className="mt-5 space-y-2.5">
-            {isOrderSaved && onStartNextOrder && (
+            {isOrderSaved ? (
+              onStartNextOrder && (
+                <Button
+                  className="h-11 sm:h-12 w-full gap-2 text-xs sm:text-sm font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
+                  onClick={onStartNextOrder}
+                >
+                  <PlusCircle className="size-4" /> Start Next Order
+                </Button>
+              )
+            ) : (
               <Button
-                className="h-11 sm:h-12 w-full gap-2 text-xs sm:text-sm font-semibold cursor-pointer bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs"
-                onClick={onStartNextOrder}
+                className="h-11 sm:h-12 w-full gap-2 text-xs sm:text-sm font-semibold cursor-pointer shadow-xs"
+                disabled={isSubmitting || !cartDetails.length || !selectedStore}
+                onClick={onSubmitOrder}
               >
-                <PlusCircle className="size-4" /> Start Next Order
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="size-4 animate-spin" /> Saving order...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="size-4" /> Submit Order
+                  </>
+                )}
               </Button>
             )}
-            <Button
-              variant={isOrderSaved ? "outline" : "default"}
-              className="h-11 sm:h-12 w-full gap-2 text-xs sm:text-sm font-semibold cursor-pointer shadow-xs"
-              disabled={isSubmitting || !cartDetails.length || !selectedStore}
-              onClick={onSendWhatsapp}
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" /> Saving order...
-                </>
-              ) : (
-                <>
-                  <Send className="size-4" /> {isOrderSaved ? "Send again in WhatsApp" : "Send order in WhatsApp"}
-                </>
-              )}
-            </Button>
           </div>
         </div>
 

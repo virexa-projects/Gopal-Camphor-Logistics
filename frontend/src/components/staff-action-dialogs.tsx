@@ -200,6 +200,7 @@ interface DeleteStaffModalProps {
  */
 export function DeleteStaffModal({ open, staff, onClose, onConfirm, isPending }: DeleteStaffModalProps) {
   if (!staff) return null;
+  const isAdminAccount = staff.role === "admin";
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
@@ -211,8 +212,15 @@ export function DeleteStaffModal({ open, staff, onClose, onConfirm, isPending }:
           </DialogTitle>
         </DialogHeader>
         <p className="text-xs text-muted-foreground leading-relaxed pt-2">
-          Are you sure you want to remove <span className="font-semibold text-foreground">{staff.name || staff.phone}</span> ({staff.staffId || "Staff"})?
-          This action will immediately revoke their access to the system.
+          {isAdminAccount ? (
+            <>Administrator accounts cannot be deleted.</>
+          ) : (
+            <>
+              Are you sure you want to remove{" "}
+              <span className="font-semibold text-foreground">{staff.name || staff.phone}</span> (
+              {staff.staffId || "Staff"})? This action will immediately revoke their access to the system.
+            </>
+          )}
         </p>
         <DialogFooter className="pt-4">
           <Button variant="outline" onClick={onClose} disabled={isPending}>
@@ -220,8 +228,9 @@ export function DeleteStaffModal({ open, staff, onClose, onConfirm, isPending }:
           </Button>
           <Button
             variant="destructive"
-            disabled={isPending}
+            disabled={isPending || isAdminAccount}
             onClick={async () => {
+              if (isAdminAccount) return;
               try {
                 await onConfirm(staff.id);
                 onClose();

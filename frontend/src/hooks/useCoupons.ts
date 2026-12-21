@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getCouponsApi,
   getCouponByIdApi,
@@ -17,18 +17,23 @@ export const COUPONS_QUERY_KEY = ["coupons"] as const;
 /**
  * Hook to fetch coupons/offers list via TanStack Query (Rule 7 & Rule 10).
  */
-export function useCouponsQuery(params: {
-  page?: number;
-  limit?: number;
-  active?: "true" | "false" | "all";
-  type?: "percent" | "flat" | "all";
-  agency?: string;
-  search?: string;
-} = {}) {
+export function useCouponsQuery(
+  params: {
+    page?: number;
+    limit?: number;
+    active?: "true" | "false" | "all";
+    type?: "percent" | "flat" | "all";
+    agency?: string;
+    search?: string;
+  } = {},
+  options?: { enabled?: boolean | undefined }
+) {
   return useQuery({
     queryKey: [...COUPONS_QUERY_KEY, params],
     queryFn: () => getCouponsApi(params),
-    staleTime: 1000 * 60, // 1 minute fresh cache
+    enabled: options?.enabled ?? true,
+    staleTime: 1000 * 60 * 3, // 3 minutes cache (WebSocket keeps offers fresh)
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -55,8 +60,8 @@ export function useCreateCouponMutation() {
       queryClient.invalidateQueries({ queryKey: COUPONS_QUERY_KEY });
       toast.success(`Coupon code '${response.data.code}' created successfully!`);
     },
-    onError: (error: any) => {
-      const msg = error?.message || "Failed to create coupon";
+    onError: (error: unknown) => {
+      const msg = error instanceof Error ? error.message : "Failed to create coupon";
       toast.error(msg);
     },
   });
@@ -75,8 +80,8 @@ export function useUpdateCouponMutation() {
       queryClient.invalidateQueries({ queryKey: COUPONS_QUERY_KEY });
       toast.success(`Coupon '${response.data.code}' updated successfully!`);
     },
-    onError: (error: any) => {
-      const msg = error?.message || "Failed to update coupon";
+    onError: (error: unknown) => {
+      const msg = error instanceof Error ? error.message : "Failed to update coupon";
       toast.error(msg);
     },
   });
@@ -94,8 +99,8 @@ export function useDeleteCouponMutation() {
       queryClient.invalidateQueries({ queryKey: COUPONS_QUERY_KEY });
       toast.success("Coupon deleted successfully");
     },
-    onError: (error: any) => {
-      const msg = error?.message || "Failed to delete coupon";
+    onError: (error: unknown) => {
+      const msg = error instanceof Error ? error.message : "Failed to delete coupon";
       toast.error(msg);
     },
   });
@@ -110,8 +115,8 @@ export function useValidateCouponMutation() {
     onSuccess: (response) => {
       toast.success(`Applied coupon '${response.data.code}' — Saved ₹${response.data.discount.toLocaleString("en-IN")}!`);
     },
-    onError: (error: any) => {
-      const msg = error?.message || "Coupon is invalid or cannot be applied";
+    onError: (error: unknown) => {
+      const msg = error instanceof Error ? error.message : "Coupon is invalid or cannot be applied";
       toast.error(msg);
     },
   });
