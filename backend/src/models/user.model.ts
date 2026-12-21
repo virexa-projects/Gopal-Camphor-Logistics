@@ -24,6 +24,8 @@ export interface IUser extends Document {
   district?: string;
   pan?: string;
   status: UserStatus;
+  /** When set and in the future, the next passkey registration is auto-approved (admin "authorize replacement"). */
+  deviceEnrollmentOpenUntil?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -128,6 +130,10 @@ const userSchema = new Schema<IUser>(
       },
       default: "active",
       index: true,
+    },
+    deviceEnrollmentOpenUntil: {
+      type: Date,
+      default: null,
     },
   },
   {

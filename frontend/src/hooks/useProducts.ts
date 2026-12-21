@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getProducts,
   getProductCategories,
@@ -20,27 +20,33 @@ export const PRODUCT_CATEGORIES_KEY = ["product-categories"] as const;
 /**
  * Hook to fetch paginated and filtered product catalog via TanStack Query (Rule 7).
  */
-export function useProductsQuery(params: {
-  page?: number | undefined;
-  limit?: number | undefined;
-  search?: string | undefined;
-  category?: string | undefined;
-  status?: string | undefined;
-} = {}) {
+export function useProductsQuery(
+  params: {
+    page?: number | undefined;
+    limit?: number | undefined;
+    search?: string | undefined;
+    category?: string | undefined;
+    status?: string | undefined;
+  } = {},
+  options?: { enabled?: boolean | undefined }
+) {
   return useQuery({
     queryKey: [...PRODUCTS_QUERY_KEY, params],
     queryFn: () => getProducts(params),
-    staleTime: 1000 * 30, // 30 seconds cache
+    enabled: options?.enabled ?? true,
+    staleTime: 1000 * 60 * 3, // 3 minutes cache (WebSocket keeps catalog fresh)
+    placeholderData: keepPreviousData,
   });
 }
 
 /**
  * Hook to fetch distinct product categories.
  */
-export function useProductCategoriesQuery() {
+export function useProductCategoriesQuery(options?: { enabled?: boolean | undefined }) {
   return useQuery({
     queryKey: PRODUCT_CATEGORIES_KEY,
     queryFn: () => getProductCategories(),
+    enabled: options?.enabled ?? true,
     staleTime: 1000 * 60 * 5, // 5 minutes cache
   });
 }
@@ -56,8 +62,8 @@ export function useCreateProductMutation() {
       queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: PRODUCT_CATEGORIES_KEY });
     },
-    onError: (err: any) => {
-      toast.error(err?.message || "Failed to create product");
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "Failed to create product");
     },
   });
 }
@@ -74,8 +80,8 @@ export function useUpdateProductMutation() {
       queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: PRODUCT_CATEGORIES_KEY });
     },
-    onError: (err: any) => {
-      toast.error(err?.message || "Failed to update product");
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "Failed to update product");
     },
   });
 }
@@ -90,8 +96,8 @@ export function useToggleProductActiveMutation() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY });
     },
-    onError: (err: any) => {
-      toast.error(err?.message || "Failed to update product visibility");
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "Failed to update product visibility");
     },
   });
 }
@@ -107,8 +113,8 @@ export function useDeleteProductMutation() {
       queryClient.invalidateQueries({ queryKey: PRODUCTS_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: PRODUCT_CATEGORIES_KEY });
     },
-    onError: (err: any) => {
-      toast.error(err?.message || "Failed to delete product");
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "Failed to delete product");
     },
   });
 }

@@ -243,19 +243,26 @@ export async function getOrders(req: Request, res: Response): Promise<void> {
 
     const skip = (page - 1) * limit;
 
-    const [orders, total, totalAgg] = await Promise.all([
+    const [orders, summaryAgg] = await Promise.all([
       Order.find(filter)
         .sort({ createdAt: -1, orderNumber: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
-      Order.countDocuments(filter),
-      Order.aggregate<{ _id: null; totalAmount: number }>([
+      // Single aggregation computes both total count and order sum in one pass (Rule 10).
+      Order.aggregate<{ _id: null; total: number; totalAmount: number }>([
         { $match: filter },
-        { $group: { _id: null, totalAmount: { $sum: "$total" } } },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: 1 },
+            totalAmount: { $sum: { $ifNull: ["$total", 0] } },
+          },
+        },
       ]),
     ]);
-    const totalAmount = Math.round((totalAgg[0]?.totalAmount ?? 0) * 100) / 100;
+    const total = summaryAgg[0]?.total ?? 0;
+    const totalAmount = Math.round((summaryAgg[0]?.totalAmount ?? 0) * 100) / 100;
 
     const enrichedOrders = await enrichOrdersWithProductNo(orders);
 
@@ -393,9 +400,11 @@ async function loadOrderDocumentContext(order: any) {
     }).lean();
   }
 
-  const [enrichedOrder] = await enrichOrdersWithProductNo([order.toObject() as any]);
+  const [[enrichedOrder], companyProfile] = await Promise.all([
+    enrichOrdersWithProductNo([order.toObject() as any]),
+    getEnterpriseAdmin(),
+  ]);
   const normalizedOrder = normalizeOrderDiscounts(enrichedOrder);
-  const companyProfile = await getEnterpriseAdmin();
 
   return { store, normalizedOrder, companyProfile };
 }

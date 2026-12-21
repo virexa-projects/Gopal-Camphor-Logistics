@@ -1,5 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { AdminProfile } from "@/components/admin-profile";
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/admin/profile")({
   head: () => ({
@@ -8,5 +7,5 @@ export const Route = createFileRoute("/admin/profile")({
       { name: "description", content: "Manage enterprise company profile, credentials, and settings." },
     ],
   }),
-  component: AdminProfile,
+  component: lazyRouteComponent(() => import("@/components/admin-profile"), "AdminProfile"),
 });

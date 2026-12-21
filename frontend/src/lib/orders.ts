@@ -1,4 +1,3 @@
-import { APP_CONFIG, resolveApiUrl } from "@/lib/config";
 import { roundQty } from "@/lib/quantity";
 import { applyOrderRoundOff, formatSignedRupees } from "@/lib/order-rounding";
 export { applyOrderRoundOff, formatSignedRupees };
@@ -420,81 +419,6 @@ export function groupOrdersByDay(list: Order[]) {
     .sort(([a], [b]) => b.localeCompare(a))
     .map(([date, items]) => ({ date, items: items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)) }));
 }
-
-export function orderWhatsappText(
-  o: Order,
-  storeDetails?: {
-    state?: string | undefined;
-    district?: string | undefined;
-    camphorDiscount?: number | undefined;
-    otherDiscount?: number | undefined;
-  }
-) {
-  const t = orderTotals(o);
-  const r = (n: number) => `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-  const origin =
-    APP_CONFIG.publicAppUrl ||
-    (typeof window !== "undefined" && window.location.hostname === "localhost"
-      ? `${window.location.protocol}//127.0.0.1${window.location.port ? `:${window.location.port}` : ""}`
-      : typeof window !== "undefined"
-      ? window.location.origin
-      : "");
-
-  const tokenQuery = o.shareToken ? `?token=${encodeURIComponent(o.shareToken)}` : "";
-  const excelUrl = resolveApiUrl(`/api/orders/${o.number}/excel${tokenQuery}`, APP_CONFIG.apiUrl || origin);
-  const locationUrl =
-    o.mapsUrl ||
-    (o.latitude && o.longitude ? `https://www.google.com/maps?q=${o.latitude},${o.longitude}` : "");
-
-  const storeLocationParts = [
-    storeDetails?.state,
-    storeDetails?.district,
-    o.city,
-    o.area,
-  ].filter(Boolean);
-
-  const { camphorDiscountRate, otherDiscountRate } = resolveOrderDiscountRates(o, storeDetails);
-
-  const lines = [
-    `*GOPAL KARPOORAM — SALES ORDER CONFIRMATION*`,
-    `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-    `📦 *Order No:* ${o.number}`,
-    `🏪 *Store:* ${o.storeName} (${storeLocationParts.join(", ")})`,
-    `🏷️ *Price Category:* ${o.agency}`,
-    `👤 *Taken by:* ${o.staffName}`,
-    "",
-    locationUrl
-      ? `📍 *Verified Store Visit GPS Proof:*\n${locationUrl}`
-      : `📍 *Visit Location:*\n${o.visitLocation || "Recorded"}`,
-    "",
-    `📊 *Download Order Details (Excel Sheet):*\n${excelUrl}`,
-    `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-    `*ITEMS ORDERED:*`,
-    ...o.lines.map((l) => `• ${l.name} × ${l.quantity} — ${r(l.unitPrice * l.quantity)}`),
-    `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
-    `Subtotal: ${r(t.subtotal)}`,
-    `Camphor Discount${camphorDiscountRate > 0 ? ` (${camphorDiscountRate}%)` : ""}: ${o.camphorDiscount && o.camphorDiscount > 0 ? `-${r(o.camphorDiscount)}` : "₹0.00"}`,
-    `Other Product Discount${otherDiscountRate > 0 ? ` (${otherDiscountRate}%)` : ""}: ${o.otherDiscount && o.otherDiscount > 0 ? `-${r(o.otherDiscount)}` : "₹0.00"}`,
-    `Coupon Discount${o.couponCode ? ` (${o.couponCode})` : ""}: ${t.couponDiscount > 0 ? `-${r(t.couponDiscount)}` : (o.couponCode && t.discount > 0 && !o.camphorDiscount && !o.otherDiscount ? `-${r(t.discount)}` : "₹0.00")}`,
-    `Taxable Subtotal: ${r(Math.max(0, t.subtotal - t.discount))}`,
-    ...(t.gstSlabs.length > 0
-      ? t.gstSlabs.flatMap((slab) => [
-          `${slab.gstRate}% CGST (${slab.cgstRate}%): ${r(slab.cgstAmount)}`,
-          `${slab.gstRate}% SGST (${slab.sgstRate}%): ${r(slab.sgstAmount)}`,
-        ])
-      : [`CGST Tax: ${r(t.cgst)}`, `SGST Tax: ${r(t.sgst)}`]),
-    `Round Off: ${formatSignedRupees(t.roundOff, true)}`,
-    `*TOTAL AMOUNT: ${r(t.total)}*`,
-    ...(o.remark?.trim() ? ["", `*Remark:* ${o.remark.trim()}`] : []),
-    "",
-    `_Tap to download order details (Excel sheet):_`,
-    excelUrl,
-  ];
-
-  return lines.join("\n");
-}
-
 
 const csvCell = (v: string | number) => {
   const t = String(v);

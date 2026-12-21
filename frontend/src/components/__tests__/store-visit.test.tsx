@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { buildOrderApiPayload, buildWhatsappOrderUrl } from "@/lib/order-whatsapp";
+import { buildOrderApiPayload } from "@/lib/order-whatsapp";
 import { isStoreVisitOrder } from "@/lib/orders";
 import { StoreVisitDialog } from "@/components/store-visit-dialog";
 import { OrderStoreStep } from "@/components/order-store-step";
@@ -29,7 +29,7 @@ const SAMPLE_LOCATION: AccurateLocation = {
 };
 
 describe("Store Visit (No Order) workflow", () => {
-  it("builds a zero-item visit API payload and dedicated WhatsApp visit message", () => {
+  it("builds a zero-item visit DB API payload with GPS proof and remark", () => {
     const payload = buildOrderApiPayload({
       selectedStore: SAMPLE_STORE,
       state: "Tamil Nadu",
@@ -48,30 +48,6 @@ describe("Store Visit (No Order) workflow", () => {
     expect(payload.lines).toEqual([]);
     expect(payload.remark).toBe("Store visited");
     expect(payload.mapsUrl).toBe("https://www.google.com/maps?q=11.0642,77.0398");
-
-    const url = buildWhatsappOrderUrl({
-      orderNumber: "GK-0005",
-      selectedStore: SAMPLE_STORE,
-      city: "Coimbatore",
-      agency: "Store",
-      staffName: "Mohan",
-      accurateLocation: SAMPLE_LOCATION,
-      visitLocation: "Kalapatti, Coimbatore",
-      cartDetails: [],
-      subtotal: 0,
-      discount: 0,
-      total: 0,
-      remark: "Owner unavailable — follow up",
-      orderType: "visit",
-    });
-
-    const decoded = decodeURIComponent(url.split("?text=")[1] || "");
-    expect(decoded).toContain("STORE VISIT UPDATE");
-    expect(decoded).toContain("Store Visited (No Order)");
-    expect(decoded).toContain("https://www.google.com/maps?q=11.0642,77.0398");
-    expect(decoded).toContain("Owner unavailable — follow up");
-    expect(decoded).not.toContain("ITEMS ORDERED");
-    expect(decoded).not.toContain("Excel Sheet");
   });
 
   it("identifies visit entries cleanly with isStoreVisitOrder", () => {
@@ -150,14 +126,14 @@ describe("Store Visit (No Order) workflow", () => {
         submitError={null}
         onClose={onClose}
         onSubmitVisit={onSubmitVisit}
-        onResendWhatsapp={vi.fn()}
         onStartNextOrder={onStartNextOrder}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Stock sufficient" }));
-    fireEvent.click(screen.getByRole("button", { name: /save visit & whatsapp/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^save visit$/i }));
     expect(onSubmitVisit).toHaveBeenCalledWith("Stock sufficient");
+    expect(screen.queryByRole("button", { name: /whatsapp/i })).not.toBeInTheDocument();
 
     rerender(
       <StoreVisitDialog
@@ -167,18 +143,17 @@ describe("Store Visit (No Order) workflow", () => {
         savedVisit={{
           orderNumber: "GK-0005",
           remark: "Stock sufficient",
-          whatsappUrl: "https://wa.me/919999999999?text=visit",
         }}
         isSubmitting={false}
         submitError={null}
         onClose={onClose}
         onSubmitVisit={onSubmitVisit}
-        onResendWhatsapp={vi.fn()}
         onStartNextOrder={onStartNextOrder}
       />,
     );
 
     expect(screen.getByText("Visit GK-0005 Saved!")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /whatsapp/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /start next order/i }));
     expect(onStartNextOrder).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);

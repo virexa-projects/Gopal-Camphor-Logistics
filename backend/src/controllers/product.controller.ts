@@ -7,17 +7,22 @@ import { broadcastCatalogUpdate } from "../websocket.js";
 import type { CreateProductInput, UpdateProductInput } from "../schemas/product.schema.js";
 import { allocateNextSequence } from "../utils/counter.js";
 import { buildProductSearchConditions } from "../utils/product-search.js";
+import { apiReadCache } from "../utils/read-cache.js";
 
 const LEGACY_MISSING_PRODUCT_IMAGE = "/uploads/products/gopal-camphor-original.webp";
+const PRODUCT_UPLOADS_CACHE_KEY = "uploads:products";
 
-function listExistingProductUploadFiles(): Set<string> | null {
-  try {
-    const dir = path.resolve(process.cwd(), "uploads", "products");
-    if (!fs.existsSync(dir)) return new Set();
-    return new Set(fs.readdirSync(dir));
-  } catch {
-    return null;
-  }
+async function listExistingProductUploadFiles(): Promise<Set<string> | null> {
+  return apiReadCache.getOrLoad(PRODUCT_UPLOADS_CACHE_KEY, 2 * 60_000, async () => {
+    try {
+      const dir = path.resolve(process.cwd(), "uploads", "products");
+      const files = await fs.promises.readdir(dir);
+      return new Set(files);
+    } catch (error: any) {
+      if (error?.code === "ENOENT") return new Set();
+      return null;
+    }
+  });
 }
 
 function resolveProductImage(
@@ -102,53 +107,62 @@ export async function getProducts(req: Request, res: Response) {
     }
 
     const skip = (page - 1) * limit;
+    const isAdmin = req.user?.role === "admin";
+    const loadProductPayload = async () => {
+      const [products, total, existingUploadFiles] = await Promise.all([
+        Product.find(query)
+          .select("name code productNo description category unit pack basicRate gstRate image images active createdAt updatedAt")
+          .sort({ createdAt: 1 })
+          .skip(skip)
+          .limit(limit)
+          .lean(),
+        Product.countDocuments(query),
+        listExistingProductUploadFiles(),
+      ]);
 
-    // Execute query with projection and limit (Rule 10)
-    let [products, total] = await Promise.all([
-      Product.find(query)
-        .select("name code productNo description category unit pack basicRate gstRate image images active createdAt updatedAt")
-        .sort({ createdAt: 1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      Product.countDocuments(query),
-    ]);
+      const formatted = products.map((p: any) => ({
+        id: p._id.toString(),
+        name: p.name,
+        code: p.code || "",
+        productNo: p.productNo || "",
+        description: p.description || "",
+        category: p.category,
+        unit: p.unit,
+        pack: p.pack || p.unit || "",
+        basicRate: typeof p.basicRate === "number" ? p.basicRate : 0,
+        gstRate: typeof p.gstRate === "number" ? p.gstRate : 0,
+        image: resolveProductImage(p.image, existingUploadFiles),
+        images: Array.isArray(p.images)
+          ? p.images
+              .map((img: unknown) => resolveProductImage(img, existingUploadFiles))
+              .filter(Boolean)
+          : [],
+        active: p.active,
+        createdAt: p.createdAt,
+        updatedAt: p.updatedAt,
+      }));
 
+      return {
+        success: true,
+        data: formatted,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit) || 1,
+        },
+      };
+    };
 
-    const existingUploadFiles = listExistingProductUploadFiles();
+    const payload = search
+      ? await loadProductPayload()
+      : await apiReadCache.getOrLoad(
+          `products:list:${isAdmin ? "admin" : "public"}:${status}:${category}:${page}:${limit}`,
+          60_000,
+          loadProductPayload
+        );
 
-    const formatted = products.map((p: any) => ({
-      id: p._id.toString(),
-      name: p.name,
-      code: p.code || "",
-      productNo: p.productNo || "",
-      description: p.description || "",
-      category: p.category,
-      unit: p.unit,
-      pack: p.pack || p.unit || "",
-      basicRate: typeof p.basicRate === "number" ? p.basicRate : 0,
-      gstRate: typeof p.gstRate === "number" ? p.gstRate : 0,
-      image: resolveProductImage(p.image, existingUploadFiles),
-      images: Array.isArray(p.images)
-        ? p.images
-            .map((img: unknown) => resolveProductImage(img, existingUploadFiles))
-            .filter(Boolean)
-        : [],
-      active: p.active,
-      createdAt: p.createdAt,
-      updatedAt: p.updatedAt,
-    }));
-
-    res.json({
-      success: true,
-      data: formatted,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.ceil(total / limit) || 1,
-      },
-    });
+    res.json(payload);
   } catch (error: any) {
     res.status(500).json({
       success: false,
@@ -175,12 +189,14 @@ const MASTER_CATEGORIES = [
  */
 export async function getProductCategories(_req: Request, res: Response) {
   try {
-    const dbCategories = await Product.distinct("category");
-    const activeCats = dbCategories
-      .map((c) => (typeof c === "string" ? c.trim() : ""))
-      .filter((c): c is string => Boolean(c && c.length > 0));
+    const merged = await apiReadCache.getOrLoad("products:categories", 5 * 60_000, async () => {
+      const dbCategories = await Product.distinct("category");
+      const activeCats = dbCategories
+        .map((c) => (typeof c === "string" ? c.trim() : ""))
+        .filter((c): c is string => Boolean(c && c.length > 0));
+      return Array.from(new Set([...MASTER_CATEGORIES, ...activeCats]));
+    });
 
-    const merged = Array.from(new Set([...MASTER_CATEGORIES, ...activeCats]));
     res.json({
       success: true,
       data: merged,
@@ -217,7 +233,7 @@ export async function getProductById(req: Request, res: Response) {
       });
     }
 
-    const existingUploadFiles = listExistingProductUploadFiles();
+    const existingUploadFiles = await listExistingProductUploadFiles();
 
     res.json({
       success: true,
@@ -507,6 +523,7 @@ export async function uploadProductImage(req: Request, res: Response) {
 
     // Format URL path for frontend consumption
     const imageUrl = `/uploads/products/${req.file.filename}`;
+    apiReadCache.delete(PRODUCT_UPLOADS_CACHE_KEY);
 
     res.json({
       success: true,
@@ -539,6 +556,7 @@ export async function uploadProductImages(req: Request, res: Response) {
         message: "No image files provided",
       });
     }
+    apiReadCache.delete(PRODUCT_UPLOADS_CACHE_KEY);
 
     res.json({
       success: true,

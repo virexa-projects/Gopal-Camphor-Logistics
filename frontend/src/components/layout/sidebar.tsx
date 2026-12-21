@@ -10,11 +10,13 @@ import {
   ClipboardList,
   UserCircle,
   MapPin,
+  ShieldCheck,
   X,
   type LucideIcon,
 } from "lucide-react";
 
 import { useCompanyInfo } from "@/hooks/useAuth";
+import { usePendingDeviceCount } from "@/hooks/useDeviceAdmin";
 import { SafeImage } from "@/components/ui/safe-image";
 
 export type AdminSection =
@@ -25,6 +27,7 @@ export type AdminSection =
   | "Locations"
   | "Team"
   | "Orders"
+  | "Devices"
   | "Company Profile";
 
 export interface NavGroupItem {
@@ -59,6 +62,12 @@ export const ADMIN_NAV_GROUPS: readonly NavGroup[] = [
       { label: "Locations", href: "/admin/locations", icon: MapPin },
       { label: "Team", href: "/admin/team", icon: UsersRound },
       { label: "Orders", href: "/admin/orders", icon: ClipboardList },
+    ],
+  },
+  {
+    label: "Security",
+    items: [
+      { label: "Devices", href: "/admin/devices", icon: ShieldCheck },
     ],
   },
   {
@@ -115,6 +124,8 @@ export function Sidebar({
   onCloseMobile,
 }: SidebarProps) {
   const { companyName: fallbackCompany, companyLogo: fallbackLogo } = useCompanyInfo();
+  // Pending new-device requests badge (sidebar is only rendered inside the admin layout)
+  const pendingDevices = usePendingDeviceCount().data ?? 0;
   const companyTitle = user?.companyName || fallbackCompany || "Gopal Karpooram";
   const companyLogo = fallbackLogo || "";
 
@@ -225,6 +236,14 @@ export function Sidebar({
                           )}
                           <Icon className="size-4 shrink-0" />
                           <span>{item.label}</span>
+                          {item.label === "Devices" && pendingDevices > 0 && (
+                            <span
+                              aria-label={`${pendingDevices} pending device requests`}
+                              className="ml-auto rounded-full bg-destructive px-1.5 text-[10px] font-semibold text-destructive-foreground"
+                            >
+                              {pendingDevices}
+                            </span>
+                          )}
                         </>
                       );
                     }}

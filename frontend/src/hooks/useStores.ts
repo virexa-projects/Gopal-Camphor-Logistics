@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getStores,
   getStoreFilterOptions,
@@ -18,31 +18,37 @@ export const STORE_FILTER_OPTIONS_KEY = ["store-filter-options"] as const;
 /**
  * Hook to fetch paginated and filtered store list via TanStack Query (Rule 7).
  */
-export function useStoresQuery(params: {
-  page?: number | undefined;
-  limit?: number | undefined;
-  search?: string | undefined;
-  city?: string | undefined;
-  state?: string | undefined;
-  district?: string | undefined;
-  area?: string | undefined;
-  type?: string | undefined;
-  status?: string | undefined;
-} = {}) {
+export function useStoresQuery(
+  params: {
+    page?: number | undefined;
+    limit?: number | undefined;
+    search?: string | undefined;
+    city?: string | undefined;
+    state?: string | undefined;
+    district?: string | undefined;
+    area?: string | undefined;
+    type?: string | undefined;
+    status?: string | undefined;
+  } = {},
+  options?: { enabled?: boolean | undefined }
+) {
   return useQuery({
     queryKey: [...STORES_QUERY_KEY, params],
     queryFn: () => getStores(params),
-    staleTime: 1000 * 30, // 30 seconds cache
+    enabled: options?.enabled ?? true,
+    staleTime: 1000 * 60 * 3, // 3 minutes cache (WebSocket keeps stores fresh)
+    placeholderData: keepPreviousData,
   });
 }
 
 /**
  * Hook to fetch distinct filter options for cities and states.
  */
-export function useStoreFilterOptionsQuery() {
+export function useStoreFilterOptionsQuery(options?: { enabled?: boolean | undefined }) {
   return useQuery({
     queryKey: STORE_FILTER_OPTIONS_KEY,
     queryFn: () => getStoreFilterOptions(),
+    enabled: options?.enabled ?? true,
     staleTime: 1000 * 60 * 5, // 5 minutes cache
   });
 }
@@ -58,8 +64,8 @@ export function useCreateStoreMutation() {
       queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
     },
-    onError: (err: any) => {
-      toast.error(err?.message || "Failed to create store outlet");
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "Failed to create store outlet");
     },
   });
 }
@@ -76,8 +82,8 @@ export function useUpdateStoreMutation() {
       queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
     },
-    onError: (err: any) => {
-      toast.error(err?.message || "Failed to update store outlet");
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "Failed to update store outlet");
     },
   });
 }
@@ -93,8 +99,8 @@ export function useDeleteStoreMutation() {
       queryClient.invalidateQueries({ queryKey: STORES_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: STORE_FILTER_OPTIONS_KEY });
     },
-    onError: (err: any) => {
-      toast.error(err?.message || "Failed to delete store outlet");
+    onError: (err: unknown) => {
+      toast.error(err instanceof Error ? err.message : "Failed to delete store outlet");
     },
   });
 }

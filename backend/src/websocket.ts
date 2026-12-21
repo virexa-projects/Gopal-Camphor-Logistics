@@ -2,11 +2,14 @@ import { WebSocketServer, WebSocket } from "ws";
 import type { Server as HttpServer, IncomingMessage } from "http";
 import { ENV } from "./config/env.js";
 import { verifyActiveUserToken } from "./middleware/auth.js";
+import { DeviceSession } from "./models/device-session.model.js";
+import { apiReadCache } from "./utils/read-cache.js";
 
 interface AuthenticatedWebSocket extends WebSocket {
   isAlive?: boolean;
   userId?: string;
   userRole?: string;
+  sessionId?: string; // DeviceSession.jti, used to close revoked sessions instantly
 }
 
 let wss: WebSocketServer | null = null;
@@ -59,6 +62,7 @@ export function initWebSocket(server: HttpServer): WebSocketServer {
 
     ws.userId = verified.user.id;
     ws.userRole = verified.user.role;
+    ws.sessionId = verified.user.sessionId;
     ws.isAlive = true;
 
     console.log(`[WebSocket] Authenticated ${verified.user.role} (${verified.user.id}) from ${ip}. Total clients: ${wss?.clients.size}`);
@@ -91,8 +95,15 @@ export function initWebSocket(server: HttpServer): WebSocketServer {
     });
   }, 30000);
 
+  // Backstop for revocations made by another server process (e.g. PM2 cluster): every 60s,
+  // close sockets whose session row was revoked or whose device is no longer approved.
+  const revalidate = setInterval(() => {
+    void revalidateOpenSessions();
+  }, 60000);
+
   wss.on("close", () => {
     clearInterval(interval);
+    clearInterval(revalidate);
   });
 
   console.log("[WebSocket] Realtime WebSocket server initialized on path: /ws");
@@ -158,6 +169,16 @@ export function broadcastCatalogUpdate(
   type: "PRODUCTS_UPDATED" | "PRICES_UPDATED" | "STORES_UPDATED" | "OFFERS_UPDATED" | "LOCATIONS_UPDATED",
   data?: any
 ): void {
+  if (type === "PRODUCTS_UPDATED" || type === "PRICES_UPDATED") {
+    apiReadCache.deleteByPrefix("products:");
+  } else if (type === "STORES_UPDATED") {
+    apiReadCache.deleteByPrefix("stores:");
+  } else if (type === "LOCATIONS_UPDATED") {
+    apiReadCache.deleteByPrefix("locations:");
+  } else if (type === "OFFERS_UPDATED") {
+    apiReadCache.deleteByPrefix("coupons:");
+  }
+
   if (!wss) return;
 
   const payload = JSON.stringify({
@@ -175,4 +196,66 @@ export function broadcastCatalogUpdate(
   });
 
   console.log(`[WebSocket] Broadcasted ${type} to ${sentCount} authorized client(s).`);
+}
+
+/** WebSocket close code used when a session/device is revoked (frontend signs the user out). */
+export const WS_CLOSE_REVOKED = 4003;
+
+/**
+ * Immediately disconnects every open socket belonging to the given session ids.
+ * Called by session.service whenever sessions are revoked (logout, device replaced/revoked,
+ * password reset, account deactivated).
+ */
+export function disconnectSessions(sessionIds: Set<string>, reason: string): number {
+  if (!wss || sessionIds.size === 0) return 0;
+  let closed = 0;
+  wss.clients.forEach((client) => {
+    const authed = client as AuthenticatedWebSocket;
+    if (authed.sessionId && sessionIds.has(authed.sessionId)) {
+      safeSend(authed, JSON.stringify({ type: "SESSION_REVOKED", reason }));
+      authed.close(WS_CLOSE_REVOKED, "Session revoked");
+      closed++;
+    }
+  });
+  if (closed > 0) console.log(`[WebSocket] Closed ${closed} socket(s) for revoked sessions (${reason}).`);
+  return closed;
+}
+
+async function revalidateOpenSessions(): Promise<void> {
+  if (!wss || wss.clients.size === 0) return;
+  const ids = new Set<string>();
+  wss.clients.forEach((c) => {
+    const sid = (c as AuthenticatedWebSocket).sessionId;
+    if (sid) ids.add(sid);
+  });
+  if (ids.size === 0) return;
+  try {
+    const active = await DeviceSession.find({
+      jti: { $in: [...ids] },
+      revokedAt: null,
+      expiresAt: { $gt: new Date() },
+    })
+      .select("jti")
+      .lean();
+    const activeSet = new Set(active.map((s) => s.jti));
+    const dead = new Set([...ids].filter((id) => !activeSet.has(id)));
+    disconnectSessions(dead, "session no longer valid");
+  } catch (err: any) {
+    console.warn("[WebSocket] Session revalidation failed:", err?.message || err);
+  }
+}
+
+/**
+ * Sends a security event only to connected administrators (new device requests, decisions,
+ * revocations, repeated unauthorized attempts). This is the app's instant admin notification.
+ */
+export function broadcastToAdmins(type: string, data?: unknown): number {
+  if (!wss) return 0;
+  const payload = JSON.stringify({ type, timestamp: new Date().toISOString(), data });
+  let sent = 0;
+  wss.clients.forEach((client) => {
+    const authed = client as AuthenticatedWebSocket;
+    if (authed.userRole === "admin" && safeSend(authed, payload)) sent++;
+  });
+  return sent;
 }

@@ -4,7 +4,7 @@ import { RegisterForm } from "@/components/auth/RegisterForm";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { useAuthStatus, useCurrentUser } from "@/hooks/useAuth";
 import { useAuthStore } from "@/store/useAuthStore";
-import { isFieldSalesPath } from "@/lib/field-route-guard";
+import { resolvePostLoginRedirect } from "@/lib/field-route-guard";
 
 import { AuthLayout } from "@/components/layout/auth-layout";
 
@@ -32,26 +32,23 @@ function LoginPage() {
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuthStore();
   const { data: statusData } = useAuthStatus();
-  useCurrentUser(); // Hydrate session from HTTP-only cookie
+  // Avoid re-fetching /api/auth/me when just redirected from a route guard that already checked it
+  useCurrentUser({ refetchOnMount: false });
+  const didRedirectRef = React.useRef(false);
+  const markFormRedirected = React.useCallback(() => {
+    didRedirectRef.current = true;
+  }, []);
 
   // Only show first-time registration if status query explicitly confirms 0 admins in DB.
   // Defaults to false so the login form renders instantly on refresh with zero loading screen flicker.
   const isInitialSetup = statusData !== undefined && statusData?.hasAdmin === false;
 
-  // If already logged in, redirect away from /login based on role
+  // If already logged in when landing on /login, redirect away once based on role.
+  // Active form logins set didRedirectRef via onSuccess before navigating to avoid double transitions.
   React.useEffect(() => {
-    if (isAuthenticated && user) {
-      if (user.role === "marketing" || user.role !== "admin") {
-        navigate({ to: "/", replace: true });
-      } else if (
-        search.redirect &&
-        !search.redirect.startsWith("/login") &&
-        !isFieldSalesPath(search.redirect)
-      ) {
-        navigate({ to: search.redirect as any, replace: true });
-      } else {
-        navigate({ to: "/admin", replace: true });
-      }
+    if (isAuthenticated && user && !didRedirectRef.current) {
+      didRedirectRef.current = true;
+      navigate({ to: resolvePostLoginRedirect(user, search.redirect) as never, replace: true });
     }
   }, [isAuthenticated, user, search.redirect, navigate]);
 
@@ -59,10 +56,10 @@ function LoginPage() {
     <AuthLayout>
       {isInitialSetup ? (
         /* When NO admin exists in DB: Show Register directly */
-        <RegisterForm isFirstUser={true} />
+        <RegisterForm isFirstUser={true} onSuccess={markFormRedirected} />
       ) : (
         /* Show Login directly without any blocking loading screen */
-        <LoginForm redirectPath={search.redirect} />
+        <LoginForm redirectPath={search.redirect} onSuccess={markFormRedirected} />
       )}
     </AuthLayout>
   );

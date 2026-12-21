@@ -22,8 +22,47 @@ export function isFieldSalesPath(target?: string): boolean {
 }
 
 /**
+ * Resolves the post-login destination cleanly and synchronously:
+ *  - Field-sales roles always land on "/".
+ *  - Admin users land on a safe relative admin path, jumping straight to
+ *    "/admin/dashboard" when targeting "/admin" or missing a redirect path so
+ *    sign-in never bounces through an intermediate redirect route.
+ */
+export function resolvePostLoginRedirect(
+  user?: { role?: string | null } | null,
+  redirectPath?: string
+): string {
+  if (!user || user.role !== "admin") {
+    return "/";
+  }
+  if (!redirectPath) {
+    return "/admin/dashboard";
+  }
+  try {
+    const base = typeof window !== "undefined" ? window.location.origin : "http://localhost";
+    const parsed = new URL(redirectPath, base);
+    if (
+      /^https?:\/\//i.test(redirectPath) &&
+      typeof window !== "undefined" &&
+      parsed.origin !== window.location.origin
+    ) {
+      return "/admin/dashboard";
+    }
+    if (parsed.pathname.startsWith("/login") || isFieldSalesPath(parsed.pathname)) {
+      return "/admin/dashboard";
+    }
+    if (parsed.pathname === "/admin" || parsed.pathname === "/admin/") {
+      return "/admin/dashboard";
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}` || "/admin/dashboard";
+  } catch {
+    return "/admin/dashboard";
+  }
+}
+
+/**
  * TanStack Router `beforeLoad` guard for field-sales routes (/, /orders, /account).
- * Immediately redirects authenticated Admin users away from field-sales views to /admin.
+ * Immediately redirects authenticated Admin users away from field-sales views to /admin/dashboard.
  */
 export async function redirectAdminFromFieldRoute(context?: {
   queryClient?: QueryClient;
@@ -36,7 +75,7 @@ export async function redirectAdminFromFieldRoute(context?: {
   const clientUser = useAuthStore.getState().user;
   if (clientUser) {
     if (clientUser.role === "admin") {
-      throw redirect({ to: "/admin", replace: true });
+      throw redirect({ to: "/admin/dashboard", replace: true });
     }
     return;
   }
@@ -62,7 +101,7 @@ export async function redirectAdminFromFieldRoute(context?: {
   }
 
   if (serverUser?.role === "admin") {
-    throw redirect({ to: "/admin", replace: true });
+    throw redirect({ to: "/admin/dashboard", replace: true });
   }
 }
 

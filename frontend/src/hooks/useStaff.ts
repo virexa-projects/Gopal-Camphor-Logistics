@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   getStaffList,
   createStaff,
@@ -26,7 +26,8 @@ export function useStaffListQuery(params: {
   return useQuery({
     queryKey: [...STAFF_QUERY_KEY, params],
     queryFn: () => getStaffList(params),
-    staleTime: 1000 * 30, // 30 seconds fresh cache
+    staleTime: 1000 * 60, // 1 minute fresh cache
+    placeholderData: keepPreviousData,
   });
 }
 

@@ -59,10 +59,44 @@ export default defineConfig(({ command, mode }) => {
         "@tanstack/query-core",
       ],
     },
+    optimizeDeps: {
+      // Pre-bundle ALL route/UI dependencies upfront so Vite dev never forces a full page reload on first navigation
+      include: [
+        "lucide-react",
+        "@simplewebauthn/browser",
+        "@tanstack/react-query",
+        "@tanstack/react-router",
+        "@radix-ui/react-alert-dialog",
+        "@radix-ui/react-dialog",
+        "@radix-ui/react-dropdown-menu",
+        "@radix-ui/react-label",
+        "@radix-ui/react-popover",
+        "@radix-ui/react-select",
+        "@radix-ui/react-slot",
+        "class-variance-authority",
+        "clsx",
+        "date-fns",
+        "formik",
+        "recharts",
+        "sonner",
+        "tailwind-merge",
+        "zod",
+        "zustand",
+        "zustand/middleware",
+      ],
+    },
     server: {
       host: true,
       port,
       allowedHosts: true,
+      warmup: {
+        clientFiles: [
+          "./src/routes/**/*.tsx",
+          "./src/components/admin-*.tsx",
+          "./src/components/order-desk.tsx",
+          "./src/components/orders-history-page.tsx",
+        ],
+      },
       proxy: {
         "/api": {
           target: backendTarget,

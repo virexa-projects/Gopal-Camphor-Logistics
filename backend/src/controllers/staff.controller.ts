@@ -9,6 +9,8 @@ import {
   ResetStaffPhoneInput,
 } from "../schemas/staff.schema.js";
 import { generateNextStaffId } from "../utils/staff-id.js";
+import { revokeSessions } from "../services/session.service.js";
+import { apiReadCache, evictAuthCache } from "../utils/read-cache.js";
 
 /**
  * GET /api/staff
@@ -152,6 +154,8 @@ export async function createStaff(req: Request, res: Response) {
       status: status || "active",
     });
 
+    apiReadCache.deleteByPrefix("auth:");
+
     res.status(201).json({
       success: true,
       message: `Staff member ${name} created with Employee Code ${staffId}`,
@@ -225,6 +229,13 @@ export async function updateStaff(req: Request, res: Response) {
 
     await staff.save();
 
+    // Deactivated accounts lose every live session and socket immediately.
+    if (updates.status === "inactive") {
+      await revokeSessions({ userId: staff.id }, "account deactivated");
+    } else if (updates.role !== undefined || updates.status !== undefined) {
+      evictAuthCache({ userId: staff.id });
+    }
+
     if (updates.name !== undefined && staff.name) {
       await Order.updateMany(
         { staffId: staff._id.toString() },
@@ -278,6 +289,9 @@ export async function resetStaffPassword(req: Request, res: Response) {
     const hashedPassword = await bcrypt.hash(password, 12);
     staff.password = hashedPassword;
     await staff.save();
+    // Password reset ends all sessions; the device (passkey) stays approved, so the user
+    // signs in again with the new password on their SAME authorized device.
+    await revokeSessions({ userId: staff.id }, "password reset by admin");
 
     res.json({
       success: true,
@@ -328,6 +342,7 @@ export async function resetStaffPhone(req: Request, res: Response) {
 
     staff.phone = normalizedPhone;
     await staff.save();
+    evictAuthCache({ userId: staff.id });
 
     res.json({
       success: true,
@@ -358,6 +373,22 @@ export async function deleteStaff(req: Request, res: Response) {
       });
     }
 
+    const target = await User.findById(id).select("role name phone").lean();
+    if (!target) {
+      return res.status(404).json({
+        success: false,
+        message: "Staff member not found",
+      });
+    }
+
+    // Prevent any admin from deleting another administrator account (Rule 8)
+    if (target.role === "admin") {
+      return res.status(403).json({
+        success: false,
+        message: "Administrator accounts cannot be deleted",
+      });
+    }
+
     const deleted = await User.findByIdAndDelete(id);
     if (!deleted) {
       return res.status(404).json({
@@ -365,6 +396,8 @@ export async function deleteStaff(req: Request, res: Response) {
         message: "Staff member not found",
       });
     }
+    await revokeSessions({ userId: deleted.id }, "account deleted");
+    apiReadCache.deleteByPrefix("auth:");
 
     res.json({
       success: true,

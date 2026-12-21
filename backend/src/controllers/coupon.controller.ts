@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { Coupon, ICoupon } from "../models/coupon.model.js";
 import { broadcastCatalogUpdate } from "../websocket.js";
 import { getTodayIstIso, round2 } from "../utils/order-pricing.js";
+import { apiReadCache } from "../utils/read-cache.js";
 import {
   CreateCouponInput,
   UpdateCouponInput,
@@ -62,42 +63,53 @@ export async function getCoupons(req: Request, res: Response): Promise<void> {
     }
 
     const skip = (page - 1) * limit;
+    const loadCouponsPayload = async () => {
+      const [coupons, total] = await Promise.all([
+        Coupon.find(filter)
+          .select("code title minOrder maxOrder type value maxDiscount validFrom validTill agencies active createdAt updatedAt")
+          .sort({ minOrder: 1, createdAt: -1 })
+          .skip(skip)
+          .limit(limit)
+          .lean(),
+        Coupon.countDocuments(filter),
+      ]);
 
-    const [coupons, total] = await Promise.all([
-      Coupon.find(filter)
-        .select("code title minOrder maxOrder type value maxDiscount validFrom validTill agencies active createdAt updatedAt")
-        .sort({ minOrder: 1, createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      Coupon.countDocuments(filter),
-    ]);
+      return {
+        success: true,
+        data: coupons.map((c: any) => ({
+          id: c._id.toString(),
+          code: c.code,
+          title: c.title,
+          minOrder: c.minOrder,
+          maxOrder: c.maxOrder,
+          type: c.type,
+          value: c.value,
+          maxDiscount: c.maxDiscount,
+          validFrom: c.validFrom,
+          validTill: c.validTill,
+          agencies: c.agencies || [],
+          active: c.active,
+          createdAt: c.createdAt,
+          updatedAt: c.updatedAt,
+        })),
+        pagination: {
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit) || 1,
+        },
+      };
+    };
 
-    res.json({
-      success: true,
-      data: coupons.map((c: any) => ({
-        id: c._id.toString(),
-        code: c.code,
-        title: c.title,
-        minOrder: c.minOrder,
-        maxOrder: c.maxOrder,
-        type: c.type,
-        value: c.value,
-        maxDiscount: c.maxDiscount,
-        validFrom: c.validFrom,
-        validTill: c.validTill,
-        agencies: c.agencies || [],
-        active: c.active,
-        createdAt: c.createdAt,
-        updatedAt: c.updatedAt,
-      })),
-      pagination: {
-        total,
-        page,
-        limit,
-        totalPages: Math.ceil(total / limit) || 1,
-      },
-    });
+    const payload = search
+      ? await loadCouponsPayload()
+      : await apiReadCache.getOrLoad(
+          `coupons:list:${active || ""}:${type || ""}:${agency || ""}:${page}:${limit}`,
+          60_000,
+          loadCouponsPayload
+        );
+
+    res.json(payload);
   } catch (error) {
     console.error("[Coupon Controller] getCoupons error:", error);
     res.status(500).json({

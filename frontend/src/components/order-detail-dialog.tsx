@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Pencil, Send, Trash2, X } from "lucide-react";
+import { Pencil, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { computeOrderLineBreakdowns, formatOrderDate, formatSignedRupees, isStoreVisitOrder, orderTotals, resolveOrderDiscountRates, type Order } from "@/lib/orders";
 import { formatRupees, useWorkspaceData, type Store } from "@/lib/workspace-data";
-import { buildWhatsappUrlFromOrder, calculateStoreOrderDiscounts } from "@/lib/order-whatsapp";
+import { calculateStoreOrderDiscounts } from "@/lib/order-whatsapp";
 import { isCouponEligible } from "@/lib/coupons";
 import { roundQty } from "@/lib/quantity";
 import { useStoresQuery } from "@/hooks/useStores";
@@ -356,7 +356,7 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
             )}
           </div>
 
-          {!confirmDelete && (
+          {!confirmDelete && (editing || (allowLocalEdit && !isVisit)) && (
             <div className="border-t border-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               {editing ? (
                 <div className="grid grid-cols-2 gap-2">
@@ -376,37 +376,24 @@ export function OrderDetailDialog({ order, canEdit, onClose }: OrderDetailDialog
                   </Button>
                 </div>
               ) : (
-                <div className="flex gap-2">
-                  {allowLocalEdit && !isVisit && (
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="size-12 shrink-0"
-                      aria-label="Edit order"
-                      onClick={() => setEditing(true)}
-                    >
-                      <Pencil className="size-4" />
-                    </Button>
-                  )}
-                  {allowLocalEdit && !isVisit && (
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      className="size-12 shrink-0 text-destructive"
-                      aria-label="Delete order"
-                      onClick={() => setConfirmDelete(true)}
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  )}
+                <div className="flex justify-end gap-2">
                   <Button
-                    className="h-12 flex-1 gap-2"
-                    onClick={() => {
-                      const whatsappUrl = buildWhatsappUrlFromOrder(order, matchedStore);
-                      window.open(whatsappUrl, "_blank", "noopener,noreferrer");
-                    }}
+                    variant="outline"
+                    size="icon"
+                    className="size-12 shrink-0"
+                    aria-label="Edit order"
+                    onClick={() => setEditing(true)}
                   >
-                    <Send className="size-4" /> Send again in WhatsApp
+                    <Pencil className="size-4" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="size-12 shrink-0 text-destructive"
+                    aria-label="Delete order"
+                    onClick={() => setConfirmDelete(true)}
+                  >
+                    <Trash2 className="size-4" />
                   </Button>
                 </div>
               )}

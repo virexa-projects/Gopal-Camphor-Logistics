@@ -1,5 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { AdminOrders } from "@/components/admin-orders";
+import { createFileRoute, lazyRouteComponent } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/admin/orders")({
   head: () => ({
@@ -8,5 +7,5 @@ export const Route = createFileRoute("/admin/orders")({
       { name: "description", content: "Review and export orders submitted by field sales staff." },
     ],
   }),
-  component: AdminOrders,
+  component: lazyRouteComponent(() => import("@/components/admin-orders"), "AdminOrders"),
 });

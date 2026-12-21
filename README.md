@@ -154,6 +154,21 @@ cd frontend
 npm test
 ```
 
+## Single-device login (passkeys + admin approval)
+
+Every account can sign in from **one authorized device**. Sign-in = password, then the device's
+built-in authenticator (Windows Hello, Touch ID / Face ID, Android screen lock) signs a one-time
+challenge (WebAuthn). A different device is blocked and creates a request in **Admin → Devices**;
+approving it revokes the old device and signs it out immediately (REST + WebSocket).
+
+- API reference: [`backend/docs/device-auth.openapi.yaml`](./backend/docs/device-auth.openapi.yaml)
+- Backend tests (real WebAuthn crypto, in-memory MongoDB): `cd backend && npm test`
+- Requires **HTTPS** (or `http://localhost`). Phones on a plain `http://192.168.x.x` LAN address cannot use passkeys.
+- Production `.env`: set `WEBAUTHN_ORIGINS=https://marketing.gopalcamphor.in` (defaults to `CLIENT_URL`). Never change the RP ID/domain after go-live: registered passkeys are bound to it.
+- Policy: *Admin → Devices → Auto-approve first device* (default on). Turn it off to approve every first device manually.
+- Lost the only admin device? On the server: `cd backend && npm run device:reset -- <phone>` (revokes the device, opens a 1-hour window to register a new one).
+- Limitation: synced passkeys (iCloud Keychain / Google Password Manager) can be used on the *owner's* other devices signed into the same Apple/Google account. The dashboard marks these as "Synced passkey". Strict hardware binding needs a native app with device attestation.
+
 ## Production Build & Hostinger VPS Deployment
 
 ### Manual Build & PM2 (Hostinger VPS)

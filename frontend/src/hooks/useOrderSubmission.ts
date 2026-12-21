@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCreateOrderMutation } from "@/hooks/useOrders";
 import { useOrderCartStore } from "@/store/useOrderCartStore";
-import { APP_CONFIG } from "@/lib/config";
 import { todayIso } from "@/lib/coupons";
 import {
-  buildWhatsappOrderUrl,
   buildOrderApiPayload,
   type calculateStoreOrderDiscounts,
 } from "@/lib/order-whatsapp";
@@ -18,7 +16,6 @@ const SAVED_ORDER_CACHE_KEY = "gk-last-saved-order";
 export interface SavedVisitReceipt {
   orderNumber: string;
   remark: string;
-  whatsappUrl: string;
 }
 
 interface SavedOrderReceipt {
@@ -58,28 +55,8 @@ export interface UseOrderSubmissionParams {
   total: number;
 }
 
-function redirectToWhatsappUrl(whatsappUrl: string): void {
-  const isMobile =
-    typeof navigator !== "undefined" &&
-    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-
-  if (isMobile) {
-    // Direct redirect after DB commit ensures WhatsApp opens even when popup blockers block post-await window.open
-    window.location.assign(whatsappUrl);
-    return;
-  }
-
-  const win = window.open(whatsappUrl, "_blank");
-  if (win) {
-    win.opener = null;
-  } else {
-    window.location.assign(whatsappUrl);
-  }
-}
-
 /**
- * Custom hook that strictly saves the order to MongoDB FIRST and only then redirects to WhatsApp.
- * Prevents missing DB orders when WhatsApp is app-locked or interrupted on mobile.
+ * Custom hook that saves orders and store visits directly to MongoDB (Rule 7 & Rule 10).
  */
 export function useOrderSubmission(params: UseOrderSubmissionParams) {
   const createOrderMutation = useCreateOrderMutation();
@@ -98,7 +75,7 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
     return `${storeKey}::${linesKey}::${params.appliedCoupon?.code || ""}::${params.remark.trim()}`;
   }, [params.selectedStore?.id, params.cartDetails, params.appliedCoupon?.code, params.remark]);
 
-  // Restore saved DB order receipt if returning from WhatsApp lock/redirect, or clear stale receipt on edit
+  // Restore saved DB order receipt on reload/Back, or clear stale receipt when cart/store changes
   useEffect(() => {
     setSubmitError(null);
     if (typeof window === "undefined") return;
@@ -127,143 +104,116 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
     }
   }, [orderSignature, params.selectedStore, params.cartDetails.length, savedOrderNumber, setSavedOrderNumber, setShareNote]);
 
-  async function openWhatsapp() {
+  async function submitOrder() {
     if (isSubmittingRef.current) return;
 
     if (!params.selectedStore || params.cartDetails.length === 0) {
-      const msg = "Please select a store and add at least one product before sending.";
+      const msg = "Please select a store and add at least one product before submitting.";
       setSubmitError(msg);
       toast.error(msg);
       return;
     }
 
-    setSubmitError(null);
-    let orderNum = params.savedOrderNumber;
-    let activeShareToken = savedShareToken;
-
-    // 1. Strictly save to backend database FIRST before redirecting to WhatsApp
-    if (!orderNum) {
-      isSubmittingRef.current = true;
-      try {
-        const payload = buildOrderApiPayload({
-          selectedStore: params.selectedStore,
-          state: params.state,
-          district: params.district,
-          city: params.city,
-          agency: params.agency,
-          cartDetails: params.cartDetails,
-          discount: params.discount,
-          camphorDiscount: params.discounts.camphorDiscountAmount,
-          otherDiscount: params.discounts.otherDiscountAmount,
-          couponDiscount: params.discounts.couponDiscountAmount,
-          appliedCoupon: params.appliedCoupon,
-          remark: params.remark,
-          accurateLocation: params.accurateLocation,
-          visitLocation: params.visitLocation,
-        });
-
-        const res = await createOrderMutation.mutateAsync(payload);
-        orderNum = res.data.orderNumber;
-        activeShareToken = res.data.shareToken || "";
-        if (!orderNum) {
-          throw new Error("Order was not confirmed by server. Please try again.");
-        }
-
-        // Synchronize into local workspace cache only after backend DB confirmation
-        params.addOrder({
-          orderNumber: orderNum,
-          staffId: params.currentStaff?.id || "marketing-staff",
-          staffName: params.staffName,
-          date: todayIso(),
-          storeId: params.selectedStore.id,
-          storeName: params.selectedStore.name,
-          area: params.selectedStore.area,
-          city: params.city || params.selectedStore.city,
-          agency: params.agency,
-          visitLocation: payload.visitLocation || params.accurateLocation?.address || params.visitLocation || "Not captured",
-          latitude: payload.latitude ?? params.accurateLocation?.latitude,
-          longitude: payload.longitude ?? params.accurateLocation?.longitude,
-          accuracy: payload.accuracy ?? params.accurateLocation?.accuracy,
-          mapsUrl: payload.mapsUrl || params.accurateLocation?.mapsUrl,
-          lines: params.cartDetails.map((l) => ({
-            productId: l.product.id,
-            code: l.product.code,
-            productNo: l.product.productNo,
-            name: l.product.name,
-            unit: l.product.unit,
-            quantity: l.quantity,
-            unitPrice: l.price?.amount ?? 0,
-            gstRate: l.price?.gstRate ?? 0,
-            ...(l.specification?.trim() ? { specification: l.specification.trim() } : {}),
-          })),
-          ...(params.appliedCoupon ? { couponCode: params.appliedCoupon.code, couponTitle: params.appliedCoupon.title } : {}),
-          discount: params.discount,
-          camphorDiscount: params.discounts.camphorDiscountAmount,
-          camphorDiscountRate: params.discounts.camphorDiscountRate,
-          otherDiscount: params.discounts.otherDiscountAmount,
-          otherDiscountRate: params.discounts.otherDiscountRate,
-          couponDiscount: params.discounts.couponDiscountAmount,
-          roundOff: params.discounts.roundOff,
-          ...(params.remark.trim() ? { remark: params.remark.trim() } : {}),
-        });
-
-        const note = `Order ${orderNum} saved in database. Redirecting to WhatsApp (+${APP_CONFIG.whatsappTargetPhone}).`;
-        params.setSavedOrderNumber(orderNum);
-        setSavedShareToken(activeShareToken);
-        params.setShareNote(note);
-        useOrderCartStore.getState().markOrderDispatched();
-
-        try {
-          const receipt: SavedOrderReceipt = {
-            signature: orderSignature,
-            orderNumber: orderNum,
-            shareToken: activeShareToken,
-            shareNote: note,
-          };
-          window.sessionStorage.setItem(SAVED_ORDER_CACHE_KEY, JSON.stringify(receipt));
-        } catch {
-          // Ignore storage quota errors
-        }
-      } catch (err: unknown) {
-        // Never redirect to WhatsApp when database save fails
-        const msg = err instanceof Error ? err.message : "Failed to save order to database. Please try again.";
-        setSubmitError(msg);
-        return;
-      } finally {
-        isSubmittingRef.current = false;
-      }
+    // Already persisted to database for the current cart signature
+    if (params.savedOrderNumber) {
+      return;
     }
 
-    // 2. Database save confirmed — now build message and redirect to WhatsApp
-    const whatsappUrl = buildWhatsappOrderUrl({
-      orderNumber: orderNum,
-      shareToken: activeShareToken,
-      selectedStore: params.selectedStore,
-      city: params.city,
-      agency: params.agency,
-      staffName: params.staffName,
-      accurateLocation: params.accurateLocation,
-      visitLocation: params.visitLocation,
-      cartDetails: params.cartDetails,
-      subtotal: params.subtotal,
-      discount: params.discount,
-      camphorDiscount: params.discounts.camphorDiscountAmount,
-      camphorDiscountRate: params.discounts.camphorDiscountRate,
-      otherDiscount: params.discounts.otherDiscountAmount,
-      otherDiscountRate: params.discounts.otherDiscountRate,
-      couponDiscount: params.discounts.couponDiscountAmount,
-      gstAfterDiscount: params.gst,
-      roundOff: params.discounts.roundOff,
-      total: params.total,
-      appliedCoupon: params.appliedCoupon ? { code: params.appliedCoupon.code, title: params.appliedCoupon.title } : undefined,
-      remark: params.remark,
-    });
+    setSubmitError(null);
+    isSubmittingRef.current = true;
 
-    redirectToWhatsappUrl(whatsappUrl);
+    try {
+      const payload = buildOrderApiPayload({
+        selectedStore: params.selectedStore,
+        state: params.state,
+        district: params.district,
+        city: params.city,
+        agency: params.agency,
+        cartDetails: params.cartDetails,
+        discount: params.discount,
+        camphorDiscount: params.discounts.camphorDiscountAmount,
+        otherDiscount: params.discounts.otherDiscountAmount,
+        couponDiscount: params.discounts.couponDiscountAmount,
+        appliedCoupon: params.appliedCoupon,
+        remark: params.remark,
+        accurateLocation: params.accurateLocation,
+        visitLocation: params.visitLocation,
+      });
+
+      const res = await createOrderMutation.mutateAsync(payload);
+      const orderNum = res.data.orderNumber;
+      const activeShareToken = res.data.shareToken || "";
+      if (!orderNum) {
+        throw new Error("Order was not confirmed by server. Please try again.");
+      }
+
+      // Synchronize into local workspace cache only after backend DB confirmation
+      params.addOrder({
+        orderNumber: orderNum,
+        staffId: params.currentStaff?.id || "marketing-staff",
+        staffName: params.staffName,
+        date: todayIso(),
+        storeId: params.selectedStore.id,
+        storeName: params.selectedStore.name,
+        area: params.selectedStore.area,
+        city: params.city || params.selectedStore.city,
+        agency: params.agency,
+        visitLocation: payload.visitLocation || params.accurateLocation?.address || params.visitLocation || "Not captured",
+        latitude: payload.latitude ?? params.accurateLocation?.latitude,
+        longitude: payload.longitude ?? params.accurateLocation?.longitude,
+        accuracy: payload.accuracy ?? params.accurateLocation?.accuracy,
+        mapsUrl: payload.mapsUrl || params.accurateLocation?.mapsUrl,
+        lines: params.cartDetails.map((l) => ({
+          productId: l.product.id,
+          code: l.product.code,
+          productNo: l.product.productNo,
+          name: l.product.name,
+          unit: l.product.unit,
+          quantity: l.quantity,
+          unitPrice: l.price?.amount ?? 0,
+          gstRate: l.price?.gstRate ?? 0,
+          ...(l.specification?.trim() ? { specification: l.specification.trim() } : {}),
+        })),
+        ...(params.appliedCoupon ? { couponCode: params.appliedCoupon.code, couponTitle: params.appliedCoupon.title } : {}),
+        discount: params.discount,
+        camphorDiscount: params.discounts.camphorDiscountAmount,
+        camphorDiscountRate: params.discounts.camphorDiscountRate,
+        otherDiscount: params.discounts.otherDiscountAmount,
+        otherDiscountRate: params.discounts.otherDiscountRate,
+        couponDiscount: params.discounts.couponDiscountAmount,
+        roundOff: params.discounts.roundOff,
+        ...(params.remark.trim() ? { remark: params.remark.trim() } : {}),
+      });
+
+      const note = `Order ${orderNum} saved in database.`;
+      params.setSavedOrderNumber(orderNum);
+      setSavedShareToken(activeShareToken);
+      params.setShareNote(note);
+      useOrderCartStore.getState().markOrderDispatched();
+      toast.success(`Order ${orderNum} saved!`);
+
+      try {
+        const receipt: SavedOrderReceipt = {
+          signature: orderSignature,
+          orderNumber: orderNum,
+          shareToken: activeShareToken,
+          shareNote: note,
+        };
+        window.sessionStorage.setItem(SAVED_ORDER_CACHE_KEY, JSON.stringify(receipt));
+      } catch {
+        // Ignore storage quota errors
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to save order to database. Please try again.";
+      setSubmitError(msg);
+      toast.error(msg);
+    } finally {
+      isSubmittingRef.current = false;
+    }
   }
 
   /**
-   * Logs a verified Store Visit (No Order) with GPS proof and remarks, then opens WhatsApp.
+   * Logs a verified Store Visit (No Order) with GPS proof and remarks directly in MongoDB.
    */
   async function submitStoreVisit(visitRemark: string): Promise<SavedVisitReceipt | null> {
     if (isSubmittingRef.current) return null;
@@ -300,7 +250,6 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
 
       const res = await createOrderMutation.mutateAsync(payload);
       const visitNum = res.data.orderNumber;
-      const shareToken = res.data.shareToken || "";
 
       if (!visitNum) {
         throw new Error("Store visit was not confirmed by server. Please try again.");
@@ -331,32 +280,12 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
         remark: resolvedRemark,
       });
 
-      const whatsappUrl = buildWhatsappOrderUrl({
-        orderNumber: visitNum,
-        shareToken,
-        selectedStore: params.selectedStore,
-        city: params.city,
-        agency: params.agency,
-        staffName: params.staffName,
-        accurateLocation: params.accurateLocation,
-        visitLocation: params.visitLocation,
-        cartDetails: [],
-        subtotal: 0,
-        discount: 0,
-        gstAfterDiscount: 0,
-        total: 0,
-        remark: resolvedRemark,
-        orderType: "visit",
-      });
-
       const receipt: SavedVisitReceipt = {
         orderNumber: visitNum,
         remark: resolvedRemark,
-        whatsappUrl,
       };
       setSavedVisit(receipt);
-      toast.success(`Store visit ${visitNum} saved. Opening WhatsApp...`);
-      redirectToWhatsappUrl(whatsappUrl);
+      toast.success(`Store visit ${visitNum} saved!`);
       return receipt;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to save store visit. Please try again.";
@@ -384,9 +313,8 @@ export function useOrderSubmission(params: UseOrderSubmissionParams) {
   }
 
   return {
-    openWhatsapp,
+    submitOrder,
     submitStoreVisit,
-    resendVisitWhatsapp: (url: string) => redirectToWhatsappUrl(url),
     savedVisit,
     clearSavedReceipt,
     savedShareToken,
